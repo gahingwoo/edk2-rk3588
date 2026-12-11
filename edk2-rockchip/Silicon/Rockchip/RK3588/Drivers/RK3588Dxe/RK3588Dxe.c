@@ -37,6 +37,7 @@
 #include "PciExpress30.h"
 #include "ConfigTable.h"
 #include "FanControl.h"
+#include "Tsadc.h"
 #include "UsbDpPhy.h"
 #include "DebugSerialPort.h"
 #include "Display.h"
@@ -447,6 +448,12 @@ RK3588EntryPoint (
   EFI_EVENT   Event;
 
   PlatformEarlyInit ();
+
+  //
+  // Thermal shutdown as early as this driver runs, in every config table
+  // mode: Linux resets the TSADC at probe and programs its own.
+  //
+  TsadcInit ();
 
   //
   // We actually depend on gEfiVariableWriteArchProtocolGuid but don't want to

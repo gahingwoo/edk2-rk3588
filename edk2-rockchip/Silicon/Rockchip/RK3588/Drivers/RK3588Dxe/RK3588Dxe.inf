@@ -27,6 +27,7 @@
   DebugSerialPort.c
   Display.c
   Gpu.c
+  Tsadc.c
 
 [Packages]
   ArmPkg/ArmPkg.dec
@@ -55,6 +56,7 @@
   HiiLib
   PcdLib
   RockchipPlatformLib
+  TimerLib
 
 [Protocols]
   gEfiVariableWriteArchProtocolGuid               ## CONSUMES
@@ -145,6 +147,9 @@
   gRK3588TokenSpaceGuid.PcdDisplayRotation
   gRK3588TokenSpaceGuid.PcdHdmiSignalingModeDefault
   gRK3588TokenSpaceGuid.PcdHdmiSignalingMode
+
+[FixedPcd]
+  gRK3588TokenSpaceGuid.PcdTsadcTshutTemp
 
 [Guids]
   gRK3588DxeFormSetGuid

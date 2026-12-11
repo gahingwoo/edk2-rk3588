@@ -127,6 +127,13 @@
   gRK3588TokenSpaceGuid.PcdAudioAmpEnableMask|0
 
   #
+  # TSADC hardware thermal shutdown at 110 C, CRU reset (rk3588-base.dtsi
+  # gives Linux 120 C, CRU mode, low polarity; Linux reprograms it at
+  # probe). Under Windows nothing else starts the TSADC. 0 disables it.
+  #
+  gRK3588TokenSpaceGuid.PcdTsadcTshutTemp|110000
+
+  #
   # On-Board fan output
   #
   gRK3588TokenSpaceGuid.PcdHasOnBoardFanOutput|TRUE

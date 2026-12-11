@@ -79,6 +79,14 @@
   # 0 leaves every pin alone.
   gRK3588TokenSpaceGuid.PcdAudioAmpEnableMask|0|UINT8|0x00010902
 
+  #
+  # TSADC hardware thermal shutdown (RK3588Dxe Tsadc.c), in millidegrees
+  # Celsius: above it on any channel the TSADC resets the SoC through the
+  # CRU. 0 leaves it unarmed (the TSADC still samples for the ACPI thermal
+  # zones).
+  #
+  gRK3588TokenSpaceGuid.PcdTsadcTshutTemp|0|UINT32|0x00010A01
+
   gRK3588TokenSpaceGuid.PcdDisplayConnectors|{ 0x0 }|UINT32[]|0x00010801 {
     <Packages>
       Silicon/Rockchip/RockchipPkg.dec
