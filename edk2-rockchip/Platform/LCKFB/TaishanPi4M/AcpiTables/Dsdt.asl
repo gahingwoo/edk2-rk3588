@@ -62,6 +62,7 @@ DefinitionBlock ("Dsdt.aml", "DSDT", 2, "RKCP  ", "RK3588  ", 2)
     include ("Usb3Host1.asl")
     include ("Usb3Host2.asl")
     include ("Saradc.asl")
+    include ("Leds.asl")
 
     Scope (I2C4) {
       include ("Es8388.asl")
