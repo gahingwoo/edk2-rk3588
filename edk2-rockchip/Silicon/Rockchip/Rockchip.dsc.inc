@@ -76,6 +76,28 @@
   DEFINE RK_AMD_GOP_ENABLE              = TRUE
 !endif
 
+  #
+  # Board-independent extras from edk2-extras (ExtrasPkg, the edk2-extras
+  # submodule on PACKAGES_PATH): the on-screen keyboard and the glyphs of
+  # the Simplified Chinese (zh-Hans) menus. Both are off by default;
+  # build.sh --extras turns them on.
+  #
+!ifndef OSK_ENABLE
+  DEFINE OSK_ENABLE                     = FALSE
+!endif
+!ifndef ZH_HANS_ENABLE
+  DEFINE ZH_HANS_ENABLE                 = FALSE
+!endif
+
+  #
+  # Without zh-Hans, leave its strings out of the HII string packages, so
+  # the image is the same as one built from .uni files that have none.
+  # The list names every other language the .uni files of this image use.
+  #
+!if $(ZH_HANS_ENABLE) == FALSE
+  RFC_LANGUAGES                  = "en-US;fr-FR;en;fr;x-UEFI-ns"
+!endif
+
 ################################################################################
 #
 # Library Class section - list of all common Library Classes needed by Rockchip platforms.
@@ -461,7 +483,14 @@ FspiLib|Silicon/Rockchip/Library/FspiLib/FspiLib.inf
   gEfiMdeModulePkgTokenSpaceGuid.PcdMaxAuthVariableSize|0x2800
 
   # Default platform supported RFC 4646 languages: (American) English
+  # and, with ZhHansFontDxe for its glyphs, Simplified Chinese. The
+  # ISO 639-2 list must name the same languages in the same order.
+!if $(ZH_HANS_ENABLE) == TRUE
+  gEfiMdePkgTokenSpaceGuid.PcdUefiVariableDefaultPlatformLangCodes|"en-US;zh-Hans"
+  gEfiMdePkgTokenSpaceGuid.PcdUefiVariableDefaultLangCodes|"engzho"
+!else
   gEfiMdePkgTokenSpaceGuid.PcdUefiVariableDefaultPlatformLangCodes|"en-US"
+!endif
 
 [PcdsDynamicHii.common.DEFAULT]
   gEfiMdePkgTokenSpaceGuid.PcdPlatformBootTimeOut|L"Timeout"|gEfiGlobalVariableGuid|0x0|5 # Variable: L"Timeout"
@@ -570,6 +599,9 @@ FspiLib|Silicon/Rockchip/Library/FspiLib/FspiLib.inf
   MdeModulePkg/Universal/Console/ConPlatformDxe/ConPlatformDxe.inf
   MdeModulePkg/Universal/Console/ConSplitterDxe/ConSplitterDxe.inf
   MdeModulePkg/Universal/Console/GraphicsConsoleDxe/GraphicsConsoleDxe.inf
+!if $(ZH_HANS_ENABLE) == TRUE
+  ExtrasPkg/Drivers/ZhHansFontDxe/ZhHansFontDxe.inf
+!endif
   MdeModulePkg/Universal/Console/TerminalDxe/TerminalDxe.inf
   MdeModulePkg/Universal/SerialDxe/SerialDxe.inf
 
@@ -632,6 +664,9 @@ FspiLib|Silicon/Rockchip/Library/FspiLib/FspiLib.inf
   Silicon/Rockchip/Library/DisplayLib/DwDpLib.inf
   Silicon/Rockchip/Library/DisplayLib/DwMipiDsi2Lib.inf
   Silicon/Rockchip/Drivers/LcdGraphicsOutputDxe/LcdGraphicsOutputDxe.inf
+!if $(OSK_ENABLE) == TRUE
+  ExtrasPkg/Drivers/OnScreenKeyboardDxe/OnScreenKeyboardDxe.inf
+!endif
 
 !if $(RK_AMD_GOP_ENABLE) == TRUE
   Drivers/AMD/Gop/AmdGopOpRomOverrideDxe.inf

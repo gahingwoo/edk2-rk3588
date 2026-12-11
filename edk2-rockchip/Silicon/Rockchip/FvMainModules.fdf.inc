@@ -67,6 +67,9 @@
   INF MdeModulePkg/Universal/Console/ConPlatformDxe/ConPlatformDxe.inf
   INF MdeModulePkg/Universal/Console/ConSplitterDxe/ConSplitterDxe.inf
   INF MdeModulePkg/Universal/Console/GraphicsConsoleDxe/GraphicsConsoleDxe.inf
+!if $(ZH_HANS_ENABLE) == TRUE
+  INF ExtrasPkg/Drivers/ZhHansFontDxe/ZhHansFontDxe.inf
+!endif
   INF MdeModulePkg/Universal/Console/TerminalDxe/TerminalDxe.inf
   INF MdeModulePkg/Universal/SerialDxe/SerialDxe.inf
 
@@ -126,6 +129,9 @@
   INF Silicon/Rockchip/Library/DisplayLib/DwDpLib.inf
   INF Silicon/Rockchip/Library/DisplayLib/DwMipiDsi2Lib.inf
   INF Silicon/Rockchip/Drivers/LcdGraphicsOutputDxe/LcdGraphicsOutputDxe.inf
+!if $(OSK_ENABLE) == TRUE
+  INF ExtrasPkg/Drivers/OnScreenKeyboardDxe/OnScreenKeyboardDxe.inf
+!endif
 
 !if $(RK_AMD_GOP_ENABLE) == TRUE
   INF Drivers/AMD/Gop/AmdGopOpRomOverrideDxe.inf

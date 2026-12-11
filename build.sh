@@ -14,6 +14,7 @@ function _help(){
     echo "  --tfa-flags \"FLAGS\"         Flags appended to open TF-A build process."
     echo "  --edk2-flags \"FLAGS\"        Flags appended to the EDK2 build process."
     echo "  --skip-patchsets            Skip applying upstream submodule patchsets during development."
+    echo "  --extras                    Build the edk2-extras features: on-screen keyboard, Simplified Chinese menus."
     echo "  -C, --clean                 Clean workspace and output."
     echo "  -D, --distclean             Clean up all files that are not in repo."
     echo "  -h, --help                  Show this help."
@@ -241,6 +242,25 @@ function _build(){
     # Build EDK2
     #
     apply_patchset "${ROOTDIR}/edk2-patches" "${ROOTDIR}/edk2" || exit 1
+
+    #
+    # --extras: the drivers of edk2-extras (OSK_ENABLE, ZH_HANS_ENABLE) and
+    # the setup UI patches of edk2-ui-patches (zh-Hans strings of the stock
+    # menus, mouse clicks in the menus, Shut Down on the front page, ...).
+    # These patches are applied after, and reset, edk2-patches; there are
+    # none of those at the moment. Without --extras, an edk2 tree left
+    # patched by an earlier --extras build is reset to its pin.
+    #
+    EXTRAS_EDK2_FLAGS=""
+    if ${EXTRAS}; then
+        [ -f "${ROOTDIR}/edk2-extras/ExtrasPkg/ExtrasPkg.dec" ] || \
+            _error "edk2-extras not found; run: git submodule update --init edk2-extras"
+        apply_patchset "${ROOTDIR}/edk2-ui-patches" "${ROOTDIR}/edk2" || exit 1
+        EXTRAS_EDK2_FLAGS="-D OSK_ENABLE=TRUE -D ZH_HANS_ENABLE=TRUE"
+    elif ! ${SKIP_PATCHSETS} && [ -f "${ROOTDIR}/edk2/.patchset_edk2-ui-patches" ]; then
+        echo "Removing the edk2-ui-patches from ${ROOTDIR}/edk2"
+        git -C "${ROOTDIR}/edk2" reset --hard && git -C "${ROOTDIR}/edk2" clean -xfd || exit 1
+    fi
     apply_patchset "${ROOTDIR}/devicetree/mainline/patches" "${ROOTDIR}/devicetree/mainline/upstream" || exit 1
 
     [ -d "${WORKSPACE}/Conf" ] || mkdir -p "${WORKSPACE}/Conf"
@@ -254,6 +274,9 @@ function _build(){
     PACKAGES_PATH+=":${ROOTDIR}/edk2-platforms"
     PACKAGES_PATH+=":${ROOTDIR}/edk2-rockchip"
     PACKAGES_PATH+=":${ROOTDIR}/edk2-rockchip-non-osi"
+    if ${EXTRAS}; then
+        PACKAGES_PATH+=":${ROOTDIR}/edk2-extras"
+    fi
     export PACKAGES_PATH
 
     make -C "${ROOTDIR}/edk2/BaseTools"
@@ -271,6 +294,7 @@ function _build(){
         -D NETWORK_ISCSI_ENABLE=TRUE \
         -D INCLUDE_TFTP_COMMAND=TRUE \
         --pcd gRockchipTokenSpaceGuid.PcdFitImageFlashAddress=0x100000 \
+        ${EXTRAS_EDK2_FLAGS} \
         ${EDK2_FLAGS}
 
     #
@@ -296,6 +320,7 @@ OPEN_TFA=true
 TFA_FLAGS=""
 EDK2_FLAGS=""
 SKIP_PATCHSETS=false
+EXTRAS=false
 CLEAN=false
 DISTCLEAN=false
 OUTDIR="${PWD}"
@@ -303,7 +328,7 @@ OUTDIR="${PWD}"
 #
 # Get options
 #
-OPTS=$(getopt -o "d:r:t:CDh" -l "device:,release:,toolchain:,open-tfa:,tfa-flags:,edk2-flags:,skip-patchsets,clean,distclean,help" -n build.sh -- "${@}") || _help $?
+OPTS=$(getopt -o "d:r:t:CDh" -l "device:,release:,toolchain:,open-tfa:,tfa-flags:,edk2-flags:,skip-patchsets,extras,clean,distclean,help" -n build.sh -- "${@}") || _help $?
 eval set -- "${OPTS}"
 while true; do
     case "${1}" in
@@ -314,6 +339,7 @@ while true; do
         --tfa-flags) TFA_FLAGS="${2}"; shift 2 ;;
         --edk2-flags) EDK2_FLAGS="${2}"; shift 2 ;;
         --skip-patchsets) SKIP_PATCHSETS=true; shift ;;
+        --extras) EXTRAS=true; shift ;;
         -C|--clean) CLEAN=true; shift ;;
         -D|--distclean) DISTCLEAN=true; shift ;;
         -h|--help) _help 0; shift ;;

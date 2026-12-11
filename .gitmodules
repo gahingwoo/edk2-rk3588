@@ -16,3 +16,6 @@
 [submodule "edk2-platforms"]
 	path = edk2-platforms
 	url = https://github.com/tianocore/edk2-platforms.git
+[submodule "edk2-extras"]
+	path = edk2-extras
+	url = https://github.com/gahingwoo/edk2-extras.git
