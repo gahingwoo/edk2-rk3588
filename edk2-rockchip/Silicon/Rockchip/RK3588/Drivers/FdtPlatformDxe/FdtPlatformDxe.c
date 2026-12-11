@@ -8,6 +8,7 @@
  *
  **/
 
+#include <Protocol/GraphicsOutput.h>
 #include <Protocol/LoadedImage.h>
 #include <Protocol/SimpleFileSystem.h>
 
@@ -411,6 +412,19 @@ FdtFixupPcieResources (
   }
 }
 
+//
+// The clocks the VOP needs to keep scanning out the GOP framebuffer.
+//
+STATIC CONST UINT32  mVopRequiredCruClocks[] = {
+  ACLK_VOP,
+  HCLK_VOP,
+  DCLK_VOP0,
+  DCLK_VOP1,
+  DCLK_VOP2,
+  DCLK_VOP3,
+  PCLK_VOP_ROOT,
+};
+
 STATIC
 VOID
 EFIAPI
@@ -431,6 +445,9 @@ FdtFixupVopDevices (
   //    to reference and keep the required clocks enabled - again, to
   //    prevent the kernel from gating them.
   //
+  // FdtFixupSimpleFramebuffer then describes the framebuffer itself, with
+  // the same clocks, once the GOP has a mode.
+  //
 
   STATIC CHAR8  *VopNodesToDisable[] = {
     "/vop@fdd90000",
@@ -448,16 +465,6 @@ FdtFixupVopDevices (
     "/display-subsystem",
     "/power-management@fd8d8000/power-controller/power-domain@"XS (RK3588_PD_VOP),
     "/power-management@fd8d8000/power-controller/power-domain@"XS (RK3588_PD_VO1),
-  };
-
-  STATIC UINT32  VopRequiredCruClocks[] = {
-    ACLK_VOP,
-    HCLK_VOP,
-    DCLK_VOP0,
-    DCLK_VOP1,
-    DCLK_VOP2,
-    DCLK_VOP3,
-    PCLK_VOP_ROOT,
   };
 
   UINTN  Index;
@@ -495,8 +502,8 @@ FdtFixupVopDevices (
     return;
   }
 
-  for (Index = 0; Index < ARRAY_SIZE (VopRequiredCruClocks); Index++) {
-    UINT32  ClockId = VopRequiredCruClocks[Index];
+  for (Index = 0; Index < ARRAY_SIZE (mVopRequiredCruClocks); Index++) {
+    UINT32  ClockId = mVopRequiredCruClocks[Index];
 
     CHAR8  NodeName[34];
     AsciiSPrint (NodeName, sizeof (NodeName), "clk-cru-%d-keep-alive-reg", ClockId);
@@ -559,6 +566,193 @@ FdtFixupVopDevices (
   }
 }
 
+/**
+  In force-GOP mode, describe the framebuffer the firmware left running as
+  a "simple-framebuffer" node under /chosen, and list the clocks it needs
+  in that node.
+
+  The regulator-fixed-clock nodes added by FdtFixupVopDevices only hold
+  the clocks if the fixed regulator driver probes before
+  "clk: Disabling unused clocks", and the framebuffer that the kernel
+  builds from the EFI GOP information has no device tree node, so no
+  clocks either.  simplefb and simpledrm enable every clock in the
+  node's "clocks" property and keep it on while they own the framebuffer.
+  On an RK3566 board using the same scheme, a Debian 13 kernel (6.12)
+  turned off the VOP and MIPI DSI clocks with only the regulator nodes in
+  place, and the picture shifted sideways and changed colour; listing the
+  clocks in the simple-framebuffer node fixed it.
+
+  The node has no "power-domains": FdtFixupVopDevices disables the VOP
+  power domain nodes, so that reference could never be resolved.
+
+  Linux uses a simple-framebuffer node under /chosen instead of the EFI
+  framebuffer (sysfb), so a kernel with efifb but with neither simplefb
+  nor simpledrm gets no framebuffer console in force-GOP mode.
+
+  The node needs the GOP mode, so it can only be written once the consoles
+  are connected: at ReadyToBoot, and when a device tree override is
+  loaded.  With a 90 degree rotation the GOP reports the two dimensions
+  swapped and offers only Blt, while the framebuffer keeps the native
+  scan of the display; the node describes the framebuffer.
+**/
+STATIC
+VOID
+FdtFixupSimpleFramebuffer (
+  IN VOID  *Fdt
+  )
+{
+  EFI_GRAPHICS_OUTPUT_PROTOCOL          *Gop;
+  EFI_GRAPHICS_OUTPUT_MODE_INFORMATION  *Info;
+  UINT32                                Width;
+  UINT32                                Height;
+  UINT32                                Stride;
+  UINT64                                Base;
+  UINT64                                Size;
+  UINT32                                Cells[4];
+  UINT32                                Clocks[2 * ARRAY_SIZE (mVopRequiredCruClocks)];
+  UINT32                                Value;
+  UINT32                                CruPhandle;
+  UINTN                                 Index;
+  CHAR8                                 Name[40];
+  INT32                                 Chosen;
+  INT32                                 Node;
+  INT32                                 Ret;
+
+  if (!PcdGet8 (PcdFdtForceGop)) {
+    return;
+  }
+
+  if (EFI_ERROR (gBS->LocateProtocol (&gEfiGraphicsOutputProtocolGuid, NULL, (VOID **)&Gop)) ||
+      (Gop->Mode == NULL) || (Gop->Mode->Info == NULL) || (Gop->Mode->FrameBufferBase == 0))
+  {
+    return;
+  }
+
+  Info = Gop->Mode->Info;
+  switch (Info->PixelFormat) {
+    case PixelBlueGreenRedReserved8BitPerColor:
+      Width  = Info->HorizontalResolution;
+      Height = Info->VerticalResolution;
+      Stride = Info->PixelsPerScanLine * 4;
+      break;
+    case PixelBltOnly:
+      Width  = Info->VerticalResolution;
+      Height = Info->HorizontalResolution;
+      Stride = Width * 4;
+      break;
+    default:
+      return;
+  }
+
+  Base = Gop->Mode->FrameBufferBase;
+  Size = (UINT64)Stride * Height;
+
+  Node = FdtPathOffset (Fdt, "/clock-controller@fd7c0000");
+  if (Node < 0) {
+    DEBUG ((DEBUG_ERROR, "FdtPlatform: Couldn't locate CRU node. Ret=%a\n", FdtStrerror (Node)));
+    return;
+  }
+
+  CruPhandle = FdtGetPhandle (Fdt, Node);
+  if ((CruPhandle == 0) || (CruPhandle == (UINT32)-1)) {
+    DEBUG ((DEBUG_ERROR, "FdtPlatform: Failed to get CRU phandle.\n"));
+    return;
+  }
+
+  Chosen = FdtPathOffset (Fdt, "/chosen");
+  if (Chosen < 0) {
+    Chosen = FdtAddSubnode (Fdt, 0, "chosen");
+  }
+
+  if (Chosen < 0) {
+    DEBUG ((DEBUG_ERROR, "FdtPlatform: Couldn't create /chosen. Ret=%a\n", FdtStrerror (Chosen)));
+    return;
+  }
+
+  AsciiSPrint (Name, sizeof (Name), "framebuffer@%lx", Base);
+  if (FdtSubnodeOffset (Fdt, Chosen, Name) >= 0) {
+    return;
+  }
+
+  //
+  // The node has a "reg", so /chosen needs the cells and an empty "ranges"
+  // to make it an address in the root's space.  The RK3588 root is 2/2.
+  //
+  Value = CpuToFdt32 (2);
+  Ret   = FdtSetProp (Fdt, Chosen, "#address-cells", &Value, sizeof (Value));
+  if (Ret >= 0) {
+    Ret = FdtSetProp (Fdt, Chosen, "#size-cells", &Value, sizeof (Value));
+  }
+
+  if (Ret >= 0) {
+    Ret = FdtSetPropEmpty (Fdt, Chosen, "ranges");
+  }
+
+  if (Ret >= 0) {
+    Ret = FdtAddSubnode (Fdt, Chosen, Name);
+  }
+
+  if (Ret < 0) {
+    DEBUG ((DEBUG_ERROR, "FdtPlatform: Couldn't create /chosen/%a. Ret=%a\n", Name, FdtStrerror (Ret)));
+    return;
+  }
+
+  Node = Ret;
+
+  Cells[0] = CpuToFdt32 ((UINT32)(Base >> 32));
+  Cells[1] = CpuToFdt32 ((UINT32)Base);
+  Cells[2] = CpuToFdt32 ((UINT32)(Size >> 32));
+  Cells[3] = CpuToFdt32 ((UINT32)Size);
+
+  for (Index = 0; Index < ARRAY_SIZE (mVopRequiredCruClocks); Index++) {
+    Clocks[2 * Index]     = CpuToFdt32 (CruPhandle);
+    Clocks[2 * Index + 1] = CpuToFdt32 (mVopRequiredCruClocks[Index]);
+  }
+
+  Ret = FdtSetPropString (Fdt, Node, "compatible", "simple-framebuffer");
+  if (Ret >= 0) {
+    Ret = FdtSetProp (Fdt, Node, "reg", Cells, sizeof (Cells));
+  }
+
+  if (Ret >= 0) {
+    Value = CpuToFdt32 (Width);
+    Ret   = FdtSetProp (Fdt, Node, "width", &Value, sizeof (Value));
+  }
+
+  if (Ret >= 0) {
+    Value = CpuToFdt32 (Height);
+    Ret   = FdtSetProp (Fdt, Node, "height", &Value, sizeof (Value));
+  }
+
+  if (Ret >= 0) {
+    Value = CpuToFdt32 (Stride);
+    Ret   = FdtSetProp (Fdt, Node, "stride", &Value, sizeof (Value));
+  }
+
+  if (Ret >= 0) {
+    // Byte order in memory is B, G, R, X: a little-endian XRGB8888.
+    Ret = FdtSetPropString (Fdt, Node, "format", "x8r8g8b8");
+  }
+
+  if (Ret >= 0) {
+    Ret = FdtSetProp (Fdt, Node, "clocks", Clocks, sizeof (Clocks));
+  }
+
+  if (Ret < 0) {
+    DEBUG ((DEBUG_ERROR, "FdtPlatform: Failed to set simple-framebuffer properties. Ret=%a\n", FdtStrerror (Ret)));
+    return;
+  }
+
+  DEBUG ((
+    DEBUG_INFO,
+    "FdtPlatform: simple-framebuffer %ux%u stride %u at 0x%lx\n",
+    Width,
+    Height,
+    Stride,
+    Base
+    ));
+}
+
 STATIC
 EFI_STATUS
 EFIAPI
@@ -578,6 +772,7 @@ ApplyPlatformFdtFixups (
   FdtFixupPcie3Devices (*Fdt);
   FdtFixupPcieResources (*Fdt);
   FdtFixupVopDevices (*Fdt);
+  FdtFixupSimpleFramebuffer (*Fdt);
 
   return EFI_SUCCESS;
 }
@@ -1316,8 +1511,22 @@ NotifyReadyToBoot (
   )
 {
   EFI_STATUS  Status;
+  VOID        *Dtb;
 
   gBS->CloseEvent (Event);
+
+  //
+  // The GOP has a mode by now, which it did not have when the firmware's
+  // FDT was installed.  Overrides get theirs from ApplyPlatformFdtFixups.
+  //
+  Status = EfiGetSystemConfigurationTable (&gFdtTableGuid, &Dtb);
+  if (!EFI_ERROR (Status) && (Dtb == mPlatformFdt)) {
+    FdtFixupSimpleFramebuffer (Dtb);
+  }
+
+  if (!PcdGet8 (PcdFdtSupportOverrides)) {
+    return;
+  }
 
   Status = FdtPlatformBuildOverridePaths ();
   if (EFI_ERROR (Status)) {
@@ -1433,17 +1642,15 @@ FdtPlatformDxeInitialize (
     return EFI_UNSUPPORTED;
   }
 
-  if (PcdGet8 (PcdFdtSupportOverrides)) {
-    Status = gBS->CreateEventEx (
-                    EVT_NOTIFY_SIGNAL,                // Type
-                    TPL_CALLBACK,                     // NotifyTpl
-                    NotifyReadyToBoot,                // NotifyFunction
-                    NULL,                             // NotifyContext
-                    &gEfiEventReadyToBootGuid,        // EventGroup
-                    &Event                            // Event
-                    );
-    ASSERT_EFI_ERROR (Status);
-  }
+  Status = gBS->CreateEventEx (
+                  EVT_NOTIFY_SIGNAL,                  // Type
+                  TPL_CALLBACK,                       // NotifyTpl
+                  NotifyReadyToBoot,                  // NotifyFunction
+                  NULL,                               // NotifyContext
+                  &gEfiEventReadyToBootGuid,          // EventGroup
+                  &Event                              // Event
+                  );
+  ASSERT_EFI_ERROR (Status);
 
   Status = gBS->CreateEventEx (
                   EVT_NOTIFY_SIGNAL,                  // Type
