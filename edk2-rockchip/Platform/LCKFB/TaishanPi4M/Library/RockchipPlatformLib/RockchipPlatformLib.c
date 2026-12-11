@@ -85,8 +85,13 @@ Rk806SpiIomux (
   /* io mux */
   // BUS_IOC->GPIO1A_IOMUX_SEL_H = (0xFFFFUL << 16) | 0x8888;
   // BUS_IOC->GPIO1B_IOMUX_SEL_L = (0x000FUL << 16) | 0x0008;
-  PMU1_IOC->GPIO0A_IOMUX_SEL_H = (0x0FF0UL << 16) | 0x0110;
-  PMU1_IOC->GPIO0B_IOMUX_SEL_L = (0xF0FFUL << 16) | 0x1011;
+  PMU1_IOC->GPIO0A_IOMUX_SEL_H = (0x0FF0UL << 16) | 0x0110; // SPI2_CLK_M2, SPI2_MOSI_M2
+  /*
+   * SPI2_CSN0_M2 and SPI2_MISO_M2 only. GPIO0_B0 is the HYM8563 INT#
+   * (open drain, active low), so it must stay a GPIO input and not
+   * become SPI2_CSN1_M2, which the controller drives high.
+   */
+  PMU1_IOC->GPIO0B_IOMUX_SEL_L = (0xF0F0UL << 16) | 0x1010;
   MmioWrite32 (NS_CRU_BASE + CRU_CLKSEL_CON59, (0x00C0UL << 16) | 0x0080);
 }
 
