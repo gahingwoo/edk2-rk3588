@@ -29,9 +29,13 @@
   RK_PLATFORM_FVMAIN_MODULES     = $(PLATFORM_DIRECTORY)/$(PLATFORM_NAME).Modules.fdf.inc
 
   #
-  # The HYM8563 RTC shares I2C0 with the CPU regulators, which the OS
-  # drives. Letting a runtime service talk to the same bus would race the
-  # OS, so the firmware leaves the RTC alone.
+  # The HYM8563 RTC shares I2C0 with the RK8602 CPU regulators. Linux with
+  # the DTB drives both, and RuntimeServicesManagerDxe only turns the EFI
+  # time services off when it recognises the OS as Linux at
+  # ExitBootServices. If it does not, a runtime GetTime() could run on I2C0
+  # in the middle of a CPU voltage change, so the firmware leaves the RTC
+  # alone. The cost: an ACPI OS (Windows) gets the virtual RTC, and since
+  # this board has no SPI NOR, time it sets at runtime is not kept.
   #
   DEFINE RK_RTC8563_ENABLE = FALSE
 
