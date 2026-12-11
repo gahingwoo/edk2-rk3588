@@ -19,6 +19,7 @@
 #include <Library/BaseMemoryLib.h>
 #include <Library/DebugLib.h>
 #include <Library/DevicePathLib.h>
+#include <Library/IoLib.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiLib.h>
@@ -396,6 +397,46 @@ AcpiFixupPcieEcam (
   return EFI_SUCCESS;
 }
 
+//
+// Thermal.asl: TSEN tells the zones they may read the TSADC data registers,
+// TCRT is their _CRT.  The state is read only: RK3588Dxe (Tsadc.c) owns
+// the TSADC, and the clock, reset and AUTO_EN bits below are the ones it
+// sets (mainline clk-rk3588.c, rst-rk3588.c, rockchip_thermal.c).
+//
+#define TSADC_CRU_CLKGATE_CON12  0xFD7C0830
+#define TSADC_CRU_SOFTRST_CON12  0xFD7C0A30
+#define  TSADC_CRU_BITS          (BIT0 | BIT1)    // PCLK_TSADC, CLK_TSADC
+#define TSADC_AUTO_CON           0xFEC00004
+#define  TSADC_AUTO_EN           BIT0
+
+STATIC
+VOID
+AcpiFixupThermal (
+  VOID
+  )
+{
+  BOOLEAN  Sampling;
+  UINT32   TshutTemp;
+
+  Sampling = ((MmioRead32 (TSADC_CRU_CLKGATE_CON12) & TSADC_CRU_BITS) == 0) &&
+             ((MmioRead32 (TSADC_CRU_SOFTRST_CON12) & TSADC_CRU_BITS) == 0) &&
+             ((MmioRead32 (TSADC_AUTO_CON) & TSADC_AUTO_EN) != 0);
+
+  if (AcpiUpdateSdtNameInteger (mDsdtTable, "TSEN", Sampling ? 1 : 0) != EFI_SUCCESS) {
+    return;     // no thermal zones on this board
+  }
+
+  //
+  // _CRT 5 C below the hardware shutdown, so the OS shuts down first.
+  //
+  TshutTemp = FixedPcdGet32 (PcdTsadcTshutTemp);
+  if (TshutTemp > 5000) {
+    AcpiUpdateSdtNameInteger (mDsdtTable, "TCRT", 2732 + (TshutTemp - 5000) / 100);
+  }
+
+  DEBUG ((DEBUG_INFO, "AcpiPlatform: thermal zones %a\n", Sampling ? "read the TSADC" : "off (TSADC not sampling)"));
+}
+
 STATIC
 VOID
 EFIAPI
@@ -427,6 +468,8 @@ AcpiPlatformExitBootServicesOsHandler (
   }
 
   AcpiFixupPcieEcam (OsType);
+
+  AcpiFixupThermal ();
 
   AcpiUpdateChecksum ((UINT8 *)mDsdtTable, mDsdtTable->Length);
 }
