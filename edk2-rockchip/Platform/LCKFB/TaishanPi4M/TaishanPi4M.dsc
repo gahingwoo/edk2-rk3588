@@ -119,6 +119,14 @@
   gRK3588TokenSpaceGuid.PcdGpuPowerOnAtBoot|TRUE
 
   #
+  # Audio amplifier enables (RockchipPlatformLib.c): BIT0 speaker
+  # (GPIO4_PB2, also CAN1 RX), BIT1 headphone (GPIO1_PD5). Off until a
+  # board test with the jumper in each position says what is safe; try
+  # one with  build ... --pcd gRK3588TokenSpaceGuid.PcdAudioAmpEnableMask=0x3
+  #
+  gRK3588TokenSpaceGuid.PcdAudioAmpEnableMask|0
+
+  #
   # On-Board fan output
   #
   gRK3588TokenSpaceGuid.PcdHasOnBoardFanOutput|TRUE

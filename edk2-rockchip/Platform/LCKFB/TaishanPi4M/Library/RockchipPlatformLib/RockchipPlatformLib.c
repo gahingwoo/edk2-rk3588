@@ -12,6 +12,7 @@
 #include <Library/DebugLib.h>
 #include <Library/IoLib.h>
 #include <Library/GpioLib.h>
+#include <Library/PcdLib.h>
 #include <Library/TimerLib.h>
 #include <Library/RK806.h>
 #include <Library/Rk3588Pcie.h>
@@ -447,6 +448,45 @@ PlatformGetDtbFileGuid (
   return NULL;
 }
 
+/*
+ * PcdAudioAmpEnableMask bits on this board (rk3588-lckfb-tspi-4m DT,
+ * es8388-sound spk-con-gpio and hp-con-gpio, both active high):
+ *
+ *   BIT0  speaker amplifier, GPIO4_PB2. Also CAN1 RX: never set it on a
+ *         board that uses CAN1 (a driven pin fights the transceiver).
+ *   BIT1  headphone amplifier, GPIO1_PD5. Also on the EC20 headset line.
+ *
+ * Whether the pins reach the amplifiers depends on the board's amplifier
+ * jumper: Linux needed it on the GPIO side for the speakers. Linux
+ * switches the two with the jack; set here, both stay on for the whole
+ * session (speakers keep playing with headphones in). Default 0, the
+ * pins are not touched.
+ */
+#define TSPI4M_AMP_SPEAKER    BIT0
+#define TSPI4M_AMP_HEADPHONE  BIT1
+
+STATIC
+VOID
+AudioAmpInit (
+  VOID
+  )
+{
+  UINT8  Mask;
+
+  Mask = FixedPcdGet8 (PcdAudioAmpEnableMask);
+  if ((Mask & TSPI4M_AMP_SPEAKER) != 0) {
+    GpioPinSetFunction (4, GPIO_PIN_PB2, 0);
+    GpioPinWrite (4, GPIO_PIN_PB2, TRUE);
+    GpioPinSetDirection (4, GPIO_PIN_PB2, GPIO_PIN_OUTPUT);
+  }
+
+  if ((Mask & TSPI4M_AMP_HEADPHONE) != 0) {
+    GpioPinSetFunction (1, GPIO_PIN_PD5, 0);
+    GpioPinWrite (1, GPIO_PIN_PD5, TRUE);
+    GpioPinSetDirection (1, GPIO_PIN_PD5, GPIO_PIN_OUTPUT);
+  }
+}
+
 VOID
 EFIAPI
 PlatformEarlyInit (
@@ -454,4 +494,5 @@ PlatformEarlyInit (
   )
 {
   GpioPinSetFunction (0, GPIO_PIN_PB2, 0); // jdet
+  AudioAmpInit ();
 }

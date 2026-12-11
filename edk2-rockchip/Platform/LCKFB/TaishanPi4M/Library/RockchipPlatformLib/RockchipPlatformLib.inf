@@ -35,3 +35,6 @@
 
 [Sources.common]
   RockchipPlatformLib.c
+
+[FixedPcd]
+  gRK3588TokenSpaceGuid.PcdAudioAmpEnableMask

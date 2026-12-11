@@ -74,6 +74,11 @@
 
   gRK3588TokenSpaceGuid.PcdGpuPowerOnAtBoot|FALSE|BOOLEAN|0x00010901
 
+  # Audio amplifier enables the board library drives high at boot, for an
+  # OS whose audio driver does not drive them. Bits are board-defined;
+  # 0 leaves every pin alone.
+  gRK3588TokenSpaceGuid.PcdAudioAmpEnableMask|0|UINT8|0x00010902
+
   gRK3588TokenSpaceGuid.PcdDisplayConnectors|{ 0x0 }|UINT32[]|0x00010801 {
     <Packages>
       Silicon/Rockchip/RockchipPkg.dec
