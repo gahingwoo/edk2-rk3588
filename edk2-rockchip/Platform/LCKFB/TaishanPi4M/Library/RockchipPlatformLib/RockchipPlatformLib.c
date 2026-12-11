@@ -12,6 +12,7 @@
 #include <Library/DebugLib.h>
 #include <Library/IoLib.h>
 #include <Library/GpioLib.h>
+#include <Library/TimerLib.h>
 #include <Library/RK806.h>
 #include <Library/Rk3588Pcie.h>
 #include <Library/PWMLib.h>
@@ -306,6 +307,15 @@ PciePowerEn (
   /* No switchable slot power */
 }
 
+/*
+ * The common code holds PERST# for 100 ms. Under Linux the M.2 NVMe
+ * (SSSTC CL1-3D128-HP) stayed in LTSSM Detect until PERST# was held for
+ * 500 ms (rockchip,perst-inactive-ms = <500>), so the M.2 M-key slot gets
+ * another 400 ms here, before the common code starts LTSSM and waits its
+ * 100 ms. Boot takes 0.4 s longer, with or without a drive in the slot.
+ */
+#define PCIE30X4_PERST_EXTRA_US  400000
+
 VOID
 EFIAPI
 PciePeReset (
@@ -316,6 +326,9 @@ PciePeReset (
   switch (Segment) {
     case PCIE_SEGMENT_PCIE30X4:
       GpioPinWrite (0, GPIO_PIN_PD0, !Enable);
+      if (Enable) {
+        MicroSecondDelay (PCIE30X4_PERST_EXTRA_US);
+      }
       break;
     case PCIE_SEGMENT_PCIE20L0:
       GpioPinWrite (4, GPIO_PIN_PA5, !Enable);
