@@ -375,6 +375,13 @@ if [ ${MACHINE_TYPE} != 'aarch64' ]; then
 fi
 
 GIT_COMMIT="$(git describe --tags --always)" || GIT_COMMIT="unknown"
+# A build from a tree with uncommitted changes to tracked files says so:
+# the commit alone would name code the image does not hold. Submodules that
+# a worktree replaces with symlinks (typechange, " T") do not count.
+if [ "${GIT_COMMIT}" != "unknown" ] && \
+   git status --porcelain --untracked-files=no 2>/dev/null | grep -qv '^ T '; then
+    GIT_COMMIT="${GIT_COMMIT}-dirty"
+fi
 
 export WORKSPACE="${OUTDIR}/workspace"
 [ -d "${WORKSPACE}" ] || mkdir "${WORKSPACE}"
