@@ -31,7 +31,13 @@ formset
     guid      = RK3588DXE_FORMSET_GUID,
     title     = STRING_TOKEN(STR_FORM_SET_TITLE),
     help      = STRING_TOKEN(STR_FORM_SET_TITLE_HELP),
-    classguid = EFI_HII_PLATFORM_SETUP_FORMSET_GUID,
+    //
+    // A front page entry of its own, as on RK3576: UiApp's front page lists
+    // every formset of class gEfiIfrFrontPageGuid (UiListThirdPartyDrivers).
+    // Not EFI_HII_PLATFORM_SETUP_FORMSET_GUID as well, or Device Manager
+    // would list it a second time.  The variable stores below do not change.
+    //
+    classguid = gEfiIfrFrontPageGuid,
 
     efivarstore UINT32,
       attribute = EFI_VARIABLE_BOOTSERVICE_ACCESS,

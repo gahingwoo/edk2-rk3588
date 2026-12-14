@@ -19,6 +19,7 @@
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiRuntimeServicesTableLib.h>
 #include <Library/HiiLib.h>
+#include <Library/PrintLib.h>
 #include <Library/UefiLib.h>
 #include <Library/DxeServicesTableLib.h>
 #include <Library/NonDiscoverableDeviceRegistrationLib.h>
@@ -143,6 +144,51 @@ InstallSataDevices (
   }
 }
 
+/**
+  Set the string TargetId, in every language the package has, to Prefix
+  followed by the string SourceId of that language.  (As RK3576Dxe does.)
+**/
+STATIC
+VOID
+RK3588SetStringPerLanguage (
+  IN EFI_HII_HANDLE  HiiHandle,
+  IN EFI_STRING_ID   TargetId,
+  IN CONST CHAR16    *Prefix,
+  IN EFI_STRING_ID   SourceId
+  )
+{
+  CHAR8   *Languages;
+  CHAR8   *Lang;
+  CHAR8   *Next;
+  CHAR16  *Source;
+  CHAR16  Text[128];
+
+  Languages = HiiGetSupportedLanguages (HiiHandle);
+  if (Languages == NULL) {
+    return;
+  }
+
+  for (Lang = Languages; *Lang != '\0'; Lang = Next) {
+    for (Next = Lang; (*Next != '\0') && (*Next != ';'); Next++) {
+    }
+
+    if (*Next == ';') {
+      *Next++ = '\0';
+    }
+
+    Source = HiiGetString (HiiHandle, SourceId, Lang);
+    if (Source == NULL) {
+      continue;
+    }
+
+    UnicodeSPrint (Text, sizeof (Text), L"%s %s", Prefix, Source);
+    HiiSetString (HiiHandle, TargetId, Text, Lang);
+    FreePool (Source);
+  }
+
+  FreePool (Languages);
+}
+
 STATIC
 EFI_STATUS
 EFIAPI
@@ -153,6 +199,8 @@ InstallHiiPages (
   EFI_STATUS      Status;
   EFI_HII_HANDLE  HiiHandle;
   EFI_HANDLE      DriverHandle;
+  CHAR8           *PlatformName;
+  CHAR16          Name[64];
 
   DriverHandle = NULL;
   Status       = gBS->InstallMultipleProtocolInterfaces (
@@ -181,6 +229,22 @@ InstallHiiPages (
            NULL
            );
     return EFI_OUT_OF_RESOURCES;
+  }
+
+  //
+  // Name the form after the board, as RK3576Dxe does: "TaishanPi 4M
+  // Platform Configuration" instead of the generic "Rockchip ...", per
+  // language.  A failure leaves the static title, so it is not propagated.
+  //
+  PlatformName = (CHAR8 *)PcdGetPtr (PcdPlatformName);
+  if ((PlatformName != NULL) && (PlatformName[0] != '\0')) {
+    UnicodeSPrint (Name, sizeof (Name), L"%a", PlatformName);
+    RK3588SetStringPerLanguage (
+      HiiHandle,
+      STRING_TOKEN (STR_FORM_SET_TITLE),
+      Name,
+      STRING_TOKEN (STR_PLATFORM_CONFIGURATION)
+      );
   }
 
   return EFI_SUCCESS;

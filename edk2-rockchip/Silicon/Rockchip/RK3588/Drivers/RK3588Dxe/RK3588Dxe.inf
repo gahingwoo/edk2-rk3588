@@ -54,6 +54,7 @@
   ArmLib
   NonDiscoverableDeviceRegistrationLib
   HiiLib
+  PrintLib
   PcdLib
   RockchipPlatformLib
   TimerLib
@@ -66,6 +67,7 @@
   gRockchipPlatformConfigAppliedProtocolGuid      ## PRODUCES
 
 [Pcd]
+  gRockchipTokenSpaceGuid.PcdPlatformName
   gRockchipTokenSpaceGuid.CruBaseAddr
   gRockchipTokenSpaceGuid.FspiBaseAddr
 
@@ -153,6 +155,7 @@
 
 [Guids]
   gRK3588DxeFormSetGuid
+  gEfiIfrFrontPageGuid                           ## CONSUMES ## GUID (formset class: listed on the front page)
 
 [Depex]
   TRUE

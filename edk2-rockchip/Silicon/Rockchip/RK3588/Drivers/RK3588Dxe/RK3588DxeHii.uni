@@ -14,6 +14,8 @@
 #string STR_FORM_SET_TITLE              #language en-US "Rockchip Platform Configuration"
 #string STR_FORM_SET_TITLE_HELP         #language en-US "Configure various platform settings."
 #string STR_FORM_SET_TITLE_SUBTITLE     #language en-US "Configuration Options"
+// RK3588Dxe sets the form set title to PcdPlatformName followed by this, per language.
+#string STR_PLATFORM_CONFIGURATION     #language en-US "Platform Configuration"
 
 /*
  * Common strings
@@ -334,6 +336,7 @@
 #string STR_FORM_SET_TITLE                                 #language zh-Hans "Rockchip \wide平台配置\narrow"
 #string STR_FORM_SET_TITLE_HELP                            #language zh-Hans "\wide配置各项平台设置。\narrow"
 #string STR_FORM_SET_TITLE_SUBTITLE                        #language zh-Hans "\wide配置选项\narrow"
+#string STR_PLATFORM_CONFIGURATION                         #language zh-Hans "\wide平台配置\narrow"
 #string STR_DISABLED                                       #language zh-Hans "\wide禁用\narrow"
 #string STR_ENABLED                                        #language zh-Hans "\wide启用\narrow"
 #string STR_PLUS_SIGN                                      #language zh-Hans "+"
