@@ -55,6 +55,7 @@
 #include <Library/SdramLib.h>
 #include <Library/OtpLib.h>
 #include <Protocol/ArmScmiClockProtocol.h>
+#include <ScmiDefinitions.h>
 #include "Crc32Table.h"
 
 #define SMB_IS_DIGIT(c)  (((c) >= '0') && ((c) <= '9'))
@@ -976,7 +977,16 @@ ProcessorGetRate (
   SCMI_CLOCK_PROTOCOL  *ClockProtocol;
   EFI_GUID             ClockProtocolGuid = ARM_SCMI_CLOCK_PROTOCOL_GUID;
   UINT64               Rate;
-  UINT32               ClockId = 0;
+  UINT64               ClusterRate;
+  UINTN                Index;
+
+  //
+  // The fastest cluster: clock id 0 alone is the A55 cluster (CPUL), which
+  // made SMBIOS and the front page report 816 MHz on an RK3588 whose A76
+  // cores ran at 2.2 GHz.  The depex (gRockchipPlatformConfigAppliedProtocolGuid)
+  // makes this run after RK3588Dxe has applied the cluster clock presets.
+  //
+  STATIC CONST UINT32  ClusterClockIds[] = { SCMI_CLK_CPUL, SCMI_CLK_CPUB01, SCMI_CLK_CPUB23 };
 
   // If we can't query SCMI, fallback to reading from CRU registers
   // Rate = CruGetCoreClockRate ();
@@ -992,7 +1002,18 @@ ProcessorGetRate (
     return (UINT32)Rate;
   }
 
-  ClockProtocol->RateGet (ClockProtocol, ClockId, &Rate);
+  Rate = 0;
+  for (Index = 0; Index < ARRAY_SIZE (ClusterClockIds); Index++) {
+    ClusterRate = 0;
+    if (!EFI_ERROR (ClockProtocol->RateGet (ClockProtocol, ClusterClockIds[Index], &ClusterRate))) {
+      DEBUG ((DEBUG_INFO, "SCMI: CPU clock %u at %luHz\n", ClusterClockIds[Index], ClusterRate));
+      Rate = MAX (Rate, ClusterRate);
+    }
+  }
+
+  if (Rate == 0) {
+    Rate = 1200;
+  }
 
   DEBUG ((DEBUG_INFO, "SCMI: SMBIOS reported rate %luHz\n", Rate));
 

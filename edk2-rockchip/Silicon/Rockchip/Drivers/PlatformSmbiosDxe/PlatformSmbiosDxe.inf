@@ -31,6 +31,7 @@
   ArmPkg/ArmPkg.dec
   EmbeddedPkg/EmbeddedPkg.dec
   Silicon/Rockchip/RockchipPkg.dec
+  Silicon/Rockchip/RK3588/RK3588.dec
 
 [LibraryClasses]
   ArmLib
@@ -53,7 +54,8 @@
 [Guids]
 
 [Depex]
-  gEfiSmbiosProtocolGuid
+  # After RK3588Dxe has applied the CPU cluster clocks (ProcessorGetRate).
+  gEfiSmbiosProtocolGuid AND gRockchipPlatformConfigAppliedProtocolGuid
 
 [Pcd]
   gArmTokenSpaceGuid.PcdFdBaseAddress
