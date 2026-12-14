@@ -323,6 +323,12 @@
   gRockchipTokenSpaceGuid.PcdNetworkStackPxeBootEnabledDefault|FALSE
   gRockchipTokenSpaceGuid.PcdNetworkStackHttpBootEnabledDefault|FALSE
 
+  #
+  # Boot Settings defaults (PlatformBootManagerLib)
+  #
+  gRockchipTokenSpaceGuid.PcdDefaultBootOsDefault|0
+  gRockchipTokenSpaceGuid.PcdOsPickerTimeoutDefault|3
+
 [PcdsPatchableInModule]
   gEfiMdePkgTokenSpaceGuid.PcdUartDefaultBaudRate|1500000
 
@@ -402,6 +408,12 @@
   gRK3588TokenSpaceGuid.PcdDisplayDuplicateOutput|L"DisplayDuplicateOutput"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdDisplayDuplicateOutputDefault
   gRK3588TokenSpaceGuid.PcdDisplayRotation|L"DisplayRotation"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdDisplayRotationDefault
   gRK3588TokenSpaceGuid.PcdHdmiSignalingMode|L"HdmiSignalingMode"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdHdmiSignalingModeDefault
+
+  #
+  # Boot Settings (PlatformBootManagerLib: DefaultBoot.c, OsPicker.c)
+  #
+  gRockchipTokenSpaceGuid.PcdDefaultBootOs|L"DefaultBootOs"|gRK3588DxeFormSetGuid|0x0|gRockchipTokenSpaceGuid.PcdDefaultBootOsDefault
+  gRockchipTokenSpaceGuid.PcdOsPickerTimeout|L"OsPickerTimeout"|gRK3588DxeFormSetGuid|0x0|gRockchipTokenSpaceGuid.PcdOsPickerTimeoutDefault
 
 ################################################################################
 #

@@ -26,8 +26,16 @@
 #
 
 [Sources]
+  BootSettings.c
+  BootSettingsVfr.vfr
+  DefaultBoot.c
+  OsPicker.c
   PlatformBm.c
   PlatformBm.h
+  PlatformBmStrings.uni
+  WindowsBcd.h
+  WindowsBootPlan.h
+  WindowsBoot.c
 
 [Packages]
   EmbeddedPkg/EmbeddedPkg.dec
@@ -35,6 +43,7 @@
   MdePkg/MdePkg.dec
   ShellPkg/ShellPkg.dec
   Silicon/Rockchip/RockchipPkg.dec
+  Silicon/Rockchip/RK3588/RK3588.dec
 
 [LibraryClasses]
   BaseLib
@@ -44,6 +53,8 @@
   DebugLib
   DevicePathLib
   DxeServicesLib
+  DxeServicesTableLib
+  HiiLib
   HobLib
   MemoryAllocationLib
   PcdLib
@@ -57,6 +68,7 @@
   gEfiMdeModulePkgTokenSpaceGuid.PcdEmuVariableNvModeEnable
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString
   gEfiMdePkgTokenSpaceGuid.PcdDefaultTerminalType
+  gRockchipTokenSpaceGuid.PcdOsPickerTimeoutDefault
 
 [Pcd]
   gEfiMdePkgTokenSpaceGuid.PcdPlatformBootTimeOut
@@ -65,8 +77,11 @@
   gEfiMdePkgTokenSpaceGuid.PcdUartDefaultParity
   gEfiMdePkgTokenSpaceGuid.PcdUartDefaultStopBits
   gEfiMdeModulePkgTokenSpaceGuid.PcdBootDiscoveryPolicy
+  gRockchipTokenSpaceGuid.PcdDefaultBootOs
+  gRockchipTokenSpaceGuid.PcdOsPickerTimeout
 
 [Guids]
+  gEfiGlobalVariableGuid
   gBootDiscoveryPolicyMgrFormsetGuid
   gEdkiiNonDiscoverableEhciDeviceGuid
   gEdkiiNonDiscoverableUhciDeviceGuid
@@ -77,19 +92,37 @@
   gEfiFileSystemInfoGuid
   gEfiFileSystemVolumeLabelInfoIdGuid
   gEfiEndOfDxeEventGroupGuid
+  gEfiEventExitBootServicesGuid
   gEfiTtyTermGuid
   gUefiShellFileGuid
   gRockchipEventPlatformBmAfterConsoleGuid
+  gRockchipEventPlatformBmDevicesConnectedGuid
   gRockchipMaskromResetFileGuid
+  gRockchipFullResetFileGuid
+  gRockchipArmbianOnceFileGuid
+  gRK3588DxeFormSetGuid
+  gRockchipBootSettingsFormSetGuid
+  gEfiIfrTianoGuid
+  gEfiIfrFrontPageGuid                  ## formset class: listed on the front page
+  gEfiIfrBootMaintenanceGuid            ## formset class: listed in Boot Maintenance Manager
 
 [Protocols]
   gEdkiiNonDiscoverableDeviceProtocolGuid
   gEfiBootManagerPolicyProtocolGuid
+  gEdkiiPlatformSpecificResetFilterProtocolGuid
   gEfiDevicePathProtocolGuid
+  gEfiHiiConfigAccessProtocolGuid
+  gEfiHiiConfigRoutingProtocolGuid
   gEfiGraphicsOutputProtocolGuid
+  gEfiFirmwareVolume2ProtocolGuid
   gEfiLoadedImageProtocolGuid
+  gEfiPartitionInfoProtocolGuid
   gEfiPciRootBridgeIoProtocolGuid
   gEfiSimpleFileSystemProtocolGuid
+  gEfiAbsolutePointerProtocolGuid
+  gEfiSimpleTextInProtocolGuid
+  gEfiSimpleTextOutProtocolGuid
   gEsrtManagementProtocolGuid
+  gEfiSmbiosProtocolGuid
   gPlatformBootManagerProtocolGuid
   gOhciDeviceProtocolGuid

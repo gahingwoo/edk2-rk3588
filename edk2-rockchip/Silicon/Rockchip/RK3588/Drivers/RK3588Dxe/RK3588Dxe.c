@@ -27,6 +27,7 @@
 #include <Library/GpioLib.h>
 #include <Library/RK806.h>
 #include <Library/Rk3588Pcie.h>
+#include <Guid/BootSettingsFormSet.h>
 #include <VarStoreData.h>
 #include <Soc.h>
 #include <RK3588RegsPeri.h>
@@ -250,6 +251,52 @@ InstallHiiPages (
   return EFI_SUCCESS;
 }
 
+/**
+  The boot settings variables (PlatformBootManagerLib's Boot Settings page):
+  DefaultBootOs (DefaultBoot.c, PcdDefaultBootOs): 0 to 5 and 255 mean
+  something.  OsPickerTimeout (OsPicker.c, PcdOsPickerTimeout): 0 to 30
+  seconds.  BootStyle (BootSettings.c): 0 quick start, 1 normal boot.
+  A missing or out of range one is set to its default, as RK3576Dxe does.
+**/
+STATIC
+VOID
+SetupDefaultBootOsVariables (
+  VOID
+  )
+{
+  EFI_STATUS  Status;
+  UINTN       Size;
+  UINT8       Var8;
+
+  Size   = sizeof (Var8);
+  Status = gRT->GetVariable (L"DefaultBootOs", &gRK3588DxeFormSetGuid, NULL, &Size, &Var8);
+  if (EFI_ERROR (Status) || ((Var8 > 5) && (Var8 != 255))) {
+    Status = PcdSet8S (PcdDefaultBootOs, FixedPcdGet8 (PcdDefaultBootOsDefault));
+    ASSERT_EFI_ERROR (Status);
+  }
+
+  Size   = sizeof (Var8);
+  Status = gRT->GetVariable (L"OsPickerTimeout", &gRK3588DxeFormSetGuid, NULL, &Size, &Var8);
+  if (EFI_ERROR (Status) || (Var8 > 30)) {
+    Status = PcdSet8S (PcdOsPickerTimeout, FixedPcdGet8 (PcdOsPickerTimeoutDefault));
+    ASSERT_EFI_ERROR (Status);
+  }
+
+  Size   = sizeof (Var8);
+  Status = gRT->GetVariable (BOOT_STYLE_VARIABLE, &gRK3588DxeFormSetGuid, NULL, &Size, &Var8);
+  if (EFI_ERROR (Status) || (Var8 > BOOT_STYLE_NORMAL)) {
+    Var8   = BOOT_STYLE_QUICK;
+    Status = gRT->SetVariable (
+                    BOOT_STYLE_VARIABLE,
+                    &gRK3588DxeFormSetGuid,
+                    EFI_VARIABLE_NON_VOLATILE | EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS,
+                    sizeof (Var8),
+                    &Var8
+                    );
+    ASSERT_EFI_ERROR (Status);
+  }
+}
+
 STATIC
 EFI_STATUS
 EFIAPI
@@ -265,6 +312,7 @@ SetupVariables (
   SetupUsbDpPhyVariables ();
   SetupDebugSerialPortVariables ();
   SetupDisplayVariables ();
+  SetupDefaultBootOsVariables ();
 
   return EFI_SUCCESS;
 }

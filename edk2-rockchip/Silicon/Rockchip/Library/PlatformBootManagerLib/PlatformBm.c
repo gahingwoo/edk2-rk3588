@@ -13,14 +13,21 @@
 **/
 
 #include <IndustryStandard/Pci22.h>
+#include <IndustryStandard/SmBios.h>
+#include <Protocol/Smbios.h>
 #include <Library/BootLogoLib.h>
 #include <Library/CapsuleLib.h>
+#include <Guid/GlobalVariable.h>
+#include <Guid/MdeModuleHii.h>
 #include <Library/DevicePathLib.h>
+#include <Library/DxeServicesTableLib.h>
+#include <Library/HiiLib.h>
 #include <Library/HobLib.h>
 #include <Library/PcdLib.h>
 #include <Library/UefiBootManagerLib.h>
 #include <Library/UefiLib.h>
 #include <Library/UefiRuntimeServicesTableLib.h>
+#include <Protocol/AbsolutePointer.h>
 #include <Protocol/BootManagerPolicy.h>
 #include <Protocol/DevicePath.h>
 #include <Protocol/EsrtManagement.h>
@@ -30,6 +37,7 @@
 #include <Protocol/PciIo.h>
 #include <Protocol/PciRootBridgeIo.h>
 #include <Protocol/PlatformBootManager.h>
+#include <Protocol/SimpleTextIn.h>
 #include <Guid/BootDiscoveryPolicy.h>
 #include <Guid/EventGroup.h>
 #include <Guid/NonDiscoverableDevice.h>
@@ -40,6 +48,151 @@
 #include "PlatformBm.h"
 
 #define BOOT_PROMPT  L"Setup (ESC/F2)   Shell (F1)   Reset to MaskROM (F4)   Continue (Enter)"
+//
+// The same with a touch screen that types keys (TouchKeysDxe on the
+// TaishanPi 3M): what the fingers do goes into the prompt, since a board
+// with a screen may have no keyboard at all.
+//
+#define BOOT_PROMPT_TOUCH  L"Setup (ESC/F2, or two fingers)   Shell (F1)   MaskROM (F4)   Continue (Enter, or tap)"
+
+//
+// The two prompts above are what the serial console gets, through Print (),
+// which cannot draw Chinese.  The copy under the logo comes from
+// PlatformBmStrings.uni instead, in the language being shown.
+//
+extern UINT8  PlatformBootManagerLibStrings[];
+
+STATIC EFI_GUID  mPlatformBmStringsGuid = {
+  0x49e466f8, 0x3197, 0x4e68, { 0x94, 0x6d, 0xd6, 0x7e, 0xb1, 0x8e, 0x00, 0x7e }
+};
+
+/**
+  The HII handle of PlatformBmStrings.uni, added to the HII database the
+  first time it is asked for.  NULL when that failed.
+**/
+EFI_HII_HANDLE
+PlatformBmStrings (
+  VOID
+  )
+{
+  STATIC EFI_HII_HANDLE  HiiHandle;
+
+  if (HiiHandle == NULL) {
+    HiiHandle = HiiAddPackages (&mPlatformBmStringsGuid, NULL, PlatformBootManagerLibStrings, NULL);
+  }
+
+  return HiiHandle;
+}
+
+/**
+  Is there a touch screen that acts as a keyboard?  It is the one device
+  that is both a text input and an absolute pointer; the console splitter's
+  own handle has both too and is left out.
+**/
+BOOLEAN
+PlatformHasTouchKeys (
+  VOID
+  )
+{
+  STATIC BOOLEAN  Known;
+  STATIC BOOLEAN  Present;
+  EFI_HANDLE      *Handles;
+  UINTN           Count;
+  UINTN           Index;
+  VOID            *Interface;
+
+  if (Known) {
+    return Present;
+  }
+
+  Known = TRUE;
+  if (EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiAbsolutePointerProtocolGuid, NULL, &Count, &Handles))) {
+    return FALSE;
+  }
+
+  for (Index = 0; Index < Count; Index++) {
+    if ((Handles[Index] != gST->ConsoleInHandle) &&
+        !EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiSimpleTextInProtocolGuid, &Interface)))
+    {
+      Present = TRUE;
+      break;
+    }
+  }
+
+  FreePool (Handles);
+  return Present;
+}
+
+/**
+  The boot prompt for under the logo, in the platform language.
+
+  BootLogoUpdateProgress () centres its title as StrLen () narrow cells.  A
+  wide character takes two, and the \wide / \narrow markers take none, so
+  the string is given as many leading NARROW_CHARs (drawn as nothing) as it
+  has wide characters beyond its markers, and is centred again.
+
+  @return The prompt.  Never NULL; falls back to the English literals.
+**/
+STATIC
+CONST CHAR16 *
+PlatformBmLogoPrompt (
+  VOID
+  )
+{
+  STATIC CHAR16   *Prompt;
+  EFI_HII_HANDLE  HiiHandle;
+  CHAR16          *Text;
+  UINTN           Index;
+  UINTN           Wide;
+  UINTN           Markers;
+  UINTN           Pad;
+  BOOLEAN         InWide;
+
+  if (Prompt != NULL) {
+    return Prompt;
+  }
+
+  HiiHandle = PlatformBmStrings ();
+  Text      = NULL;
+  if (HiiHandle != NULL) {
+    Text = HiiGetString (
+             HiiHandle,
+             PlatformHasTouchKeys () ? STRING_TOKEN (STR_BOOT_PROMPT_TOUCH) : STRING_TOKEN (STR_BOOT_PROMPT),
+             NULL
+             );
+  }
+
+  if (Text == NULL) {
+    return PlatformHasTouchKeys () ? BOOT_PROMPT_TOUCH : BOOT_PROMPT;
+  }
+
+  Wide    = 0;
+  Markers = 0;
+  InWide  = FALSE;
+  for (Index = 0; Text[Index] != L'\0'; Index++) {
+    if ((Text[Index] == WIDE_CHAR) || (Text[Index] == NARROW_CHAR)) {
+      InWide = (BOOLEAN)(Text[Index] == WIDE_CHAR);
+      Markers++;
+    } else if (InWide) {
+      Wide++;
+    }
+  }
+
+  Pad    = (Wide > Markers) ? Wide - Markers : 0;
+  Prompt = AllocatePool ((Pad + Index + 1) * sizeof (CHAR16));
+  if (Prompt == NULL) {
+    FreePool (Text);
+    return PlatformHasTouchKeys () ? BOOT_PROMPT_TOUCH : BOOT_PROMPT;
+  }
+
+  for (Index = 0; Index < Pad; Index++) {
+    Prompt[Index] = NARROW_CHAR;
+  }
+
+  StrCpyS (&Prompt[Pad], StrLen (Text) + 1, Text);
+  FreePool (Text);
+  return Prompt;
+}
 
 #define DP_NODE_LEN(Type)  { (UINT8)sizeof (Type), (UINT8)(sizeof (Type) >> 8) }
 
@@ -399,6 +552,35 @@ AddOutput (
     ));
 }
 
+/**
+  TRUE if the firmware volume this driver came from has the file FileGuid.
+**/
+STATIC
+BOOLEAN
+PlatformFvHasFile (
+  CONST EFI_GUID  *FileGuid
+  )
+{
+  EFI_STATUS                     Status;
+  EFI_LOADED_IMAGE_PROTOCOL      *LoadedImage;
+  EFI_FIRMWARE_VOLUME2_PROTOCOL  *Fv;
+  EFI_FV_FILETYPE                FileType;
+  EFI_FV_FILE_ATTRIBUTES         Attributes;
+  UINTN                          Size;
+  UINT32                         AuthenticationStatus;
+
+  Status = gBS->HandleProtocol (gImageHandle, &gEfiLoadedImageProtocolGuid, (VOID **)&LoadedImage);
+  if (!EFI_ERROR (Status)) {
+    Status = gBS->HandleProtocol (LoadedImage->DeviceHandle, &gEfiFirmwareVolume2ProtocolGuid, (VOID **)&Fv);
+  }
+
+  if (!EFI_ERROR (Status)) {
+    Status = Fv->ReadFile (Fv, FileGuid, NULL, &Size, &FileType, &Attributes, &AuthenticationStatus);
+  }
+
+  return !EFI_ERROR (Status);
+}
+
 STATIC
 VOID
 PlatformRegisterFvBootOption (
@@ -460,14 +642,16 @@ PlatformRegisterFvBootOption (
   if (OptionIndex == -1) {
     Status = EfiBootManagerAddLoadOptionVariable (&NewOption, MAX_UINTN);
     ASSERT_EFI_ERROR (Status);
-    Status = EfiBootManagerAddKeyOptionVariable (
-               NULL,
-               (UINT16)NewOption.OptionNumber,
-               0,
-               Key,
-               NULL
-               );
-    ASSERT (Status == EFI_SUCCESS || Status == EFI_ALREADY_STARTED);
+    if (Key != NULL) {
+      Status = EfiBootManagerAddKeyOptionVariable (
+                 NULL,
+                 (UINT16)NewOption.OptionNumber,
+                 0,
+                 Key,
+                 NULL
+                 );
+      ASSERT (Status == EFI_SUCCESS || Status == EFI_ALREADY_STARTED);
+    }
   }
 
   EfiBootManagerFreeLoadOption (&NewOption);
@@ -747,6 +931,7 @@ PlatformRegisterOptionsAndKeys (
   EFI_INPUT_KEY                 Esc;
   EFI_INPUT_KEY                 F1;
   EFI_INPUT_KEY                 F4;
+  EFI_INPUT_KEY                 F9;
   EFI_BOOT_MANAGER_LOAD_OPTION  BootOption;
 
   GetPlatformOptions ();
@@ -800,6 +985,201 @@ PlatformRegisterOptionsAndKeys (
   F4.ScanCode    = SCAN_F4;
   F4.UnicodeChar = CHAR_NULL;
   PlatformRegisterFvBootOption (&gRockchipMaskromResetFileGuid, L"Reset to MaskROM", 0, &F4);
+
+  //
+  // Register Reset All Settings.  F9 is the key firmware setups use for
+  // "load defaults", and as a hotkey it works during the boot countdown from
+  // a serial terminal too, for a board whose settings keep the screen or the
+  // menu from coming up.  The application asks before it does anything.
+  // A full reset erases this option and its key with everything else; this
+  // code puts them back on the boot after.
+  //
+  F9.ScanCode    = SCAN_F9;
+  F9.UnicodeChar = CHAR_NULL;
+  PlatformRegisterFvBootOption (&gRockchipFullResetFileGuid, L"Reset All Settings", 0, &F9);
+
+  //
+  // "Armbian (U-Boot)" is not registered here: it depends on the disks,
+  // which are connected later (PlatformSyncArmbianOnceOption).
+  //
+}
+
+/**
+  TRUE if Option boots FileGuid from a firmware volume (Fv(...)/FvFile(GUID),
+  whatever its description or attributes).
+**/
+STATIC
+BOOLEAN
+IsFvFileOption (
+  IN CONST EFI_BOOT_MANAGER_LOAD_OPTION  *Option,
+  IN CONST EFI_GUID                      *FileGuid
+  )
+{
+  EFI_DEVICE_PATH_PROTOCOL  *Node;
+
+  for (Node = Option->FilePath; !IsDevicePathEnd (Node); Node = NextDevicePathNode (Node)) {
+    if (  (DevicePathType (Node) == MEDIA_DEVICE_PATH)
+       && (DevicePathSubType (Node) == MEDIA_PIWG_FW_FILE_DP))
+    {
+      return CompareGuid (&((MEDIA_FW_VOL_FILEPATH_DEVICE_PATH *)Node)->FvFileName, FileGuid);
+    }
+  }
+
+  return FALSE;
+}
+
+/**
+  Move Boot#### OptionNumber from the front of BootOrder to its end, if it
+  is at the front and not alone there.
+**/
+STATIC
+VOID
+PlatformKeepOptionOffFront (
+  IN UINTN  OptionNumber
+  )
+{
+  UINT16  *BootOrder;
+  UINTN   Size;
+  UINTN   Count;
+
+  GetEfiGlobalVariable2 (EFI_BOOT_ORDER_VARIABLE_NAME, (VOID **)&BootOrder, &Size);
+  if (BootOrder == NULL) {
+    return;
+  }
+
+  Count = Size / sizeof (UINT16);
+  if ((Count > 1) && (BootOrder[0] == OptionNumber)) {
+    CopyMem (&BootOrder[0], &BootOrder[1], (Count - 1) * sizeof (UINT16));
+    BootOrder[Count - 1] = (UINT16)OptionNumber;
+    gRT->SetVariable (
+           EFI_BOOT_ORDER_VARIABLE_NAME,
+           &gEfiGlobalVariableGuid,
+           EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS | EFI_VARIABLE_NON_VOLATILE,
+           Size,
+           BootOrder
+           );
+    DEBUG ((DEBUG_INFO, "%a: Boot%04x moved to the end of BootOrder\n", __func__, (UINT32)OptionNumber));
+  }
+
+  FreePool (BootOrder);
+}
+
+BOOLEAN
+PlatformIsArmbianOnceOption (
+  IN CONST EFI_BOOT_MANAGER_LOAD_OPTION  *Option
+  )
+{
+  return IsFvFileOption (Option, &gRockchipArmbianOnceFileGuid);
+}
+
+/**
+  "Armbian (U-Boot)" is listed only while it has something to boot: a U-Boot
+  FIT on the SD card (or on the eMMC when this firmware runs from the card,
+  or on a USB/NVMe disk, or already copied to the eMMC slot) and an SPL that
+  takes requests.  Checked once per boot, after the disks are connected and
+  before the boot manager reads the options; a card put in later shows the
+  option on the next boot.  With no card the SD disk has no media and the
+  check costs a sector read or two on the eMMC.
+
+  Normally the option is not active, so the boot order never picks it, and
+  it is added at the end of BootOrder and kept off its front.  When "Default
+  Boot Entry" is Armbian (U-Boot) (DefaultBoot.c), it is made active and put
+  first instead, so the boot order starts it after the countdown, while
+  BootNext and the boot menu still go first.  Not while an OS installation
+  runs (PlatformOsSetupPending), whose restarts must reach that OS.  The variables are only written
+  when something changes.
+**/
+STATIC
+VOID
+PlatformSyncArmbianOnceOption (
+  VOID
+  )
+{
+  EFI_STATUS                    Status;
+  CONST CHAR16                  *Where;
+  EFI_BOOT_MANAGER_LOAD_OPTION  *BootOptions;
+  UINTN                         BootOptionCount;
+  UINTN                         Index;
+  BOOLEAN                       Listed;
+  BOOLEAN                       Default;
+  BOOLEAN                       Active;
+  EFI_STATUS                    WriteStatus;
+
+  if (!PlatformFvHasFile (&gRockchipArmbianOnceFileGuid)) {
+    return;
+  }
+
+  //
+  // RK3588 has no ArmbianOnce application, so the check above returns.
+  // Kept so that the option code stays the same as on RK3576.
+  //
+  Where   = NULL;
+  Status  = EFI_NOT_FOUND;
+  Default = PlatformDefaultIsArmbian () && !PlatformOsSetupPending ();
+
+  Listed      = FALSE;
+  BootOptions = EfiBootManagerGetLoadOptions (&BootOptionCount, LoadOptionTypeBoot);
+  for (Index = 0; Index < BootOptionCount; Index++) {
+    if (IsFvFileOption (&BootOptions[Index], &gRockchipArmbianOnceFileGuid)) {
+      Listed = TRUE;
+      break;
+    }
+  }
+
+  EfiBootManagerFreeLoadOptions (BootOptions, BootOptionCount);
+
+  if (!EFI_ERROR (Status) && !Listed) {
+    PlatformRegisterFvBootOption (&gRockchipArmbianOnceFileGuid, L"Armbian (U-Boot)", 0, NULL);
+  }
+
+  BootOptions = EfiBootManagerGetLoadOptions (&BootOptionCount, LoadOptionTypeBoot);
+  for (Index = 0; Index < BootOptionCount; Index++) {
+    if (!IsFvFileOption (&BootOptions[Index], &gRockchipArmbianOnceFileGuid)) {
+      continue;
+    }
+
+    if (EFI_ERROR (Status)) {
+      //
+      // Also takes it out of BootOrder.
+      //
+      EfiBootManagerDeleteLoadOptionVariable (BootOptions[Index].OptionNumber, LoadOptionTypeBoot);
+      DEBUG ((DEBUG_INFO, "%a: Boot%04x removed: %r\n", __func__, (UINT32)BootOptions[Index].OptionNumber, Status));
+      continue;
+    }
+
+    Active = (BOOLEAN)((BootOptions[Index].Attributes & LOAD_OPTION_ACTIVE) != 0);
+    if (Active != Default) {
+      BootOptions[Index].Attributes ^= LOAD_OPTION_ACTIVE;
+      WriteStatus                    = EfiBootManagerLoadOptionToVariable (&BootOptions[Index]);
+      DEBUG ((
+        DEBUG_INFO,
+        "%a: Boot%04x made %a: %r\n",
+        __func__,
+        (UINT32)BootOptions[Index].OptionNumber,
+        Default ? "active (the default)" : "inactive",
+        WriteStatus
+        ));
+    }
+
+    if (Default) {
+      PlatformMoveBootOptionToFront (BootOptions[Index].OptionNumber);
+    } else {
+      PlatformKeepOptionOffFront (BootOptions[Index].OptionNumber);
+    }
+  }
+
+  EfiBootManagerFreeLoadOptions (BootOptions, BootOptionCount);
+
+  DEBUG ((
+    DEBUG_INFO,
+    "%a: %a (%r)%s%s%a\n",
+    __func__,
+    EFI_ERROR (Status) ? "not listed" : "listed",
+    Status,
+    (Where != NULL) ? L", U-Boot on " : L"",
+    (Where != NULL) ? Where : L"",
+    (!EFI_ERROR (Status) && Default) ? ", the default" : ""
+    ));
 }
 
 //
@@ -823,6 +1203,7 @@ PlatformBootManagerBeforeConsole (
   VOID
   )
 {
+
   //
   // Signal EndOfDxe PI Event
   //
@@ -1103,6 +1484,119 @@ BootDiscoveryPolicyHandler (
 }
 
 /**
+  Tell whether a boot option boots from the network.
+
+  @param[in] DevicePath  The boot option's device path.
+
+  @retval TRUE   The path has a MAC address node (PXE, HTTP boot).
+  @retval FALSE  Anything else.
+**/
+STATIC
+BOOLEAN
+PlatformIsNetworkBootOption (
+  IN EFI_DEVICE_PATH_PROTOCOL  *DevicePath
+  )
+{
+  EFI_DEVICE_PATH_PROTOCOL  *Node;
+
+  for (Node = DevicePath; (Node != NULL) && !IsDevicePathEnd (Node); Node = NextDevicePathNode (Node)) {
+    if (  (DevicePathType (Node) == MESSAGING_DEVICE_PATH)
+       && (DevicePathSubType (Node) == MSG_MAC_ADDR_DP))
+    {
+      return TRUE;
+    }
+  }
+
+  return FALSE;
+}
+
+/**
+  Move network boot options behind every other boot option in BootOrder,
+  keeping the relative order inside both groups.
+
+  EfiBootManagerRefreshAllBootOption() appends whatever it finds new to the end
+  of BootOrder.  The PXE option exists from the first boot, so a disk that shows
+  up later lands behind it: a USB stick plugged in afterwards, or the firmware's
+  own disk, whose description gains " [Fw]" once RkFvbDxe has identified it and
+  which is therefore deleted and added again as a "new" option.  On a network
+  with a boot server that is not a delay, it is a board that boots the network
+  image instead of the installed system.  Seen on the TaishanPi 3M on
+  2026-11-13: BootOrder was eMMC Boot 1, eMMC Boot 2, PXEv4, eMMC User Data
+  [Fw], and the board ended up in iPXE instead of Windows.
+
+  Variables written by an operating system at runtime are not kept on boards
+  whose store is on SD or eMMC, so the OS cannot put its own entry first
+  either.  Hence a fixed rule here: network boot is tried last.  It can still
+  be picked by hand from the Boot Manager.
+**/
+STATIC
+VOID
+PlatformDemoteNetworkBootOptions (
+  VOID
+  )
+{
+  EFI_STATUS                    Status;
+  EFI_BOOT_MANAGER_LOAD_OPTION  *BootOptions;
+  UINTN                         BootOptionCount;
+  UINT16                        *NewOrder;
+  UINTN                         Index;
+  UINTN                         Next;
+  BOOLEAN                       Changed;
+
+  BootOptions = EfiBootManagerGetLoadOptions (&BootOptionCount, LoadOptionTypeBoot);
+  if ((BootOptions == NULL) || (BootOptionCount < 2)) {
+    EfiBootManagerFreeLoadOptions (BootOptions, BootOptionCount);
+    return;
+  }
+
+  NewOrder = AllocatePool (BootOptionCount * sizeof (UINT16));
+  if (NewOrder == NULL) {
+    EfiBootManagerFreeLoadOptions (BootOptions, BootOptionCount);
+    return;
+  }
+
+  Next = 0;
+  for (Index = 0; Index < BootOptionCount; Index++) {
+    if (!PlatformIsNetworkBootOption (BootOptions[Index].FilePath)) {
+      NewOrder[Next++] = (UINT16)BootOptions[Index].OptionNumber;
+    }
+  }
+
+  for (Index = 0; Index < BootOptionCount; Index++) {
+    if (PlatformIsNetworkBootOption (BootOptions[Index].FilePath)) {
+      NewOrder[Next++] = (UINT16)BootOptions[Index].OptionNumber;
+    }
+  }
+
+  Changed = FALSE;
+  for (Index = 0; Index < BootOptionCount; Index++) {
+    if (NewOrder[Index] != (UINT16)BootOptions[Index].OptionNumber) {
+      Changed = TRUE;
+      break;
+    }
+  }
+
+  if (Changed) {
+    Status = gRT->SetVariable (
+                    EFI_BOOT_ORDER_VARIABLE_NAME,
+                    &gEfiGlobalVariableGuid,
+                    EFI_VARIABLE_NON_VOLATILE | EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS,
+                    BootOptionCount * sizeof (UINT16),
+                    NewOrder
+                    );
+    DEBUG ((
+      DEBUG_INFO,
+      "%a: moved network boot options behind the others in BootOrder: %r\n",
+      __FUNCTION__,
+      Status
+      ));
+  }
+
+  FreePool (NewOrder);
+  EfiBootManagerFreeLoadOptions (BootOptions, BootOptionCount);
+}
+
+/**
   Do the platform specific action after the console is ready
   Possible things that can be done in PlatformBootManagerAfterConsole:
   > Console post action:
@@ -1141,7 +1635,7 @@ PlatformBootManagerAfterConsole (
         );
     }
 
-    Print (BOOT_PROMPT);
+    Print (PlatformHasTouchKeys () ? BOOT_PROMPT_TOUCH : BOOT_PROMPT);
   } else if (FirmwareVerLength > 0) {
     Status = gBS->HandleProtocol (
                     gST->ConsoleOutHandle,
@@ -1172,6 +1666,27 @@ PlatformBootManagerAfterConsole (
   BootDiscoveryPolicyHandler ();
 
   //
+  // Disks are connected and the boot manager has not read the options yet.
+  // Windows first, then the default entry to the front of BootOrder
+  // (DefaultBoot.c); Armbian once is kept off the front behind it, or put
+  // in front of it when it is the default.
+  //
+  PlatformSyncWindowsBootOptions ();
+  PlatformApplyDefaultBootEntry ();
+  PlatformSyncArmbianOnceOption ();
+
+  //
+  // Devices are connected; the boot timeout has not started yet.  Work that
+  // should overlap it rather than delay it starts here (NetworkTimeSyncDxe).
+  //
+  EfiEventGroupSignal (&gRockchipEventPlatformBmDevicesConnectedGuid);
+
+  //
+  // Local media before the network, whatever order the options were found in.
+  //
+  PlatformDemoteNetworkBootOptions ();
+
+  //
   // On ARM, there is currently no reason to use the phased capsule
   // update approach where some capsules are dispatched before EndOfDxe
   // and some are dispatched after. So just handle all capsules here,
@@ -1179,6 +1694,92 @@ PlatformBootManagerAfterConsole (
   // feedback about what is going on.
   //
   HandleCapsules ();
+
+  //
+  // PlatformSmbiosDxe runs before DxeCore has promoted all PrePi resource
+  // HOBs into GCD SystemMemory; its mMemorySize is sourced from the HOBs
+  // directly. As a safety net, recompute the total from GCD here (which is
+  // fully populated by AfterConsole) and patch any Type 17 / Type 19 records
+  // that are still zero (e.g. SDRAM PCD path returned 0 on this silicon).
+  //
+  {
+    EFI_GCD_MEMORY_SPACE_DESCRIPTOR  *MemSpaceMap = NULL;
+    UINTN                            NumDescriptors = 0;
+    UINTN                            i;
+    UINT64                           Total = 0;
+    EFI_SMBIOS_PROTOCOL              *Smbios = NULL;
+    EFI_SMBIOS_HANDLE                Handle;
+    EFI_SMBIOS_TABLE_HEADER          *Record;
+    EFI_SMBIOS_TYPE                  TableType;
+    SMBIOS_TABLE_TYPE17              *T17;
+    SMBIOS_TABLE_TYPE19              *T19;
+    UINT64                           StartKb;
+    UINT64                           EndKb;
+
+    if (!EFI_ERROR (gDS->GetMemorySpaceMap (&NumDescriptors, &MemSpaceMap)) &&
+        (MemSpaceMap != NULL)) {
+      for (i = 0; i < NumDescriptors; i++) {
+        if (MemSpaceMap[i].GcdMemoryType == EfiGcdMemoryTypeSystemMemory) {
+          Total += MemSpaceMap[i].Length;
+        }
+      }
+      gBS->FreePool (MemSpaceMap);
+    }
+
+    if ((Total != 0) &&
+        !EFI_ERROR (gBS->LocateProtocol (&gEfiSmbiosProtocolGuid, NULL, (VOID **)&Smbios))) {
+      Handle    = SMBIOS_HANDLE_PI_RESERVED;
+      TableType = SMBIOS_TYPE_MEMORY_DEVICE;
+      while (!EFI_ERROR (Smbios->GetNext (Smbios, &Handle, &TableType, &Record, NULL))) {
+        T17 = (SMBIOS_TABLE_TYPE17 *)Record;
+        if ((T17->Size == 0) || (T17->Size == 0xFFFF)) {
+          if (Total / (1024 * 1024) < 0x8000) {
+            T17->Size = (UINT16)(Total / (1024 * 1024));
+          } else {
+            T17->Size         = 0x7FFF;
+            T17->ExtendedSize = (UINT32)(Total / (1024 * 1024));
+          }
+          T17->VolatileSize = Total;
+        }
+      }
+
+      Handle    = SMBIOS_HANDLE_PI_RESERVED;
+      TableType = SMBIOS_TYPE_MEMORY_ARRAY_MAPPED_ADDRESS;
+      StartKb   = 0;
+      EndKb     = (Total / 1024) - 1;
+      while (!EFI_ERROR (Smbios->GetNext (Smbios, &Handle, &TableType, &Record, NULL))) {
+        T19 = (SMBIOS_TABLE_TYPE19 *)Record;
+        if ((T19->StartingAddress == 0) && (T19->EndingAddress == 0)) {
+          if (EndKb <= 0xFFFFFFFF) {
+            T19->StartingAddress = (UINT32)StartKb;
+            T19->EndingAddress   = (UINT32)EndKb;
+          } else {
+            T19->StartingAddress         = 0xFFFFFFFF;
+            T19->EndingAddress           = 0xFFFFFFFF;
+            T19->ExtendedStartingAddress = StartKb * 1024;
+            T19->ExtendedEndingAddress   = (StartKb + Total / 1024 - 1) * 1024;
+          }
+        }
+      }
+    }
+  }
+
+  //
+  // The "Boot Settings" page, for Setup, which the picker can open too.
+  //
+  PlatformInstallBootSettings ();
+
+  //
+  // Last: BootOrder is final for this boot unless someone changes it in
+  // setup or the Shell, which then sets the default (DefaultBoot.c).
+  //
+  PlatformWatchDefaultBootEntry ();
+
+  //
+  // With two systems or more, the picker (OsPicker.c) takes the place of
+  // the countdown: it starts the choice, or the default, from here.
+  //
+  PlatformPickOs ();
 }
 
 /**
@@ -1206,7 +1807,7 @@ PlatformBootManagerWaitCallback (
   Status = BootLogoUpdateProgress (
              White.Pixel,
              Black.Pixel,
-             BOOT_PROMPT,
+             (CHAR16 *)PlatformBmLogoPrompt (),
              White.Pixel,
              (Timeout - TimeoutRemain) * 100 / Timeout,
              0

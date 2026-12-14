@@ -1,0 +1,889 @@
+/** @file
+ *
+ *  The system picker: which system to start, asked on the screen when
+ *  there is more than one.
+ *
+ *  The systems are the Windows boot options PlatformSyncWindowsBootOptions
+ *  found this boot ("Windows 11 (NVMe)" ...) and "Armbian (U-Boot)" when it
+ *  is listed, in BootOrder order (PlatformListSystems).  With two or more,
+ *  at the end of AfterConsole, the picker lists them for OsPickerTimeout
+ *  seconds (Setup: Boot Settings, BootSettings.c; Boot Style "quick start",
+ *  timeout read through PcdOsPickerTimeout, default 3), with the default
+ *  highlighted: the first entry of BootOrder, which DefaultBoot.c and
+ *  "Default System" put there.  Boot Style "normal boot", or a timeout of 0
+ *  stored by an older firmware, turns it off.
+ *
+ *  After the systems and a blank line come two actions: "Continue normal
+ *  boot" leaves the picker to the boot manager (the logo countdown, the
+ *  boot order, the hotkeys), "Enter Setup" opens the front page.
+ *
+ *    - Up/Down (a drag on the touch screen) move, Enter (a tap) starts the
+ *      highlighted one, 1 to 9 start that one (the actions too); any key
+ *      stops the countdown;
+ *    - Esc (two fingers), F2, F1, F4 and F9 leave the picker: the boot
+ *      manager then does what the key does there (Setup, Shell, MaskROM,
+ *      Reset All Settings) and otherwise counts down as usual;
+ *    - at the end of the countdown the default starts.
+ *
+ *  It takes the place of the countdown: what it starts is started from
+ *  here.  A choice does not change the default (BootOrder is not touched),
+ *  so the next boot offers the default again.  When what was started comes
+ *  back (an error, or an application that returns), the boot manager goes
+ *  on as it would have without the picker.
+ *
+ *  Not shown when BootNext is set (an OS's "restart to", or a tool that
+ *  boots something once), when OsIndications asks for setup, or when a
+ *  setup or boot hotkey was typed before it appeared.
+ *
+ *  Nor while an OS installation runs: a FAT volume holds \sources\boot.wim
+ *  (a Windows installer or WinPE, which the boot order then starts) or
+ *  \EFI\Rockchip\os-setup-pending (put on the new Windows ESP by an
+ *  installer, Maskrom Studio, until SetupComplete.cmd takes it away).  Then
+ *  the boot order is followed unasked and Armbian is not started as the
+ *  default (PlatformBm.c), so that the restarts of a Windows setup reach
+ *  Windows.
+ *
+ *  Language: the picker's own texts (title, "(default)", the hints, the
+ *  countdown) come from PlatformBmStrings.uni through HiiGetString (), in
+ *  the language set in Setup ("Select Language", the PlatformLang
+ *  variable), as the setup menus and the boot prompt under the logo:
+ *  zh-Hans gives Simplified Chinese, anything else English.  The CJK
+ *  glyphs are ZhHansFontDxe's (scripts/gen-zh-hans-font.py, GNU Unifont).
+ *  The system names are the boot option descriptions, shown as they are.
+ *
+ *  Chinese needs a screen: with no graphics console among the text
+ *  outputs (a serial console alone), the picker speaks English.  When
+ *  there is a screen, the serial console gets the same text: TerminalDxe
+ *  (TTYTERM) sends it as UTF-8 and drops the \wide / \narrow markers.
+ *
+ *  A CJK character takes two columns.  Every line is laid out in columns,
+ *  counting the \wide / \narrow markers in the strings (PickerAppend),
+ *  so the highlight bar and the countdown line keep their width.
+ *
+ *  Copyright (c) 2026, Jiaxing Hu <gahing@gahingwoo.com>
+ *
+ *  SPDX-License-Identifier: BSD-2-Clause-Patent
+ *
+ **/
+
+#include <Uefi.h>
+#include <Guid/BootSettingsFormSet.h>
+#include <Guid/GlobalVariable.h>
+#include <Guid/MdeModuleHii.h>
+#include <Library/BaseLib.h>
+#include <Library/BootLogoLib.h>
+#include <Library/DebugLib.h>
+#include <Library/PcdLib.h>
+#include <Library/PrintLib.h>
+#include <Library/UefiBootManagerLib.h>
+#include <Library/UefiBootServicesTableLib.h>
+#include <Library/UefiLib.h>
+#include <Library/UefiRuntimeServicesTableLib.h>
+#include <Protocol/GraphicsOutput.h>
+#include <Protocol/SimpleFileSystem.h>
+#include <Protocol/SimpleTextIn.h>
+#include <Protocol/SimpleTextOut.h>
+
+#include "PlatformBm.h"
+#include "WindowsBootPlan.h"
+
+STATIC_ASSERT (SCAN_UP == WBP_SCAN_UP, "WindowsBootPlan.h scan codes");
+STATIC_ASSERT (SCAN_DOWN == WBP_SCAN_DOWN, "WindowsBootPlan.h scan codes");
+STATIC_ASSERT (SCAN_RIGHT == WBP_SCAN_RIGHT, "WindowsBootPlan.h scan codes");
+STATIC_ASSERT (SCAN_LEFT == WBP_SCAN_LEFT, "WindowsBootPlan.h scan codes");
+STATIC_ASSERT (SCAN_F1 == WBP_SCAN_F1, "WindowsBootPlan.h scan codes");
+STATIC_ASSERT (SCAN_F2 == WBP_SCAN_F2, "WindowsBootPlan.h scan codes");
+STATIC_ASSERT (SCAN_F4 == WBP_SCAN_F4, "WindowsBootPlan.h scan codes");
+STATIC_ASSERT (SCAN_F9 == WBP_SCAN_F9, "WindowsBootPlan.h scan codes");
+STATIC_ASSERT (SCAN_ESC == WBP_SCAN_ESC, "WindowsBootPlan.h scan codes");
+
+#define PICKER_MAX_SYSTEMS  9
+#define OS_SETUP_PENDING    L"\\EFI\\Rockchip\\os-setup-pending"
+#define OS_SETUP_WIM        L"\\sources\\boot.wim"
+#define PICKER_NO_DEFAULT   MAX_UINTN
+
+typedef struct {
+  EFI_BOOT_MANAGER_LOAD_OPTION    *Option;    // in the Options array
+  CONST CHAR16                    *Name;      // PlatformListSystems
+} PICKER_SYSTEM;
+
+#define PICKER_LINE_SIZE    256 // CHAR16s, markers and padding included
+
+//
+// The picker's texts, in the order of mTextIds.  The English here is used
+// when the strings cannot be read from the HII database, and must match
+// the en-US strings of PlatformBmStrings.uni.
+//
+typedef enum {
+  PickerTitle,
+  PickerDefault,
+  PickerWhere,
+  PickerKeys,
+  PickerStarting,     // %s the system, %u the seconds
+  PickerGoingOn,      // %u the seconds
+  PickerContinue,
+  PickerSetup,
+  PickerTextCount
+} PICKER_TEXT;
+
+STATIC CONST EFI_STRING_ID  mTextIds[PickerTextCount] = {
+  STRING_TOKEN (STR_PICKER_TITLE),
+  STRING_TOKEN (STR_PICKER_DEFAULT),
+  STRING_TOKEN (STR_PICKER_WHERE),
+  STRING_TOKEN (STR_PICKER_KEYS),
+  STRING_TOKEN (STR_PICKER_STARTING),
+  STRING_TOKEN (STR_PICKER_GOING_ON),
+  STRING_TOKEN (STR_PICKER_CONTINUE),
+  STRING_TOKEN (STR_PICKER_SETUP),
+};
+
+STATIC CONST CHAR16  *mEnglish[PickerTextCount] = {
+  L"Choose the system to start",
+  L"(default)",
+  L"Change the default in Setup: Boot Settings.",
+  L"Up/Down to move, Enter to start, Esc for Setup.",
+  L"Starting %s in %u s.",
+  L"Going on to the boot menu in %u s.",
+  L"Continue normal boot",
+  L"Enter Setup",
+};
+
+STATIC CHAR16  *mText[PickerTextCount];
+
+//
+// Lines of text above and below the list of systems.
+//
+#define PICKER_HEADER_LINES  2    // the title and a blank line
+#define PICKER_ACTION_LINES  3    // a blank line and the two actions
+#define PICKER_FOOTER_LINES  2    // a blank line and PickerWhere
+
+//
+// The actions after the systems, by their place after the last system.
+//
+#define PICKER_ACTION_CONTINUE  0
+#define PICKER_ACTION_SETUP     1
+#define PICKER_ACTIONS          2
+
+//
+// UefiBootManagerLib's hotkey event (BmHotkey.c), in this same module
+// (BdsDxe).  Enter is the boot manager's continue key: picking an action
+// with it signals the event, and BdsWait would then skip the countdown.
+//
+extern EFI_EVENT  mBmHotkeyTriggered;
+
+/**
+  Is an OS installation running: does a FAT volume hold OS_SETUP_PENDING
+  or OS_SETUP_WIM?  Looked at once per boot, the first time it is asked (after the disks are
+  connected).
+**/
+BOOLEAN
+PlatformOsSetupPending (
+  VOID
+  )
+{
+  STATIC BOOLEAN                   Known;
+  STATIC BOOLEAN                   Pending;
+  EFI_STATUS                       Status;
+  EFI_HANDLE                       *Handles;
+  UINTN                            HandleCount;
+  UINTN                            Index;
+  EFI_SIMPLE_FILE_SYSTEM_PROTOCOL  *Fs;
+  EFI_FILE_PROTOCOL                *Root;
+  EFI_FILE_PROTOCOL                *File;
+  CHAR16                           *Text;
+  CONST CHAR16                     *Found;
+
+  if (Known) {
+    return Pending;
+  }
+
+  Known   = TRUE;
+  Pending = FALSE;
+  Status  = gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleFileSystemProtocolGuid, NULL, &HandleCount, &Handles);
+  if (EFI_ERROR (Status)) {
+    return FALSE;
+  }
+
+  for (Index = 0; (Index < HandleCount) && !Pending; Index++) {
+    Status = gBS->HandleProtocol (Handles[Index], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs);
+    if (EFI_ERROR (Status) || EFI_ERROR (Fs->OpenVolume (Fs, &Root))) {
+      continue;
+    }
+
+    Found = NULL;
+    if (!EFI_ERROR (Root->Open (Root, &File, OS_SETUP_PENDING, EFI_FILE_MODE_READ, 0))) {
+      Found = OS_SETUP_PENDING;
+    } else if (!EFI_ERROR (Root->Open (Root, &File, OS_SETUP_WIM, EFI_FILE_MODE_READ, 0))) {
+      Found = OS_SETUP_WIM;
+    }
+
+    if (Found != NULL) {
+      File->Close (File);
+      Pending = TRUE;
+      Text    = ConvertDevicePathToText (DevicePathFromHandle (Handles[Index]), FALSE, FALSE);
+      DEBUG ((DEBUG_INFO, "%a: %s on %s: an OS installation runs, the boot order is followed unasked\n", __func__, Found, (Text != NULL) ? Text : L"?"));
+      if (Text != NULL) {
+        FreePool (Text);
+      }
+    }
+
+    Root->Close (Root);
+  }
+
+  FreePool (Handles);
+  return Pending;
+}
+
+/**
+  The timeout setting, with a value out of range read as the default.
+**/
+STATIC
+UINTN
+PickerTimeout (
+  VOID
+  )
+{
+  UINT8  Timeout;
+
+  Timeout = PcdGet8 (PcdOsPickerTimeout);
+  if (Timeout > WBP_PICKER_TIMEOUT_MAX) {
+    Timeout = FixedPcdGet8 (PcdOsPickerTimeoutDefault);
+  }
+
+  return Timeout;
+}
+
+STATIC
+BOOLEAN
+PickerHasBootNext (
+  VOID
+  )
+{
+  UINT16  *BootNext;
+  UINTN   Size;
+
+  GetEfiGlobalVariable2 (EFI_BOOT_NEXT_VARIABLE_NAME, (VOID **)&BootNext, &Size);
+  if (BootNext == NULL) {
+    return FALSE;
+  }
+
+  FreePool (BootNext);
+  return (BOOLEAN)(Size == sizeof (UINT16));
+}
+
+STATIC
+BOOLEAN
+PickerToFirmwareUi (
+  VOID
+  )
+{
+  UINT64  *OsIndications;
+  UINTN   Size;
+  BOOLEAN ToUi;
+
+  GetEfiGlobalVariable2 (EFI_OS_INDICATIONS_VARIABLE_NAME, (VOID **)&OsIndications, &Size);
+  if (OsIndications == NULL) {
+    return FALSE;
+  }
+
+  ToUi = (BOOLEAN)((Size == sizeof (UINT64)) && ((*OsIndications & EFI_OS_INDICATIONS_BOOT_TO_FW_UI) != 0));
+  FreePool (OsIndications);
+  return ToUi;
+}
+
+/**
+  Read and drop the keys typed so far.  TRUE if one of them was a key that
+  leaves the picker: the boot manager's hotkey service has seen it already
+  and acts on it after the picker.
+**/
+STATIC
+BOOLEAN
+PickerFlushKeys (
+  VOID
+  )
+{
+  EFI_INPUT_KEY  Key;
+  UINT32         Number;
+  BOOLEAN        Hotkey;
+
+  Hotkey = FALSE;
+  while (!EFI_ERROR (gST->ConIn->ReadKeyStroke (gST->ConIn, &Key))) {
+    if (WbpPickerKey (Key.ScanCode, Key.UnicodeChar, 0, &Number) == WBP_KEY_LEAVE) {
+      Hotkey = TRUE;
+    }
+  }
+
+  return Hotkey;
+}
+
+/**
+  The first active, shown option of Options, which the boot manager would
+  start: its index, or Count.
+**/
+STATIC
+UINTN
+PickerFirstInOrder (
+  IN EFI_BOOT_MANAGER_LOAD_OPTION  *Options,
+  IN UINTN                         Count
+  )
+{
+  UINTN  Index;
+
+  for (Index = 0; Index < Count; Index++) {
+    if (  ((Options[Index].Attributes & LOAD_OPTION_ACTIVE) != 0)
+       && ((Options[Index].Attributes & LOAD_OPTION_HIDDEN) == 0))
+    {
+      break;
+    }
+  }
+
+  return Index;
+}
+
+/**
+  Is one of the text outputs a graphics console, the one that can draw the
+  CJK glyphs?  GraphicsConsoleDxe puts its text output on the handle of the
+  GOP it draws on; the console splitter's own handle has both too and is
+  left out.
+**/
+STATIC
+BOOLEAN
+PickerHasScreen (
+  VOID
+  )
+{
+  EFI_HANDLE  *Handles;
+  UINTN       Count;
+  UINTN       Index;
+  VOID        *Interface;
+  BOOLEAN     Found;
+
+  if (EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiGraphicsOutputProtocolGuid, NULL, &Count, &Handles))) {
+    return FALSE;
+  }
+
+  Found = FALSE;
+  for (Index = 0; (Index < Count) && !Found; Index++) {
+    if (  (Handles[Index] != gST->ConsoleOutHandle)
+       && !EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiSimpleTextOutProtocolGuid, &Interface)))
+    {
+      Found = TRUE;
+    }
+  }
+
+  FreePool (Handles);
+  return Found;
+}
+
+/**
+  Read the picker's texts into mText: in the platform language when there
+  is a screen to draw them on, in English otherwise.  What cannot be read
+  stays NULL and PickerText () gives the English literal.
+**/
+STATIC
+VOID
+PickerLoadTexts (
+  VOID
+  )
+{
+  EFI_HII_HANDLE  HiiHandle;
+  CONST CHAR8     *Language;
+  UINTN           Index;
+
+  HiiHandle = PlatformBmStrings ();
+  if (HiiHandle == NULL) {
+    return;
+  }
+
+  Language = PickerHasScreen () ? NULL : "en-US";   // NULL: PlatformLang
+  for (Index = 0; Index < PickerTextCount; Index++) {
+    mText[Index] = HiiGetString (HiiHandle, mTextIds[Index], Language);
+  }
+
+  //
+  // The touch gestures only where a touch screen drives the keys, as the
+  // boot prompt under the logo does.
+  //
+  if (PlatformHasTouchKeys ()) {
+    if (mText[PickerKeys] != NULL) {
+      FreePool (mText[PickerKeys]);
+    }
+
+    mText[PickerKeys] = HiiGetString (HiiHandle, STRING_TOKEN (STR_PICKER_KEYS_TOUCH), Language);
+  }
+
+  DEBUG ((DEBUG_INFO, "%a: texts in %a\n", __func__, (Language != NULL) ? Language : "the platform language"));
+}
+
+STATIC
+VOID
+PickerFreeTexts (
+  VOID
+  )
+{
+  UINTN  Index;
+
+  for (Index = 0; Index < PickerTextCount; Index++) {
+    if (mText[Index] != NULL) {
+      FreePool (mText[Index]);
+      mText[Index] = NULL;
+    }
+  }
+}
+
+STATIC
+CONST CHAR16 *
+PickerText (
+  IN PICKER_TEXT  Which
+  )
+{
+  return (mText[Which] != NULL) ? mText[Which] : mEnglish[Which];
+}
+
+/**
+  How many screen columns Text takes: two for each character in a
+  \wide run, one for the others, none for the markers.
+**/
+STATIC
+UINTN
+PickerColumns (
+  IN CONST CHAR16  *Text
+  )
+{
+  UINTN    Columns;
+  BOOLEAN  Wide;
+
+  Columns = 0;
+  Wide    = FALSE;
+  for ( ; *Text != L'\0'; Text++) {
+    if ((*Text == WIDE_CHAR) || (*Text == NARROW_CHAR)) {
+      Wide = (BOOLEAN)(*Text == WIDE_CHAR);
+    } else {
+      Columns += Wide ? 2 : 1;
+    }
+  }
+
+  return Columns;
+}
+
+/**
+  Append Text to Line so that it takes exactly Columns screen columns: cut
+  where the next character would not fit (a wide one is never split), and
+  padded with spaces.  The appended part starts and ends narrow, whatever
+  the console's state was.
+**/
+STATIC
+VOID
+PickerAppend (
+  IN OUT CHAR16        *Line,
+  IN     CONST CHAR16  *Text,
+  IN     UINTN         Columns
+  )
+{
+  UINTN    Length;
+  UINTN    Used;
+  UINTN    Need;
+  BOOLEAN  Wide;
+
+  Length = StrLen (Line);
+  if (Length + 2 >= PICKER_LINE_SIZE) {
+    return;
+  }
+
+  Line[Length++] = NARROW_CHAR;
+  Used           = 0;
+  Wide           = FALSE;
+  for ( ; (*Text != L'\0') && (Length + 2 < PICKER_LINE_SIZE); Text++) {
+    if ((*Text == WIDE_CHAR) || (*Text == NARROW_CHAR)) {
+      Wide           = (BOOLEAN)(*Text == WIDE_CHAR);
+      Line[Length++] = *Text;
+      continue;
+    }
+
+    Need = Wide ? 2 : 1;
+    if (Used + Need > Columns) {
+      break;
+    }
+
+    Line[Length++] = *Text;
+    Used          += Need;
+  }
+
+  Line[Length++] = NARROW_CHAR;
+  for ( ; (Used < Columns) && (Length + 1 < PICKER_LINE_SIZE); Used++) {
+    Line[Length++] = L' ';
+  }
+
+  Line[Length] = L'\0';
+}
+
+/**
+  Draw Text at Column, Row, in Columns columns.
+**/
+STATIC
+VOID
+PickerLine (
+  IN UINTN         Column,
+  IN UINTN         Row,
+  IN CONST CHAR16  *Text,
+  IN UINTN         Columns
+  )
+{
+  CHAR16  Line[PICKER_LINE_SIZE];
+
+  Line[0] = L'\0';
+  PickerAppend (Line, Text, Columns);
+  gST->ConOut->SetCursorPosition (gST->ConOut, Column, Row);
+  gST->ConOut->OutputString (gST->ConOut, Line);
+}
+
+STATIC
+VOID
+PickerDraw (
+  IN PICKER_SYSTEM  *Systems,
+  IN UINTN          SystemCount,
+  IN UINTN          Default,
+  IN UINTN          Choice,
+  IN UINTN          Column,
+  IN UINTN          Row,
+  IN UINTN          Width,
+  IN UINTN          SecondsLeft,
+  IN BOOLEAN        Counting
+  )
+{
+  EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL  *Out;
+  CHAR16                           Line[PICKER_LINE_SIZE];
+  CHAR16                           Text[PICKER_LINE_SIZE];
+  UINTN                            Index;
+  UINTN                            Y;
+  UINTN                            Tag;
+
+  Out = gST->ConOut;
+  Y   = Row;
+  Out->SetAttribute (Out, EFI_TEXT_ATTR (EFI_WHITE, EFI_BLACK));
+  PickerLine (Column, Y++, PickerText (PickerTitle), Width);
+  Out->SetAttribute (Out, EFI_TEXT_ATTR (EFI_LIGHTGRAY, EFI_BLACK));
+  PickerLine (Column, Y++, L"", Width);
+
+  //
+  // "  > 1. Name ... (default)": the name gets what the prefix and the
+  // widest tag leave.
+  //
+  Tag = MAX (PickerColumns (PickerText (PickerDefault)), 9);
+  for (Index = 0; Index < SystemCount; Index++) {
+    Out->SetCursorPosition (Out, Column, Y++);
+    Out->SetAttribute (Out, (Index == Choice) ? EFI_TEXT_ATTR (EFI_BLACK, EFI_LIGHTGRAY) : EFI_TEXT_ATTR (EFI_LIGHTGRAY, EFI_BLACK));
+    UnicodeSPrint (Line, sizeof (Line), L"  %c %d. ", (Index == Choice) ? L'>' : L' ', (INT32)Index + 1);
+    PickerAppend (Line, Systems[Index].Name, (Width > 8 + Tag) ? Width - 8 - Tag : 1);
+    PickerAppend (Line, L"", 1);
+    PickerAppend (Line, (Index == Default) ? PickerText (PickerDefault) : L"", Tag);
+    Out->OutputString (Out, Line);
+  }
+
+  Out->SetAttribute (Out, EFI_TEXT_ATTR (EFI_LIGHTGRAY, EFI_BLACK));
+  PickerLine (Column, Y++, L"", Width);
+  for (Index = SystemCount; Index < SystemCount + PICKER_ACTIONS; Index++) {
+    Out->SetCursorPosition (Out, Column, Y++);
+    Out->SetAttribute (Out, (Index == Choice) ? EFI_TEXT_ATTR (EFI_BLACK, EFI_LIGHTGRAY) : EFI_TEXT_ATTR (EFI_LIGHTGRAY, EFI_BLACK));
+    UnicodeSPrint (Line, sizeof (Line), L"  %c %d. ", (Index == Choice) ? L'>' : L' ', (INT32)Index + 1);
+    PickerAppend (
+      Line,
+      PickerText ((Index - SystemCount == PICKER_ACTION_CONTINUE) ? PickerContinue : PickerSetup),
+      (Width > 8) ? Width - 8 : 1
+      );
+    Out->OutputString (Out, Line);
+  }
+
+  Out->SetAttribute (Out, EFI_TEXT_ATTR (EFI_LIGHTGRAY, EFI_BLACK));
+  PickerLine (Column, Y++, L"", Width);
+  PickerLine (Column, Y++, PickerText (PickerWhere), Width);
+  PickerLine (Column, Y++, PickerText (PickerKeys), Width);
+
+  if (Counting && (Default != PICKER_NO_DEFAULT)) {
+    UnicodeSPrint (Text, sizeof (Text), PickerText (PickerStarting), Systems[Default].Name, (UINT32)SecondsLeft);
+  } else if (Counting) {
+    UnicodeSPrint (Text, sizeof (Text), PickerText (PickerGoingOn), (UINT32)SecondsLeft);
+  } else {
+    Text[0] = L'\0';
+  }
+
+  PickerLine (Column, Y++, Text, Width);
+}
+
+STATIC
+VOID
+PickerClear (
+  VOID
+  )
+{
+  gST->ConOut->SetAttribute (gST->ConOut, EFI_TEXT_ATTR (EFI_LIGHTGRAY, EFI_BLACK));
+  gST->ConOut->ClearScreen (gST->ConOut);
+}
+
+UINTN
+PlatformListSystems (
+  IN  EFI_BOOT_MANAGER_LOAD_OPTION  *Options,
+  IN  UINTN                         Count,
+  OUT PLATFORM_SYSTEM               *Systems,
+  IN  UINTN                         Max
+  )
+{
+  UINTN         Each;
+  UINTN         Found;
+  UINTN         Esp;
+  UINT64        EspsListed;
+  CONST CHAR16  *Name;
+
+  Found      = 0;
+  EspsListed = 0;
+  for (Each = 0; (Each < Count) && (Found < Max); Each++) {
+    if ((Options[Each].Attributes & LOAD_OPTION_HIDDEN) != 0) {
+      continue;
+    }
+
+    if (PlatformIsArmbianOnceOption (&Options[Each])) {
+      Systems[Found].Option = Each;
+      Systems[Found].Name   = Options[Each].Description;
+      Found++;
+      continue;
+    }
+
+    if ((Options[Each].Attributes & LOAD_OPTION_ACTIVE) == 0) {
+      continue;
+    }
+
+    //
+    // One line per Windows: a second option for the same partition (one
+    // Windows wrote while this boot ran) is the same system.
+    //
+    Esp = PlatformWindowsOptionEsp (&Options[Each]);
+    if ((Esp >= 64) || ((EspsListed & LShiftU64 (1, Esp)) != 0)) {
+      continue;
+    }
+
+    EspsListed           |= LShiftU64 (1, Esp);
+    Name                  = PlatformWindowsName (Esp);
+    Systems[Found].Option = Each;
+    Systems[Found].Name   = (Name != NULL) ? Name : Options[Each].Description;
+    Found++;
+  }
+
+  return Found;
+}
+
+VOID
+PlatformPickOs (
+  VOID
+  )
+{
+  EFI_STATUS                       Status;
+  EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL  *Out;
+  EFI_BOOT_MANAGER_LOAD_OPTION     *Options;
+  UINTN                            Count;
+  PICKER_SYSTEM                    Systems[PICKER_MAX_SYSTEMS];
+  PLATFORM_SYSTEM                  Found[PICKER_MAX_SYSTEMS];
+  UINTN                            SystemCount;
+  UINTN                            ItemCount;
+  EFI_BOOT_MANAGER_LOAD_OPTION     BootManagerMenu;
+  UINTN                            First;
+  UINTN                            Default;
+  UINTN                            Choice;
+  UINTN                            Start;
+  UINTN                            Index;
+  UINTN                            Timeout;
+  UINTN                            SecondsLeft;
+  UINTN                            Columns;
+  UINTN                            Rows;
+  UINTN                            Width;
+  UINTN                            Column;
+  UINTN                            Row;
+  UINTN                            Which;
+  UINT32                           Number;
+  UINT32                           Action;
+  EFI_EVENT                        Timer;
+  EFI_EVENT                        Events[2];
+  EFI_INPUT_KEY                    Key;
+  BOOLEAN                          Counting;
+  BOOLEAN                          Leave;
+  BOOLEAN                          Hotkey;
+
+  Timeout = PickerTimeout ();
+  if ((Timeout == 0) || (gST->ConIn == NULL) || (gST->ConOut == NULL)) {
+    DEBUG ((DEBUG_INFO, "%a: off\n", __func__));
+    return;
+  }
+
+  if (PlatformBootStyle () == BOOT_STYLE_NORMAL) {
+    DEBUG ((DEBUG_INFO, "%a: off (Boot Style: normal boot)\n", __func__));
+    return;
+  }
+
+  Options     = EfiBootManagerGetLoadOptions (&Count, LoadOptionTypeBoot);
+  SystemCount = PlatformListSystems (Options, Count, Found, PICKER_MAX_SYSTEMS);
+  for (Index = 0; Index < SystemCount; Index++) {
+    Systems[Index].Option = &Options[Found[Index].Option];
+    Systems[Index].Name   = Found[Index].Name;
+  }
+
+  ItemCount = SystemCount + PICKER_ACTIONS;
+
+  Hotkey = PickerFlushKeys ();
+  if (!WbpPickerShown ((wbp_u32)Timeout, (wbp_u32)SystemCount, PickerHasBootNext (), PickerToFirmwareUi (), PlatformOsSetupPending (), Hotkey)) {
+    DEBUG ((
+      DEBUG_INFO,
+      "%a: not shown (%u systems%a%a%a)\n",
+      __func__,
+      (UINT32)SystemCount,
+      PickerHasBootNext () ? ", BootNext set" : "",
+      PlatformOsSetupPending () ? ", an OS installation runs" : "",
+      Hotkey ? ", a hotkey was typed" : ""
+      ));
+    EfiBootManagerFreeLoadOptions (Options, Count);
+    return;
+  }
+
+  //
+  // The default: the system the boot order would start.
+  //
+  First   = PickerFirstInOrder (Options, Count);
+  Default = PICKER_NO_DEFAULT;
+  for (Index = 0; Index < SystemCount; Index++) {
+    if ((First < Count) && (Systems[Index].Option == &Options[First])) {
+      Default = Index;
+      break;
+    }
+  }
+
+  Out = gST->ConOut;
+  if (EFI_ERROR (Out->QueryMode (Out, Out->Mode->Mode, &Columns, &Rows))) {
+    Columns = 80;
+    Rows    = 25;
+  }
+
+  Width  = MIN (Columns > 2 ? Columns - 2 : Columns, 78);
+  Column = (Columns - Width) / 2;
+  Row    = PICKER_HEADER_LINES + SystemCount + PICKER_ACTION_LINES + PICKER_FOOTER_LINES + 2;
+  Row    = (Rows > Row) ? (Rows - Row) / 2 : 0;
+
+  Status = gBS->CreateEvent (EVT_TIMER, TPL_CALLBACK, NULL, NULL, &Timer);
+  if (EFI_ERROR (Status)) {
+    EfiBootManagerFreeLoadOptions (Options, Count);
+    return;
+  }
+
+  gBS->SetTimer (Timer, TimerPeriodic, EFI_TIMER_PERIOD_SECONDS (1));
+  Events[0] = gST->ConIn->WaitForKey;
+  Events[1] = Timer;
+
+  PickerLoadTexts ();
+  Out->EnableCursor (Out, FALSE);
+  PickerClear ();
+
+  Choice      = (Default != PICKER_NO_DEFAULT) ? Default : 0;
+  SecondsLeft = Timeout;
+  Counting    = TRUE;
+  Leave       = FALSE;
+  Start       = PICKER_NO_DEFAULT;
+  DEBUG ((DEBUG_INFO, "%a: %u systems, default %d, %u s\n", __func__, (UINT32)SystemCount, (Default == PICKER_NO_DEFAULT) ? -1 : (INT32)Default, (UINT32)Timeout));
+
+  while (!Leave && (Start == PICKER_NO_DEFAULT)) {
+    PickerDraw (Systems, SystemCount, Default, Choice, Column, Row, Width, SecondsLeft, Counting);
+    if (EFI_ERROR (gBS->WaitForEvent (2, Events, &Which))) {
+      Leave = TRUE;
+      break;
+    }
+
+    if (Which == 1) {
+      if (Counting && (--SecondsLeft == 0)) {
+        if (Default == PICKER_NO_DEFAULT) {
+          Leave = TRUE;     // the boot order starts something else: let it
+        } else {
+          Start = Default;
+        }
+      }
+
+      continue;
+    }
+
+    if (EFI_ERROR (gST->ConIn->ReadKeyStroke (gST->ConIn, &Key))) {
+      continue;
+    }
+
+    Counting = FALSE;
+    Action   = WbpPickerKey (Key.ScanCode, Key.UnicodeChar, (wbp_u32)ItemCount, &Number);
+    switch (Action) {
+      case WBP_KEY_UP:
+        Choice = (Choice == 0) ? ItemCount - 1 : Choice - 1;
+        break;
+      case WBP_KEY_DOWN:
+        Choice = (Choice + 1 == ItemCount) ? 0 : Choice + 1;
+        break;
+      case WBP_KEY_START:
+        Start = Choice;
+        break;
+      case WBP_KEY_PICK:
+        Start = Number;
+        break;
+      case WBP_KEY_LEAVE:
+        Leave = TRUE;
+        break;
+      default:
+        break;
+    }
+  }
+
+  gBS->CloseEvent (Timer);
+  PickerFreeTexts ();
+  PickerClear ();
+
+  if ((Start != PICKER_NO_DEFAULT) && (Start >= SystemCount)) {
+    //
+    // An action.  Drop the continue key's trigger, if Enter picked it, so
+    // that the boot manager counts down as it would without the picker.
+    //
+    if ((mBmHotkeyTriggered != NULL) && (gBS->CheckEvent (mBmHotkeyTriggered) == EFI_SUCCESS)) {
+      DEBUG ((DEBUG_INFO, "%a: the continue key's trigger is dropped\n", __func__));
+    }
+
+    if (Start - SystemCount == PICKER_ACTION_SETUP) {
+      DEBUG ((DEBUG_INFO, "%a: Enter Setup\n", __func__));
+      if (!EFI_ERROR (EfiBootManagerGetBootManagerMenu (&BootManagerMenu))) {
+        EfiBootManagerBoot (&BootManagerMenu);
+        EfiBootManagerFreeLoadOption (&BootManagerMenu);
+        PickerClear ();
+        if ((mBmHotkeyTriggered != NULL) && (gBS->CheckEvent (mBmHotkeyTriggered) == EFI_SUCCESS)) {
+          DEBUG ((DEBUG_INFO, "%a: the continue key's trigger is dropped\n", __func__));
+        }
+      }
+    } else {
+      DEBUG ((DEBUG_INFO, "%a: Continue normal boot\n", __func__));
+    }
+
+    Start = PICKER_NO_DEFAULT;
+  }
+
+  if (Start == PICKER_NO_DEFAULT) {
+    //
+    // Back to the boot manager's screen: its hotkey service has the key
+    // that was pressed, and otherwise it counts down as usual.
+    //
+    DEBUG ((DEBUG_INFO, "%a: left to the boot manager\n", __func__));
+    BootLogoEnableLogo ();
+    EfiBootManagerFreeLoadOptions (Options, Count);
+    return;
+  }
+
+  DEBUG ((
+    DEBUG_INFO,
+    "%a: starting Boot%04x \"%s\"%a\n",
+    __func__,
+    (UINT32)Systems[Start].Option->OptionNumber,
+    Systems[Start].Name,
+    (Start == Default) ? " (the default)" : ""
+    ));
+  EfiBootManagerBoot (Systems[Start].Option);
+  DEBUG ((DEBUG_INFO, "%a: Boot%04x came back: %r\n", __func__, (UINT32)Systems[Start].Option->OptionNumber, Systems[Start].Option->Status));
+
+  PickerClear ();
+  EfiBootManagerFreeLoadOptions (Options, Count);
+}

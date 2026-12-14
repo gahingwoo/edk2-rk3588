@@ -47,6 +47,12 @@
   gRockchipResetTypeMaskromGuid = { 0x44a5917b, 0x1f57, 0x467d, { 0x96, 0xe5, 0xb2, 0xc2, 0x22, 0x1f, 0xa7, 0x21 } }
   gRockchipMaskromResetFileGuid = { 0x1f64e768, 0x9f2c, 0x4b39, { 0xa5, 0x4a, 0xf8, 0x4a, 0x31, 0xed, 0x6d, 0x6b } }
   gNetworkStackConfigFormSetGuid = { 0x663413e7, 0xed00, 0x41f6, { 0xa8, 0x24, 0xa9, 0x88, 0xd0, 0x45, 0x9d, 0xc8 } }
+  gRockchipEventPlatformBmDevicesConnectedGuid = { 0x85ebc296, 0x4c79, 0x488e, { 0x8c, 0xe9, 0xe6, 0xa8, 0xda, 0x38, 0xe5, 0x93 } }
+  gRockchipFullResetFileGuid = { 0x4bdbb2bd, 0x8c5c, 0x4400, { 0xbc, 0xca, 0x0f, 0xd7, 0x3a, 0x11, 0xed, 0x49 } }
+  # Not built for RK3588; PlatformBootManagerLib looks for it in the FV.
+  gRockchipArmbianOnceFileGuid = { 0x323f6033, 0xab50, 0x4d2b, { 0x88, 0x39, 0xa8, 0x2d, 0x7a, 0xcb, 0xde, 0x7b } }
+  # The "Boot Settings" page (PlatformBootManagerLib, Include/Guid/BootSettingsFormSet.h)
+  gRockchipBootSettingsFormSetGuid = { 0x10db9f57, 0xb3c7, 0x4bc0, { 0x98, 0x5e, 0xdd, 0xf1, 0xc7, 0xd9, 0x21, 0x94 } }
 
 [PcdsFixedAtBuild]
   gRockchipTokenSpaceGuid.PcdProcessorName|"Unknown"|VOID*|0x00000001
@@ -113,3 +119,22 @@
   gRockchipTokenSpaceGuid.PcdNetworkStackIpv6EnabledDefault|FALSE|BOOLEAN|0x05000003
   gRockchipTokenSpaceGuid.PcdNetworkStackPxeBootEnabledDefault|FALSE|BOOLEAN|0x05000004
   gRockchipTokenSpaceGuid.PcdNetworkStackHttpBootEnabledDefault|FALSE|BOOLEAN|0x05000005
+
+  #
+  # Boot Settings "Default Boot Entry" default (PlatformBootManagerLib,
+  # DefaultBoot.c): 0 the remembered entry (first Windows found), 1 to 4
+  # Windows on eMMC, NVMe, SD, USB, 5 Armbian (U-Boot), 255 off (BootOrder
+  # as the OS left it).
+  #
+  gRockchipTokenSpaceGuid.PcdDefaultBootOsDefault|0|UINT8|0x05000012
+
+  #
+  # Boot Settings "OS Selection Timeout" default (PlatformBootManagerLib,
+  # OsPicker.c): seconds the system picker waits, 1 to 30.
+  #
+  gRockchipTokenSpaceGuid.PcdOsPickerTimeoutDefault|3|UINT8|0x05000014
+
+[PcdsDynamic, PcdsDynamicEx]
+  # The variables DefaultBootOs and OsPickerTimeout (RK3588Dxe formset GUID)
+  gRockchipTokenSpaceGuid.PcdDefaultBootOs|0|UINT8|0x05000013
+  gRockchipTokenSpaceGuid.PcdOsPickerTimeout|3|UINT8|0x05000015

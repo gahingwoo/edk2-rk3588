@@ -68,6 +68,8 @@
 
 [Pcd]
   gRockchipTokenSpaceGuid.PcdPlatformName
+  gRockchipTokenSpaceGuid.PcdDefaultBootOs
+  gRockchipTokenSpaceGuid.PcdOsPickerTimeout
   gRockchipTokenSpaceGuid.CruBaseAddr
   gRockchipTokenSpaceGuid.FspiBaseAddr
 
@@ -151,6 +153,8 @@
   gRK3588TokenSpaceGuid.PcdHdmiSignalingMode
 
 [FixedPcd]
+  gRockchipTokenSpaceGuid.PcdDefaultBootOsDefault
+  gRockchipTokenSpaceGuid.PcdOsPickerTimeoutDefault
   gRK3588TokenSpaceGuid.PcdTsadcTshutTemp
 
 [Guids]
