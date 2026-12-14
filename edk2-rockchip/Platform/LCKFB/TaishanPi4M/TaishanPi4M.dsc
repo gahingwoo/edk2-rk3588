@@ -68,7 +68,7 @@
 [PcdsFixedAtBuild.common]
   # SMBIOS platform config
   gRockchipTokenSpaceGuid.PcdPlatformName|"TaishanPi 4M"
-  gRockchipTokenSpaceGuid.PcdPlatformVendorName|"LCKFB"
+  gRockchipTokenSpaceGuid.PcdPlatformVendorName|"JLCLab (LCKFB)"
   gRockchipTokenSpaceGuid.PcdFamilyName|"TaishanPi"
   gRockchipTokenSpaceGuid.PcdProductUrl|"https://wiki.lckfb.com/"
   gRockchipTokenSpaceGuid.PcdDeviceTreeName|"rk3588-lckfb-tspi-4m"
