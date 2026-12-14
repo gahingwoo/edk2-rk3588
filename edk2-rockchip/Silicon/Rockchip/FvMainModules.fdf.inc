@@ -261,3 +261,6 @@
 
   # Maskrom Reset application
   INF Silicon/Rockchip/Applications/MaskromReset/MaskromReset.inf
+
+  # Reset All Settings (front page entry)
+  INF Silicon/Rockchip/Applications/FullReset/FullReset.inf

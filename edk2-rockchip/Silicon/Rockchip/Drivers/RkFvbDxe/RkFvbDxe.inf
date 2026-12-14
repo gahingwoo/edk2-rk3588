@@ -47,6 +47,7 @@
   UefiRuntimeLib
 
 [Guids]
+  gRockchipFullResetRequestGuid
   gEdkiiNvVarStoreFormattedGuid
   gEfiAuthenticatedVariableGuid
   gEfiEventVirtualAddressChangeGuid
