@@ -143,6 +143,15 @@
   gRK3588TokenSpaceGuid.PcdHasOnBoardFanOutput|TRUE
 
   #
+  # "Fan Mode" in place of "On-board Fan" and "Fan Speed": Always on (the
+  # default, full speed) or Off, or Performance, Balanced and Quiet, where
+  # Windows switches the fan from the package thermal zone through
+  # AcpiTables/Fan.asl.
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiFanControlSupported|TRUE
+  gRK3588TokenSpaceGuid.PcdAcpiFanControlDefault|0
+
+  #
   # Display support flags and default values
   #
   gRK3588TokenSpaceGuid.PcdDisplayConnectors|{CODE({
