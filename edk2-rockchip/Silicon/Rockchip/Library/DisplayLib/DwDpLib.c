@@ -1691,11 +1691,26 @@ static int dw_dp_connector_disable(ROCKCHIP_CONNECTOR_PROTOCOL *conn, DISPLAY_ST
 static int dw_dp_connector_detect(ROCKCHIP_CONNECTOR_PROTOCOL *conn, DISPLAY_STATE *state)
 {
 	struct dw_dp *dp = DW_DP_FROM_CONNECTOR_PROTOCOL (conn);
+	bool typec = !!(dp->phy->Capabilities.Flags & DP_PHY_FLAG_TYPEC_HPD);
 	u32 value;
 	int ret;
+	int i;
 
 	if (!dp->force_hpd) {
 		regmap_read(dp->regmap, DPTX_HPD_STATUS, &value);
+
+		/*
+		 * USB-C: HPD comes from the GRF, set from the partner's DP
+		 * status before the controller was reset in init. The HPD
+		 * state machine needs its debounce time to reach PLUG; give
+		 * it up to 300 ms while the level is high.
+		 */
+		for (i = 0; typec && i < 30 &&
+		     FIELD_GET(HPD_STATE, value) != SOURCE_STATE_PLUG &&
+		     (value & HPD_STATUS); i++) {
+			udelay(10000);
+			regmap_read(dp->regmap, DPTX_HPD_STATUS, &value);
+		}
 
 		if (FIELD_GET(HPD_STATE, value) != SOURCE_STATE_PLUG)
 			return -ENODEV;
@@ -1710,7 +1725,25 @@ static int dw_dp_connector_detect(ROCKCHIP_CONNECTOR_PROTOCOL *conn, DISPLAY_STA
 	ret = dw_dp_link_probe(dp);
 	if (ret < 0) {
 		printf("failed to probe DP link: %d\n", ret);
+		/*
+		 * On USB-C the alt mode says a partner is there, not that a
+		 * monitor is behind it; without an AUX answer there is none.
+		 */
+		if (typec)
+			return -ENODEV;
 		return 0;
+	}
+
+	if (typec) {
+		/*
+		 * What the link carries at 24 bits per pixel: lanes * rate
+		 * (10 kb/s units, i.e. kB/s per lane after 8b/10b) / 3 bytes,
+		 * in kHz. The EDID's modes above it are skipped.
+		 */
+		state->ConnectorState.MaxPixelClock = dp->link.lanes * dp->link.rate / 3;
+		printf("DP over USB-C: DPCD rev 0x%02x, %u lanes at %u kb/s per lane, modes up to %u kHz\n",
+		       dp->link.revision, dp->link.lanes, dp->link.rate * 10,
+		       state->ConnectorState.MaxPixelClock);
 	}
 
 	dp->force_output = false;

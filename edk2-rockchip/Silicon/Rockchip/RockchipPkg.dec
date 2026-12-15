@@ -53,6 +53,9 @@
   gRockchipArmbianOnceFileGuid = { 0x323f6033, 0xab50, 0x4d2b, { 0x88, 0x39, 0xa8, 0x2d, 0x7a, 0xcb, 0xde, 0x7b } }
   # The "Boot Settings" page (PlatformBootManagerLib, Include/Guid/BootSettingsFormSet.h)
   gRockchipBootSettingsFormSetGuid = { 0x10db9f57, 0xb3c7, 0x4bc0, { 0x98, 0x5e, 0xdd, 0xf1, 0xc7, 0xd9, 0x21, 0x94 } }
+  # Signalled when a display connector may have come up after the GOP was
+  # set up (a DisplayPort monitor on USB-C); LcdGraphicsOutputDxe looks again.
+  gRockchipDisplayHotplugEventGuid = { 0x5f3b9c2e, 0x6d14, 0x4a7f, { 0x8c, 0x90, 0x2e, 0x47, 0xb1, 0x0d, 0x3a, 0x65 } }
 
 [PcdsFixedAtBuild]
   gRockchipTokenSpaceGuid.PcdProcessorName|"Unknown"|VOID*|0x00000001

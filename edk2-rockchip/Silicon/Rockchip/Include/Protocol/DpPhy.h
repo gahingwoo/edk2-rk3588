@@ -27,9 +27,17 @@ typedef struct {
   BOOLEAN    SetVoltageSwingAndPreEmphasisLevels;
 } DP_PHY_CONFIGURATION;
 
+//
+// The PHY drives a USB-C port in DisplayPort Alt Mode: the controller's
+// HPD input is set from the partner's HPD (DP Status, Attention) through
+// the GRF, and a sink that does not answer on AUX is not there.
+//
+#define DP_PHY_FLAG_TYPEC_HPD  BIT0
+
 typedef struct {
   UINT32    BusWidth;
   UINT32    MaximumLinkRate;
+  UINT32    Flags;
 } DP_PHY_CAPABILITIES;
 
 typedef

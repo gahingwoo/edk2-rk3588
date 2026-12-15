@@ -51,6 +51,7 @@
 
 [Guids]
   gEfiEndOfDxeEventGroupGuid
+  gRockchipDisplayHotplugEventGuid
 
 [Pcd]
   gRK3588TokenSpaceGuid.PcdDisplayModePreset

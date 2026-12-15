@@ -200,6 +200,14 @@ typedef struct {
   UINT32               BPC;
 
   /**
+   * @MaxPixelClock: the highest pixel clock in kHz the connector can carry
+   * as it is set up now (a DisplayPort link's lanes and rate), or 0 for no
+   * limit beyond the VOP's.  Set by the connector's Detect, before its
+   * EDID is parsed.
+   */
+  UINT32               MaxPixelClock;
+
+  /**
    * @hold_mode: enabled when it's:
    * (1) mcu hold mode
    * (2) mipi dsi cmd mode

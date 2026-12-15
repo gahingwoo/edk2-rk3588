@@ -24,6 +24,11 @@
 
 STATIC EFI_CPU_ARCH_PROTOCOL  *mCpu;
 
+//
+// The GOP once it is installed, for the hot-plug handler.
+//
+STATIC LCD_INSTANCE  *mInstance;
+
 STATIC LCD_INSTANCE  mLcdTemplate = {
   LCD_INSTANCE_SIGNATURE,
   NULL,                                        // Handle
@@ -661,12 +666,194 @@ LcdGraphicsOutputInit (
     goto Exit;
   }
 
+  mInstance = Instance;
+
 Exit:
   if (EFI_ERROR (Status)) {
     LcdGraphicsOutputDestroy (Instance);
   }
 
   return Status;
+}
+
+STATIC
+EFI_STATUS
+EnableDisplayState (
+  IN DISPLAY_STATE         *DisplayState,
+  IN DISPLAY_MODE          *Mode,
+  IN EFI_PHYSICAL_ADDRESS  VramBaseAddress
+  );
+
+/**
+  A DisplayPort connector may have come up after the GOP was set up (a
+  monitor on USB-C, gRockchipDisplayHotplugEventGuid): each DisplayPort
+  connector that is not lit, or whose sink came back, is detected again
+  and, if a sink answers, lit with the GOP's current mode on the same CRTC
+  port (as "Duplicate Output" would have).  HDMI and the others are left
+  alone; a connector without a sink changes nothing.  Not before the GOP
+  exists, nor when no display came up at boot (no GOP at all).
+**/
+STATIC
+VOID
+EFIAPI
+LcdGraphicsOutputHotplug (
+  IN EFI_EVENT  Event,
+  IN VOID       *Context
+  )
+{
+  EFI_STATUS                   Status;
+  LCD_INSTANCE                 *Instance;
+  UINTN                        ConnectorCount;
+  EFI_HANDLE                   *ConnectorHandles;
+  ROCKCHIP_CONNECTOR_PROTOCOL  *Connector;
+  ROCKCHIP_CRTC_PROTOCOL       *Crtc;
+  DISPLAY_STATE                *DisplayState;
+  UINTN                        ConnectorIndex;
+  UINTN                        Index;
+  BOOLEAN                      New;
+
+  Instance = mInstance;
+  if ((Instance == NULL) || (Instance->DisplayModes == NULL)) {
+    return;
+  }
+
+  Status = gBS->LocateProtocol (&gRockchipCrtcProtocolGuid, NULL, (VOID **)&Crtc);
+  if (EFI_ERROR (Status)) {
+    return;
+  }
+
+  Status = gBS->LocateHandleBuffer (
+                  ByProtocol,
+                  &gRockchipConnectorProtocolGuid,
+                  NULL,
+                  &ConnectorCount,
+                  &ConnectorHandles
+                  );
+  if (EFI_ERROR (Status)) {
+    return;
+  }
+
+  for (ConnectorIndex = 0; ConnectorIndex < ConnectorCount; ConnectorIndex++) {
+    Status = gBS->HandleProtocol (
+                    ConnectorHandles[ConnectorIndex],
+                    &gRockchipConnectorProtocolGuid,
+                    (VOID **)&Connector
+                    );
+    if (EFI_ERROR (Status) || (Connector->Detect == NULL)) {
+      continue;
+    }
+
+    DisplayState = NULL;
+    for (Index = 0; Index < Instance->DisplayStatesCount; Index++) {
+      if ((Instance->DisplayStates[Index] != NULL) &&
+          (Instance->DisplayStates[Index]->ConnectorState.Connector == (VOID *)Connector))
+      {
+        DisplayState = Instance->DisplayStates[Index];
+        break;
+      }
+    }
+
+    New = (DisplayState == NULL);
+    if (New) {
+      if (Instance->DisplayStatesCount >= VOP_OUTPUT_IF_NUMS) {
+        break;
+      }
+
+      DisplayState = AllocateZeroPool (sizeof (DISPLAY_STATE));
+      if (DisplayState == NULL) {
+        break;
+      }
+
+      DisplayState->ConnectorState.Connector = (VOID *)Connector;
+      DisplayState->CrtcState.Crtc           = (VOID *)Crtc;
+      if (Connector->Preinit != NULL) {
+        Connector->Preinit (Connector, DisplayState);
+      }
+    }
+
+    if (DisplayState->ConnectorState.Type != DRM_MODE_CONNECTOR_DisplayPort) {
+      if (New) {
+        FreePool (DisplayState);
+      }
+
+      continue;
+    }
+
+    //
+    // Init again: the controller is reset and the PHY's DP side powered with
+    // the lane mapping the USB-C port has now.
+    //
+    if (Connector->Init != NULL) {
+      Connector->Init (Connector, DisplayState);
+    }
+
+    Status = Connector->Detect (Connector, DisplayState);
+    DEBUG ((
+      DEBUG_INFO,
+      "%a: %a status: %r\n",
+      __func__,
+      GetVopOutputIfName (DisplayState->ConnectorState.OutputInterface),
+      Status
+      ));
+    if (EFI_ERROR (Status)) {
+      if (New) {
+        FreePool (DisplayState);
+      }
+
+      continue;
+    }
+
+    IdentifyDisplay (DisplayState);
+
+    if ((DisplayState->ConnectorState.MaxPixelClock != 0) &&
+        (Instance->Gop.Mode->Mode < Instance->Gop.Mode->MaxMode) &&
+        (Instance->DisplayModes[Instance->Gop.Mode->Mode].OscFreq > DisplayState->ConnectorState.MaxPixelClock))
+    {
+      DEBUG ((
+        DEBUG_WARN,
+        "%a: %a cannot carry the current %u kHz mode (link up to %u kHz), not lit\n",
+        __func__,
+        GetVopOutputIfName (DisplayState->ConnectorState.OutputInterface),
+        Instance->DisplayModes[Instance->Gop.Mode->Mode].OscFreq,
+        DisplayState->ConnectorState.MaxPixelClock
+        ));
+      if (New) {
+        FreePool (DisplayState);
+      }
+
+      continue;
+    }
+
+    if (New) {
+      Instance->DisplayStates[Instance->DisplayStatesCount++] = DisplayState;
+    }
+
+    if (!DisplayState->IsEnable) {
+      Status = SetupDisplay (DisplayState);
+      if (EFI_ERROR (Status)) {
+        continue;
+      }
+    }
+
+    if (Instance->Gop.Mode->Mode < Instance->Gop.Mode->MaxMode) {
+      Status = EnableDisplayState (
+                 DisplayState,
+                 &Instance->DisplayModes[Instance->Gop.Mode->Mode],
+                 Instance->Gop.Mode->FrameBufferBase
+                 );
+      DEBUG ((
+        DEBUG_INFO,
+        "%a: %a lit with the current %ux%u mode: %r\n",
+        __func__,
+        GetVopOutputIfName (DisplayState->ConnectorState.OutputInterface),
+        Instance->Gop.Mode->Info->HorizontalResolution,
+        Instance->Gop.Mode->Info->VerticalResolution,
+        Status
+        ));
+    }
+  }
+
+  FreePool (ConnectorHandles);
 }
 
 VOID
@@ -690,6 +877,7 @@ LcdGraphicsOutputDxeInitialize (
 {
   EFI_STATUS  Status;
   EFI_EVENT   EndOfDxeEvent;
+  EFI_EVENT   HotplugEvent;
 
   Status = gBS->LocateProtocol (
                   &gEfiCpuArchProtocolGuid,
@@ -708,6 +896,16 @@ LcdGraphicsOutputDxeInitialize (
                   NULL,
                   &gEfiEndOfDxeEventGroupGuid,
                   &EndOfDxeEvent
+                  );
+  ASSERT_EFI_ERROR (Status);
+
+  Status = gBS->CreateEventEx (
+                  EVT_NOTIFY_SIGNAL,
+                  TPL_CALLBACK,
+                  LcdGraphicsOutputHotplug,
+                  NULL,
+                  &gRockchipDisplayHotplugEventGuid,
+                  &HotplugEvent
                   );
   ASSERT_EFI_ERROR (Status);
 
@@ -803,6 +1001,98 @@ LcdGraphicsQueryMode (
   return EFI_SUCCESS;
 }
 
+/**
+  Program the CRTC and light one connector with Mode, scanning out of the
+  framebuffer at VramBaseAddress.  SetMode does it for every enabled
+  display; the hot-plug handler for one that came later.
+**/
+STATIC
+EFI_STATUS
+EnableDisplayState (
+  IN DISPLAY_STATE         *DisplayState,
+  IN DISPLAY_MODE          *Mode,
+  IN EFI_PHYSICAL_ADDRESS  VramBaseAddress
+  )
+{
+  EFI_STATUS                   Status;
+  DRM_DISPLAY_MODE             *DrmMode;
+  ROCKCHIP_CRTC_PROTOCOL       *Crtc;
+  CRTC_STATE                   *CrtcState;
+  ROCKCHIP_CONNECTOR_PROTOCOL  *Connector;
+  CONNECTOR_STATE              *ConnectorState;
+
+  Crtc           = (ROCKCHIP_CRTC_PROTOCOL *)DisplayState->CrtcState.Crtc;
+  Connector      = (ROCKCHIP_CONNECTOR_PROTOCOL *)DisplayState->ConnectorState.Connector;
+  CrtcState      = &DisplayState->CrtcState;
+  ConnectorState = &DisplayState->ConnectorState;
+  DrmMode        = &DisplayState->ConnectorState.DisplayMode;
+
+  DisplayModeToDrm (Mode, DrmMode);
+  ConnectorState->DisplayModeVic = Mode->Vic;
+
+  DEBUG ((
+    DEBUG_INFO,
+    "%a: detailed mode clock %u kHz, flags[%x]\n"
+    "          H: %04d %04d %04d %04d\n"
+    "          V: %04d %04d %04d %04d\n"
+    "      bus_format: %x\n",
+    __func__,
+    DrmMode->Clock,
+    DrmMode->Flags,
+    DrmMode->HDisplay,
+    DrmMode->HSyncStart,
+    DrmMode->HSyncEnd,
+    DrmMode->HTotal,
+    DrmMode->VDisplay,
+    DrmMode->VSyncStart,
+    DrmMode->VSyncEnd,
+    DrmMode->VTotal,
+    ConnectorState->BusFormat
+    ));
+
+  Status = DisplaySetCrtcInfo (DrmMode, CRTC_INTERLACE_HALVE_V);
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+
+  if (Crtc->Init != NULL) {
+    Status = Crtc->Init (Crtc, DisplayState);
+    if (EFI_ERROR (Status)) {
+      return Status;
+    }
+  }
+
+  /* adapt to uefi display architecture */
+  CrtcState->Format  = ROCKCHIP_FMT_ARGB8888;
+  CrtcState->SrcW    = ConnectorState->DisplayMode.HDisplay;
+  CrtcState->SrcH    = ConnectorState->DisplayMode.VDisplay;
+  CrtcState->SrcX    = 0;
+  CrtcState->SrcY    = 0;
+  CrtcState->CrtcW   = ConnectorState->DisplayMode.HDisplay;
+  CrtcState->CrtcH   = ConnectorState->DisplayMode.VDisplay;
+  CrtcState->CrtcX   = 0;
+  CrtcState->CrtcY   = 0;
+  CrtcState->YMirror = 0;
+  CrtcState->RBSwap  = 0;
+
+  CrtcState->XVirtual   = ALIGN (CrtcState->SrcW * RK_BYTES_PER_PIXEL * 8, 32) >> 5;
+  CrtcState->DMAAddress = (UINT32)VramBaseAddress;
+
+  if (Crtc->SetPlane != NULL) {
+    Crtc->SetPlane (Crtc, DisplayState);
+  }
+
+  if (Crtc->Enable != NULL) {
+    Crtc->Enable (Crtc, DisplayState);
+  }
+
+  if (Connector->Enable != NULL) {
+    Connector->Enable (Connector, DisplayState);
+  }
+
+  return EFI_SUCCESS;
+}
+
 EFI_STATUS
 EFIAPI
 LcdGraphicsSetMode (
@@ -818,12 +1108,7 @@ LcdGraphicsSetMode (
   UINTN                          NumVramPages;
   UINTN                          NumPreviousVramPages;
   DISPLAY_MODE                   *Mode;
-  DRM_DISPLAY_MODE               *DrmMode;
   DISPLAY_STATE                  *DisplayState;
-  ROCKCHIP_CRTC_PROTOCOL         *Crtc;
-  CRTC_STATE                     *CrtcState;
-  ROCKCHIP_CONNECTOR_PROTOCOL    *Connector;
-  CONNECTOR_STATE                *ConnectorState;
   UINTN                          Index;
 
   Instance = LCD_INSTANCE_FROM_GOP_THIS (This);
@@ -931,73 +1216,9 @@ LcdGraphicsSetMode (
       continue;
     }
 
-    Crtc           = (ROCKCHIP_CRTC_PROTOCOL *)DisplayState->CrtcState.Crtc;
-    Connector      = (ROCKCHIP_CONNECTOR_PROTOCOL *)DisplayState->ConnectorState.Connector;
-    CrtcState      = &DisplayState->CrtcState;
-    ConnectorState = &DisplayState->ConnectorState;
-    DrmMode        = &DisplayState->ConnectorState.DisplayMode;
-
-    DisplayModeToDrm (Mode, DrmMode);
-    ConnectorState->DisplayModeVic = Mode->Vic;
-
-    DEBUG ((
-      DEBUG_INFO,
-      "%a: detailed mode clock %u kHz, flags[%x]\n"
-      "          H: %04d %04d %04d %04d\n"
-      "          V: %04d %04d %04d %04d\n"
-      "      bus_format: %x\n",
-      __func__,
-      DrmMode->Clock,
-      DrmMode->Flags,
-      DrmMode->HDisplay,
-      DrmMode->HSyncStart,
-      DrmMode->HSyncEnd,
-      DrmMode->HTotal,
-      DrmMode->VDisplay,
-      DrmMode->VSyncStart,
-      DrmMode->VSyncEnd,
-      DrmMode->VTotal,
-      ConnectorState->BusFormat
-      ));
-
-    Status = DisplaySetCrtcInfo (DrmMode, CRTC_INTERLACE_HALVE_V);
+    Status = EnableDisplayState (DisplayState, Mode, VramBaseAddress);
     if (EFI_ERROR (Status)) {
       goto EXIT;
-    }
-
-    if (Crtc->Init != NULL) {
-      Status = Crtc->Init (Crtc, DisplayState);
-      if (EFI_ERROR (Status)) {
-        goto EXIT;
-      }
-    }
-
-    /* adapt to uefi display architecture */
-    CrtcState->Format  = ROCKCHIP_FMT_ARGB8888;
-    CrtcState->SrcW    = ConnectorState->DisplayMode.HDisplay;
-    CrtcState->SrcH    = ConnectorState->DisplayMode.VDisplay;
-    CrtcState->SrcX    = 0;
-    CrtcState->SrcY    = 0;
-    CrtcState->CrtcW   = ConnectorState->DisplayMode.HDisplay;
-    CrtcState->CrtcH   = ConnectorState->DisplayMode.VDisplay;
-    CrtcState->CrtcX   = 0;
-    CrtcState->CrtcY   = 0;
-    CrtcState->YMirror = 0;
-    CrtcState->RBSwap  = 0;
-
-    CrtcState->XVirtual   = ALIGN (CrtcState->SrcW * RK_BYTES_PER_PIXEL * 8, 32) >> 5;
-    CrtcState->DMAAddress = (UINT32)VramBaseAddress;
-
-    if (Crtc->SetPlane != NULL) {
-      Crtc->SetPlane (Crtc, DisplayState);
-    }
-
-    if (Crtc->Enable != NULL) {
-      Crtc->Enable (Crtc, DisplayState);
-    }
-
-    if (Connector->Enable != NULL) {
-      Connector->Enable (Connector, DisplayState);
     }
   }
 
@@ -1023,6 +1244,12 @@ IsDisplayModeSupported (
       (DisplayMode->HActive > VOP_HORIZONTAL_RES_MAX) ||
       (DisplayMode->VActive < VOP_VERTICAL_RES_MIN) ||
       (DisplayMode->VActive > VOP_VERTICAL_RES_MAX))
+  {
+    return FALSE;
+  }
+
+  if ((ConnectorState->MaxPixelClock != 0) &&
+      (DisplayMode->OscFreq > ConnectorState->MaxPixelClock))
   {
     return FALSE;
   }
