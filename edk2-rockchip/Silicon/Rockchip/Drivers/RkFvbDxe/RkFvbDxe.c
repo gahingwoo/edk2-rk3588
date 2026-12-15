@@ -982,12 +982,19 @@ FvbVirtualNotifyEvent (
   // EfiConvertPointer (0x0, (VOID**)&mFvbDevice->SpiDevice.HostRegisterBaseAddress);
   // EfiConvertPointer (0x0, (VOID**)&mFvbDevice->SpiDevice);
 
-  // Convert SpiFlashProtocol
-  EfiConvertPointer (0x0, (VOID **)&mFvbDevice->SpiFlashProtocol->Erase);
-  EfiConvertPointer (0x0, (VOID **)&mFvbDevice->SpiFlashProtocol->Write);
-  EfiConvertPointer (0x0, (VOID **)&mFvbDevice->SpiFlashProtocol->Read);
-  EfiConvertPointer (0x0, (VOID **)&mFvbDevice->SpiFlashProtocol->GetSize);
-  EfiConvertPointer (0x0, (VOID **)&mFvbDevice->SpiFlashProtocol);
+  //
+  // Convert SpiFlashProtocol. A platform built without NorFlashDxe
+  // (RK_NOR_FLASH_ENABLE = FALSE) has none, and &NULL->Erase is 0x8: under
+  // the OS loader's page tables, where page 0 is not mapped, converting it
+  // faults inside SetVirtualAddressMap and the OS never starts.
+  //
+  if (mFvbDevice->SpiFlashProtocol != NULL) {
+    EfiConvertPointer (0x0, (VOID **)&mFvbDevice->SpiFlashProtocol->Erase);
+    EfiConvertPointer (0x0, (VOID **)&mFvbDevice->SpiFlashProtocol->Write);
+    EfiConvertPointer (0x0, (VOID **)&mFvbDevice->SpiFlashProtocol->Read);
+    EfiConvertPointer (0x0, (VOID **)&mFvbDevice->SpiFlashProtocol->GetSize);
+    EfiConvertPointer (0x0, (VOID **)&mFvbDevice->SpiFlashProtocol);
+  }
 
   return;
 }
