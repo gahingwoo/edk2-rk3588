@@ -58,6 +58,7 @@
 
 [LibraryClasses.common]
   RockchipPlatformLib|$(PLATFORM_DIRECTORY)/Library/RockchipPlatformLib/RockchipPlatformLib.inf
+  UsbcPortLib|$(PLATFORM_DIRECTORY)/Library/UsbcPortLib/UsbcPortLib.inf
 
 ################################################################################
 #
@@ -106,6 +107,15 @@
   gRK3588TokenSpaceGuid.PcdUsbDpPhy1Supported|TRUE
   gRK3588TokenSpaceGuid.PcdDp0LaneMux|{ 0x2, 0x3 }
   gRK3588TokenSpaceGuid.PcdDp1LaneMux|{ 0x0 }
+
+  #
+  # The USB-C port is run by the firmware (Library/UsbcPortLib: FUSB302 on
+  # I2C1, VBUS GPIO2_C3, SBU bias GPIO4_A0/A1): lanes by plug orientation
+  # and DisplayPort Alt Mode for DP0, "USB-C DisplayPort" in setup, on by
+  # default. Off, PcdDp0LaneMux above applies as before.
+  #
+  gRK3588TokenSpaceGuid.PcdUsbcDpSupported|TRUE
+  gRK3588TokenSpaceGuid.PcdUsbcDpDefault|1
 
   #
   # GMAC: RTL8211F on both, MAC-side TX delay, PHY-side RX delay
