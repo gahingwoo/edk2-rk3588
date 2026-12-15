@@ -32,6 +32,7 @@
   OsPicker.c
   PlatformBm.c
   PlatformBm.h
+  BootProgress.h
   PlatformBmStrings.uni
   WindowsBcd.h
   WindowsBootPlan.h
