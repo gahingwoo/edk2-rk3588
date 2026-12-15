@@ -1047,10 +1047,19 @@ DwHdmiQpConnectorEnable (
   )
 {
   struct DwHdmiQpDevice  *Hdmi;
+  EFI_STATUS             Status;
 
   Hdmi = DW_HDMI_QP_FROM_CONNECTOR_PROTOCOL (This);
 
-  return DwHdmiQpSetup (Hdmi, DisplayState);
+  Status = DwHdmiQpSetup (Hdmi, DisplayState);
+
+  //
+  // Records the link for the HDMI audio preset; touches no HDMI register.
+  // The audio registers are written at ExitBootServices (DwHdmiQpAudio.c).
+  //
+  DwHdmiQpAudioNoteLink (Hdmi, DisplayState, Status);
+
+  return Status;
 }
 
 EFI_STATUS
@@ -1135,6 +1144,8 @@ DwHdmiQpInitHdmi (
                     );
     ASSERT_EFI_ERROR (Status);
   }
+
+  DwHdmiQpAudioInit ();
 
   return EFI_SUCCESS;
 }

@@ -80,6 +80,20 @@
   gRK3588TokenSpaceGuid.PcdI2S0Supported|FALSE|BOOLEAN|0x00010701
   gRK3588TokenSpaceGuid.PcdI2S1Supported|FALSE|BOOLEAN|0x00010702
 
+  #
+  # HDMI audio preset (DwHdmiQpAudio.c): at ExitBootServices, if GOP brought
+  # HDMI0 up as an HDMI link to a sink whose EDID declares basic audio, set
+  # mclk_i2s5_8ch_tx to 12.288 MHz and program the DW-HDMI-QP for 48 kHz
+  # 2-channel L-PCM from i2s5_8ch, so an OS audio driver only has to run the
+  # I2S.  The \_SB.I2S5 ACPI device (I2s.asl) is published only when this is
+  # TRUE, and reports itself present only if the preset ran.
+  # PcdHdmiAudioWordLength (16 or 24) is the IEC 60958 word length sent in
+  # the channel status; it must match the sample width the OS driver
+  # streams (worproject csaudiork3x: 16).
+  #
+  gRK3588TokenSpaceGuid.PcdHdmiAudioPreset|FALSE|BOOLEAN|0x00010809
+  gRK3588TokenSpaceGuid.PcdHdmiAudioWordLength|16|UINT8|0x0001080A
+
   gRK3588TokenSpaceGuid.PcdGpuPowerOnAtBoot|FALSE|BOOLEAN|0x00010901
 
   # NPU (RKNN) for an ACPI OS (RK3588Dxe Npu.c, AcpiTables/Npu.asl): a board

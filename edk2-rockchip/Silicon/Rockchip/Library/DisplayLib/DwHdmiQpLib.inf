@@ -24,6 +24,7 @@
 
 [Sources.common]
   DwHdmiQpLib.c
+  DwHdmiQpAudio.c
   PhyRockchipSamsungHdptxHdmi.c
 
 [LibraryClasses]
@@ -37,6 +38,8 @@
   PWMLib
   RockchipPlatformLib
   UefiLib
+  UefiBootServicesTableLib
+  UefiRuntimeServicesTableLib
   UefiDriverEntryPoint
 
 [Packages]
@@ -46,11 +49,20 @@
   Silicon/Rockchip/RockchipPkg.dec
   Silicon/Rockchip/RK3588/RK3588.dec
 
+[FixedPcd]
+  gRK3588TokenSpaceGuid.PcdHdmiAudioPreset
+  gRK3588TokenSpaceGuid.PcdHdmiAudioWordLength
+
 [Pcd]
   gRK3588TokenSpaceGuid.PcdDisplayConnectorsMask
   gRK3588TokenSpaceGuid.PcdHdmiSignalingMode
 
+[Guids]
+  gEfiEventExitBootServicesGuid
+  gRK3588TokenSpaceGuid
+
 [Protocols]
+  gExitBootServicesOsNotifyProtocolGuid
   gRockchipConnectorProtocolGuid
 
 [Depex]
