@@ -380,6 +380,12 @@ Rk860xRegulatorInitConfig (
       Rk860xRegulatorContext->Config.SleepEnReg  = RK860X_VSEL1_A;
       break;
     case RK860X_CHIP_ID_02_03:
+    /*
+     * RK8602/RK8603 dies read back die ID 0 (seen on the TaishanPi 4M's
+     * vdd_npu_s0). Linux's fan53555 driver does not look at the die ID for
+     * "rockchip,rk8602" at all and uses this register layout, so do the same.
+     */
+    case 0:
       Rk860xRegulatorContext->Config.VselMin     = 500000;
       Rk860xRegulatorContext->Config.VselStep    = 6250;
       Rk860xRegulatorContext->Config.NumVoltages = RK860X_NVOLTAGES_160;
@@ -462,6 +468,17 @@ Rk860xRegulatorStart (
 
   Status = Rk860xRegulatorInitConfig (Rk860xRegulatorProtocol);
   if (EFI_ERROR (Status)) {
+    //
+    // The protocol is already on the handle and points into the context
+    // freed below; take it off, or the next Start fails to install and any
+    // consumer that located it reads freed memory.
+    //
+    gBS->UninstallMultipleProtocolInterfaces (
+           ControllerHandle,
+           &gRk860xRegulatorProtocolGuid,
+           Rk860xRegulatorProtocol,
+           NULL
+           );
     goto fail;
   }
 
