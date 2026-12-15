@@ -79,6 +79,21 @@ function apply_patchset() {
 
 function _build_idblock() {
     echo " => Building idblock.bin"
+
+    #
+    # A board can ship a U-Boot SPL of its own instead of Rockchip's binary
+    # one: IDBLOADER in configs/<device>.conf names an idbloader.img (DDR
+    # init blob + SPL, as U-Boot builds it).  Used only when the file is
+    # there; otherwise the binary SPL below, as before.
+    #
+    if [ -n "${IDBLOADER}" ] && [ -f "${IDBLOADER}" ]; then
+        [ "$(head -c 4 "${IDBLOADER}")" = "RKNS" ] || _error "${IDBLOADER} is not an idbloader (no RKNS header)"
+        cp "${IDBLOADER}" ${WORKSPACE}/idblock.bin
+        echo " => idblock.bin: ${IDBLOADER}"
+        return 0
+    fi
+    IDBLOADER=""
+
     pushd ${WORKSPACE}
 
     FLASHFILES="FlashHead.bin FlashData.bin FlashBoot.bin"
@@ -173,7 +188,20 @@ EOF
     cp ${BL32} ${WORKSPACE}/bl32.bin
     cp ${ROOTDIR}/misc/${SOC_L}_spl.dtb ${WORKSPACE}/${DEVICE}.dtb
     cp ${WORKSPACE}/Build/${PLATFORM_NAME}/${RELEASE_TYPE}_${TOOLCHAIN}/FV/BL33_AP_UEFI.Fv ${WORKSPACE}/
+    #
+    # A mainline U-Boot SPL starts BL33 at the loadable whose os is "u-boot"
+    # and appends the device tree after it; it does not know os "EDK2" and
+    # would put the device tree after atf-1, on top of atf-2, and enter BL33
+    # at its own CONFIG_TEXT_BASE.  Only for that SPL: Rockchip's binary SPL
+    # keeps the FIT it was tested with.
+    #
+    EDK2_OS_SED="s,@EDK2_OS@,os = \"EDK2\";,"
+    if [ -n "${IDBLOADER}" ]; then
+        EDK2_OS_SED="s,@EDK2_OS@,os = \"u-boot\";\n\t\t\tentry = <0x00200000>;,"
+    fi
+
     sed -e "s,@DEVICE@,${DEVICE},g" \
+        -e "${EDK2_OS_SED}" \
         -e "s|@ATF_LOADABLES@|${ATF_LOADABLES}|" \
         -e "/@ATF_IMAGES@/r ${ATF_NODES}" \
         -e "/@ATF_IMAGES@/d" \
@@ -207,6 +235,7 @@ function _build(){
     #
     # Grab platform parameters
     #
+    IDBLOADER=""
     if [ -f "configs/${DEVICE}.conf" ]
     then source "configs/${DEVICE}.conf"
     else _error "Device configuration not found"

@@ -16,7 +16,7 @@
 			data = /incbin/("./BL33_AP_UEFI.Fv");
 			type = "standalone";
 			arch = "arm64";
-			os = "EDK2";
+			@EDK2_OS@
 			compression = "none";
 			load = <0x00200000>;
 			hash {
