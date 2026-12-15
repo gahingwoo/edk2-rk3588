@@ -87,12 +87,14 @@
   gRK3588TokenSpaceGuid.PcdI2S1Supported|FALSE|BOOLEAN|0x00010702
 
   #
-  # HDMI audio preset (DwHdmiQpAudio.c): at ExitBootServices, if GOP brought
-  # HDMI0 up as an HDMI link to a sink whose EDID declares basic audio, set
-  # mclk_i2s5_8ch_tx to 12.288 MHz and program the DW-HDMI-QP for 48 kHz
-  # 2-channel L-PCM from i2s5_8ch, so an OS audio driver only has to run the
-  # I2S.  The \_SB.I2S5 ACPI device (I2s.asl) is published only when this is
-  # TRUE, and reports itself present only if the preset ran.
+  # HDMI audio preset (DwHdmiQpAudio.c): at ExitBootServices, for each of
+  # HDMI0 and HDMI1 that GOP brought up as an HDMI link to a sink whose EDID
+  # declares basic audio, set the MCLK of its I2S block (i2s5_8ch for HDMI0,
+  # i2s6_8ch for HDMI1) to 12.288 MHz and program the DW-HDMI-QP for 48 kHz
+  # 2-channel L-PCM, so an OS audio driver only has to run the I2S.  The
+  # \_SB.I2S5 / \_SB.I2S6 ACPI devices (I2sHdmi0.asl, I2sHdmi1.asl) are
+  # published only when this is TRUE, and each reports itself present only
+  # if the preset ran on its port.
   # PcdHdmiAudioWordLength (16 or 24) is the IEC 60958 word length sent in
   # the channel status; it must match the sample width the OS driver
   # streams (worproject csaudiork3x: 16).

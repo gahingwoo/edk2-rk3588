@@ -1,8 +1,9 @@
 /** @file
  *
- *  HDMI audio preset for RK3588 HDMI0: a fixed 48 kHz, 2-channel L-PCM
- *  configuration of the DW-HDMI-QP audio path, and the i2s5_8ch master clock
- *  that feeds it, programmed once at ExitBootServices.
+ *  HDMI audio preset for RK3588 HDMI0 and HDMI1: a fixed 48 kHz, 2-channel
+ *  L-PCM configuration of the DW-HDMI-QP audio path, and the i2s5_8ch
+ *  (HDMI0) or i2s6_8ch (HDMI1) master clock that feeds it, programmed once
+ *  at ExitBootServices for each port GOP left linked to a sink with audio.
  *
  *  Ported from the RK3576 preset (edk2-rk3576, same file name).  The HDMI
  *  controller is the same DW-HDMI-QP IP with the same register map, so the
@@ -14,10 +15,11 @@
  *  over.  So whoever wants HDMI audio under Windows has to find the
  *  controller already carrying it.  With the controller set up here, the
  *  audio driver (worproject rk3xi2sbus + csaudiork3x, "hdmi" topology) only
- *  has to run i2s5_8ch as an I2S bit-clock master at 48 kHz and feed it by
- *  DMA.
+ *  has to run i2s5_8ch or i2s6_8ch as an I2S bit-clock master at 48 kHz and
+ *  feed it by DMA.
  *
- *  The hardware path, from mainline Linux (rk3588-base.dtsi):
+ *  The hardware path, from mainline Linux (rk3588-base.dtsi for HDMI0,
+ *  rk3588-extra.dtsi for HDMI1):
  *
  *    hdmi0_sound: simple-audio-card, format "i2s", cpu = <&i2s5_8ch>,
  *      codec = <&hdmi0>.
@@ -26,24 +28,34 @@
  *      assigned-clock-parents CLK_I2S5_8CH_TX_SRC = PLL_AUPLL.
  *    hdmi0: hdmi@fde80000, whose "aud" clock is MCLK_I2S5_8CH_TX, PD_VO1.
  *
- *  The i2s5 output reaches HDMI0 inside the SoC once VO1_GRF_CON3 I2S_SEL
- *  is set, which DwHdmiQpSetIomux already does.
+ *    hdmi1_sound: simple-audio-card, format "i2s", cpu = <&i2s6_8ch>,
+ *      codec = <&hdmi1>.
+ *    i2s6_8ch: i2s@fddf4000, GIC SPI 186, clocks MCLK_I2S6_8CH_TX,
+ *      HCLK_I2S6_8CH, dmas = <&dmac2 4> (tx only), power domain PD_VO1,
+ *      assigned-clock-parents CLK_I2S6_8CH_TX_SRC = PLL_AUPLL.
+ *    hdmi1: hdmi@fdea0000, whose "aud" clock is MCLK_I2S6_8CH_TX, PD_VO1.
  *
- *  Only HDMI0 for now: HDMI1 (i2s6_8ch) is the same with other registers,
- *  and comes when HDMI0 has played a tone.
+ *  Both ports and both I2S blocks are in PD_VO1.  The I2S output reaches
+ *  the HDMI controller inside the SoC once I2S_SEL is set in VO1_GRF_CON3
+ *  (HDMI0) or VO1_GRF_CON6 (HDMI1), which DwHdmiQpSetIomux already does
+ *  (mainline dw_hdmi_qp-rockchip.c dw_hdmi_qp_rk3588_io_init).
  *
- *  When it runs.  DwHdmiQpConnectorEnable records the HDMI0 link GOP ended
- *  with, and decides there whether the preset will run, because the
- *  decision can still be stored in a variable then: the link is up, it is
- *  HDMI (not DVI), the sink's EDID declares basic audio, PD_VO1 is on and
- *  an exact 12.288 MHz can be made.  The result goes to the volatile
- *  variable "HdmiAudioPreset" (gRK3588TokenSpaceGuid, UINT32,
- *  HDMI_AUDIO_PRESET_*), readable from Windows.  At ExitBootServices the
- *  CRU and controller writes are done, unless the OS is Linux.
+ *  When it runs.  DwHdmiQpConnectorEnable records each HDMI link GOP ended
+ *  with, and decides there whether the preset will run on that port,
+ *  because the decision can still be stored in a variable then: the link is
+ *  up, it is HDMI (not DVI), the sink's EDID declares basic audio, PD_VO1 is
+ *  on and an exact 12.288 MHz can be made.  The result goes to a volatile
+ *  variable per port (gRK3588TokenSpaceGuid, UINT32, HDMI_AUDIO_PRESET_*),
+ *  readable from Windows: "HdmiAudioPreset" for HDMI0, as before, and
+ *  "HdmiAudioPreset1" for HDMI1.  At ExitBootServices the CRU and
+ *  controller writes are done for every port that will run, unless the OS
+ *  is Linux.  The two ports share nothing but the PLL, which is only read.
  *
  *  What is written, in this order, and nothing else:
  *
  *  CRU (base 0xFD7C0000), all from mainline clk-rk3588.c / rst-rk3588.c:
+ *
+ *  HDMI0, i2s5_8ch:
  *
  *    0x0530 CLKSEL_CON140  [10] clk_i2s5_8ch_tx_src parent (0 GPLL, 1 AUPLL),
  *                          [9:5] divider - 1 = 0
@@ -55,15 +67,30 @@
  *    0x0AF8 SOFTRST_CON62  release SRST_M_I2S5_8CH_TX (8) and
  *                          SRST_H_I2S5_8CH (12), only if they are asserted
  *
- *  CLKSEL_CON142 = 1 is the marker the ACPI device \_SB.I2S5 tests in _STA
- *  (with PD_VO1 on): nothing else in this firmware selects the fraction for
- *  i2s5, so a boot on which the preset did not run publishes no I2S5.
+ *  HDMI1, i2s6_8ch:
+ *
+ *    0x0540 CLKSEL_CON144  [8] clk_i2s6_8ch_tx_src parent (0 GPLL, 1 AUPLL),
+ *                          [7:3] divider - 1 = 0
+ *    0x0544 CLKSEL_CON145  clk_i2s6_8ch_tx_frac = (num << 16) | den
+ *    0x0548 CLKSEL_CON146  [1:0] clk_i2s6_8ch_tx = 1 (the fraction); the
+ *                          rest of the register (i2s6 rx) is masked off
+ *    0x08F8 GATE_CON62     ungate tx_src (13), tx_frac (14),
+ *                          mclk_i2s6_8ch_tx (15)
+ *    0x08FC GATE_CON63     ungate hclk_i2s6_8ch (3)
+ *    0x0AF8 SOFTRST_CON62  release SRST_M_I2S6_8CH_TX (15), if asserted
+ *    0x0AFC SOFTRST_CON63  release SRST_H_I2S6_8CH (3), if asserted
+ *
+ *  CLKSEL_CON142 = 1 and CLKSEL_CON146 = 1 are the markers the ACPI devices
+ *  \_SB.I2S5 and \_SB.I2S6 test in _STA (with PD_VO1 on): nothing else in
+ *  this firmware selects the fraction for i2s5 or i2s6, so a port on which
+ *  the preset did not run publishes no I2S device.
  *
  *  No PLL is reprogrammed.  RK3588Dxe sets AUPLL to 786.432 MHz; the rate is
  *  read back from the PLL registers anyway and the fraction is used only if
  *  it is exact (GPLL is tried next).
  *
- *  DW-HDMI-QP (HDMI0, base 0xFDE80000), mainline dw-hdmi-qp.c audio_startup,
+ *  DW-HDMI-QP (HDMI0 at 0xFDE80000, HDMI1 at 0xFDEA0000; the same writes on
+ *  either), mainline dw-hdmi-qp.c audio_startup,
  *  audio_prepare and write_audio_infoframe, for 2 channels at 48 kHz in
  *  32-bit I2S slots:
  *
@@ -129,19 +156,39 @@
 #define AUD_CRU_CLKSEL_CON140    (AUD_CRU_BASE + 0x0530)   // i2s5 tx src mux/div
 #define AUD_CRU_CLKSEL_CON141    (AUD_CRU_BASE + 0x0534)   // i2s5 tx frac num/den
 #define AUD_CRU_CLKSEL_CON142    (AUD_CRU_BASE + 0x0538)   // i2s5 tx mux
+#define AUD_CRU_CLKSEL_CON144    (AUD_CRU_BASE + 0x0540)   // i2s6 tx src mux/div
+#define AUD_CRU_CLKSEL_CON145    (AUD_CRU_BASE + 0x0544)   // i2s6 tx frac num/den
+#define AUD_CRU_CLKSEL_CON146    (AUD_CRU_BASE + 0x0548)   // i2s6 tx mux (and rx src)
 #define AUD_CRU_GATE_CON62       (AUD_CRU_BASE + 0x08F8)
+#define AUD_CRU_GATE_CON63       (AUD_CRU_BASE + 0x08FC)
 #define AUD_CRU_SOFTRST_CON62    (AUD_CRU_BASE + 0x0AF8)
+#define AUD_CRU_SOFTRST_CON63    (AUD_CRU_BASE + 0x0AFC)
 
 #define AUD_OSC_HZ               24000000U
 
-#define AUD_I2S5_SRC_SEL_GPLL    0
-#define AUD_I2S5_SRC_SEL_AUPLL   1
+#define AUD_SRC_SEL_GPLL         0                          // gpll_aupll_p
+#define AUD_SRC_SEL_AUPLL        1
+#define AUD_MUX_FRAC             1                          // clk_i2sN_8ch_tx_p[1]
+
+//
+// i2s5_8ch (HDMI0), clk-rk3588.c CLK_I2S5_8CH_TX_SRC / _FRAC / MCLK, HCLK.
+//
 #define AUD_I2S5_SRC_SEL_SHIFT   10                         // CLKSEL_CON140
 #define AUD_I2S5_SRC_DIV_SHIFT   5
 #define AUD_I2S5_SRC_MASK        (BIT10 | (0x1F << 5))
-#define AUD_I2S5_MUX_FRAC        1                          // CLKSEL_CON142[1:0]
-#define AUD_I2S5_GATES           (BIT6 | BIT7 | BIT8 | BIT12)
+#define AUD_I2S5_GATES           (BIT6 | BIT7 | BIT8 | BIT12)   // GATE_CON62
 #define AUD_I2S5_RESETS          (BIT8 | BIT12)             // SOFTRST_CON62
+
+//
+// i2s6_8ch (HDMI1), clk-rk3588.c CLK_I2S6_8CH_TX_SRC / _FRAC / MCLK, HCLK.
+//
+#define AUD_I2S6_SRC_SEL_SHIFT   8                          // CLKSEL_CON144
+#define AUD_I2S6_SRC_DIV_SHIFT   3
+#define AUD_I2S6_SRC_MASK        (BIT8 | (0x1F << 3))
+#define AUD_I2S6_GATES0          (BIT13 | BIT14 | BIT15)    // GATE_CON62
+#define AUD_I2S6_GATES1          BIT3                       // GATE_CON63
+#define AUD_I2S6_RESETS0         BIT15                      // SOFTRST_CON62
+#define AUD_I2S6_RESETS1         BIT3                       // SOFTRST_CON63
 
 //
 // PD_VO1 status: PMU1 base 0xFD8D8000, repair status 0x290 bit 18, 1 = on
@@ -202,9 +249,10 @@
                                   PKTSCHED_AMD_TX_EN | PKTSCHED_AUDI_TX_EN)
 
 //
-// The decision, as stored in the "HdmiAudioPreset" variable.  The variable
-// is absent when HDMI0 was never enabled (no monitor on HDMI0, or the
-// preset is compiled out).
+// The decision, as stored in the per-port variable ("HdmiAudioPreset" for
+// HDMI0, "HdmiAudioPreset1" for HDMI1).  A port's variable is absent when
+// that port was never enabled (no monitor on it, or the preset is compiled
+// out).
 //
 #define HDMI_AUDIO_PRESET_WILL_RUN     0
 #define HDMI_AUDIO_PRESET_LINK_DOWN    1
@@ -213,10 +261,51 @@
 #define HDMI_AUDIO_PRESET_PD_VO1_OFF   4
 #define HDMI_AUDIO_PRESET_NO_MCLK      5
 
-#define HDMI_AUDIO_PRESET_VARIABLE     L"HdmiAudioPreset"
+//
+// The CRU side of one port: which I2S block feeds it and that block's
+// clock, gate and reset registers.  A port with one gate or reset register
+// has 0 in the second mask.
+//
+typedef struct {
+  CONST CHAR16    *Variable;
+  CONST CHAR8     *I2sName;
+  UINTN           SrcReg;
+  UINT32          SrcSelShift;
+  UINT32          SrcDivShift;
+  UINT32          SrcMask;
+  UINTN           FracReg;
+  UINTN           MuxReg;
+  UINTN           GateReg0;
+  UINT32          Gates0;
+  UINTN           GateReg1;
+  UINT32          Gates1;
+  UINTN           ResetReg0;
+  UINT32          Resets0;
+  UINTN           ResetReg1;
+  UINT32          Resets1;
+} DW_HDMI_QP_AUDIO_PORT;
+
+STATIC CONST DW_HDMI_QP_AUDIO_PORT  mAudioPorts[] = {
+  {
+    L"HdmiAudioPreset",  "i2s5",
+    AUD_CRU_CLKSEL_CON140, AUD_I2S5_SRC_SEL_SHIFT, AUD_I2S5_SRC_DIV_SHIFT, AUD_I2S5_SRC_MASK,
+    AUD_CRU_CLKSEL_CON141, AUD_CRU_CLKSEL_CON142,
+    AUD_CRU_GATE_CON62, AUD_I2S5_GATES, AUD_CRU_GATE_CON63, 0,
+    AUD_CRU_SOFTRST_CON62, AUD_I2S5_RESETS, AUD_CRU_SOFTRST_CON63, 0,
+  },
+  {
+    L"HdmiAudioPreset1", "i2s6",
+    AUD_CRU_CLKSEL_CON144, AUD_I2S6_SRC_SEL_SHIFT, AUD_I2S6_SRC_DIV_SHIFT, AUD_I2S6_SRC_MASK,
+    AUD_CRU_CLKSEL_CON145, AUD_CRU_CLKSEL_CON146,
+    AUD_CRU_GATE_CON62, AUD_I2S6_GATES0, AUD_CRU_GATE_CON63, AUD_I2S6_GATES1,
+    AUD_CRU_SOFTRST_CON62, AUD_I2S6_RESETS0, AUD_CRU_SOFTRST_CON63, AUD_I2S6_RESETS1,
+  },
+};
+
+#define AUD_PORT_COUNT  (sizeof (mAudioPorts) / sizeof (mAudioPorts[0]))
 
 //
-// What DwHdmiQpConnectorEnable ended with on HDMI0, and the clock it
+// What DwHdmiQpConnectorEnable ended with on each port, and the clock it
 // worked out.  Copied, not pointed at: the display state belongs to GOP.
 //
 typedef struct {
@@ -232,7 +321,7 @@ typedef struct {
   UINT32     Den;
 } DW_HDMI_QP_AUDIO_LINK;
 
-STATIC DW_HDMI_QP_AUDIO_LINK  mAudioLink;
+STATIC DW_HDMI_QP_AUDIO_LINK  mAudioLink[AUD_PORT_COUNT];
 STATIC EFI_EVENT              mAudioExitBootServicesEvent = NULL;
 
 //
@@ -279,20 +368,21 @@ DwHdmiQpAudioRegisterOsHandler (
 STATIC
 VOID
 DwHdmiQpAudioRecord (
+  IN UINT32  Port,
   IN UINT32  Result
   )
 {
   EFI_STATUS  Status;
 
   Status = gRT->SetVariable (
-                  HDMI_AUDIO_PRESET_VARIABLE,
+                  (CHAR16 *)mAudioPorts[Port].Variable,
                   &gRK3588TokenSpaceGuid,
                   EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS,
                   sizeof (Result),
                   &Result
                   );
   if (EFI_ERROR (Status)) {
-    DEBUG ((DEBUG_WARN, "HdmiAudio: cannot store the result %u: %r\n", Result, Status));
+    DEBUG ((DEBUG_WARN, "HdmiAudio: cannot store the HDMI%u result %u: %r\n", Port, Result, Status));
   }
 }
 
@@ -418,8 +508,9 @@ DwHdmiQpAudioExactFraction (
 }
 
 /**
-  Pick the i2s5 MCLK source: AUPLL (mainline's assigned parent) or GPLL,
-  divider 1, and the exact fraction to 12.288 MHz.  Reads only.
+  Pick the MCLK source of a port's I2S block: AUPLL (mainline's assigned
+  parent for both i2s5 and i2s6) or GPLL, divider 1, and the exact fraction
+  to 12.288 MHz.  Reads only.
 **/
 STATIC
 BOOLEAN
@@ -434,13 +525,13 @@ DwHdmiQpAudioPlanMclk (
   Gpll  = DwHdmiQpAudioPllRate (AUD_CRU_GPLL_CON0, AUD_CRU_GPLL_MODE_SHIFT);
 
   if (DwHdmiQpAudioExactFraction (Aupll, AUD_MCLK_HZ, &Link->Num, &Link->Den)) {
-    Link->SrcSel = AUD_I2S5_SRC_SEL_AUPLL;
+    Link->SrcSel = AUD_SRC_SEL_AUPLL;
     Link->Parent = Aupll;
     return TRUE;
   }
 
   if (DwHdmiQpAudioExactFraction (Gpll, AUD_MCLK_HZ, &Link->Num, &Link->Den)) {
-    Link->SrcSel = AUD_I2S5_SRC_SEL_GPLL;
+    Link->SrcSel = AUD_SRC_SEL_GPLL;
     Link->Parent = Gpll;
     return TRUE;
   }
@@ -457,25 +548,30 @@ DwHdmiQpAudioNoteLink (
   IN EFI_STATUS             Status
   )
 {
-  CONNECTOR_STATE  *ConnectorState;
+  CONNECTOR_STATE        *ConnectorState;
+  DW_HDMI_QP_AUDIO_LINK  *Link;
+  UINT32                 Port;
 
   if (!FixedPcdGetBool (PcdHdmiAudioPreset)) {
     return;
   }
 
   //
-  // HDMI0 only (i2s5_8ch).  HDMI1 does not change what was recorded.
+  // HDMI0 (i2s5_8ch) and HDMI1 (i2s6_8ch); each port has its own record
+  // and its own variable, so one port never changes the other's.
   //
-  if (Hdmi->Id != 0) {
+  Port = Hdmi->Id;
+  if (Port >= AUD_PORT_COUNT) {
     return;
   }
 
-  ConnectorState   = &DisplayState->ConnectorState;
-  mAudioLink.Valid = FALSE;
+  ConnectorState = &DisplayState->ConnectorState;
+  Link           = &mAudioLink[Port];
+  Link->Valid    = FALSE;
 
   if (EFI_ERROR (Status)) {
-    DEBUG ((DEBUG_INFO, "HdmiAudio: HDMI0 link not up (%r), no audio\n", Status));
-    DwHdmiQpAudioRecord (HDMI_AUDIO_PRESET_LINK_DOWN);
+    DEBUG ((DEBUG_INFO, "HdmiAudio: HDMI%u link not up (%r), no audio\n", Port, Status));
+    DwHdmiQpAudioRecord (Port, HDMI_AUDIO_PRESET_LINK_DOWN);
     return;
   }
 
@@ -485,42 +581,43 @@ DwHdmiQpAudioNoteLink (
   // DVI sink whatever the link mode is.
   //
   if ((Hdmi->SignalingMode == HDMI_SIGNALING_MODE_DVI) || !ConnectorState->SinkInfo.IsHdmi) {
-    DEBUG ((DEBUG_INFO, "HdmiAudio: HDMI0 DVI link or DVI sink, no audio\n"));
-    DwHdmiQpAudioRecord (HDMI_AUDIO_PRESET_DVI);
+    DEBUG ((DEBUG_INFO, "HdmiAudio: HDMI%u DVI link or DVI sink, no audio\n", Port));
+    DwHdmiQpAudioRecord (Port, HDMI_AUDIO_PRESET_DVI);
     return;
   }
 
   if (!DwHdmiQpAudioSinkHasBasicAudio (ConnectorState->Edid)) {
-    DEBUG ((DEBUG_INFO, "HdmiAudio: the HDMI0 sink's EDID declares no basic audio, no audio\n"));
-    DwHdmiQpAudioRecord (HDMI_AUDIO_PRESET_NO_AUDIO);
+    DEBUG ((DEBUG_INFO, "HdmiAudio: the HDMI%u sink's EDID declares no basic audio, no audio\n", Port));
+    DwHdmiQpAudioRecord (Port, HDMI_AUDIO_PRESET_NO_AUDIO);
     return;
   }
 
   //
-  // hclk_i2s5 hangs off hclk_vo1: with PD_VO1 off an I2S5 or HDMI0 access
-  // aborts.  GOP just drove HDMI0, so this is a sanity check.
+  // hclk_i2s5 and hclk_i2s6 hang off hclk_vo1: with PD_VO1 off an I2S or
+  // HDMI controller access aborts.  GOP just drove the port, so this is a
+  // sanity check.
   //
   if ((MmioRead32 (AUD_PMU_REPAIR_STATUS) & AUD_PD_VO1_ON) == 0) {
-    DEBUG ((DEBUG_WARN, "HdmiAudio: PD_VO1 is off, no audio\n"));
-    DwHdmiQpAudioRecord (HDMI_AUDIO_PRESET_PD_VO1_OFF);
+    DEBUG ((DEBUG_WARN, "HdmiAudio: PD_VO1 is off, no audio on HDMI%u\n", Port));
+    DwHdmiQpAudioRecord (Port, HDMI_AUDIO_PRESET_PD_VO1_OFF);
     return;
   }
 
-  if (!DwHdmiQpAudioPlanMclk (&mAudioLink)) {
-    DwHdmiQpAudioRecord (HDMI_AUDIO_PRESET_NO_MCLK);
+  if (!DwHdmiQpAudioPlanMclk (Link)) {
+    DwHdmiQpAudioRecord (Port, HDMI_AUDIO_PRESET_NO_MCLK);
     return;
   }
 
-  mAudioLink.Base     = Hdmi->Base;
-  mAudioLink.ClockKhz = ConnectorState->DisplayMode.Clock;
-  mAudioLink.HDisplay = ConnectorState->DisplayMode.HDisplay;
-  mAudioLink.VDisplay = ConnectorState->DisplayMode.VDisplay;
-  mAudioLink.VRefresh = ConnectorState->DisplayMode.VRefresh;
-  mAudioLink.Valid    = TRUE;
+  Link->Base     = Hdmi->Base;
+  Link->ClockKhz = ConnectorState->DisplayMode.Clock;
+  Link->HDisplay = ConnectorState->DisplayMode.HDisplay;
+  Link->VDisplay = ConnectorState->DisplayMode.VDisplay;
+  Link->VRefresh = ConnectorState->DisplayMode.VRefresh;
+  Link->Valid    = TRUE;
 
-  DEBUG ((DEBUG_INFO, "HdmiAudio: HDMI0 %ux%u, TMDS %u kHz, sink has audio; preset at ExitBootServices\n",
-          mAudioLink.HDisplay, mAudioLink.VDisplay, mAudioLink.ClockKhz));
-  DwHdmiQpAudioRecord (HDMI_AUDIO_PRESET_WILL_RUN);
+  DEBUG ((DEBUG_INFO, "HdmiAudio: HDMI%u %ux%u, TMDS %u kHz, sink has audio; preset (%a) at ExitBootServices\n",
+          Port, Link->HDisplay, Link->VDisplay, Link->ClockKhz, mAudioPorts[Port].I2sName));
+  DwHdmiQpAudioRecord (Port, HDMI_AUDIO_PRESET_WILL_RUN);
 
   //
   // At connector enable (BDS), long after ExitBootServicesHookDxe installed
@@ -530,38 +627,67 @@ DwHdmiQpAudioNoteLink (
 }
 
 /**
-  mclk_i2s5_8ch_tx = 12.288 MHz from the fraction, the i2s5 clocks
+  Release the reset bits of Mask in a CRU SOFTRST register that are
+  asserted, and return them.
+**/
+STATIC
+UINT32
+DwHdmiQpAudioReleaseResets (
+  IN UINTN   Reg,
+  IN UINT32  Mask
+  )
+{
+  UINT32  Asserted;
+
+  if (Mask == 0) {
+    return 0;
+  }
+
+  Asserted = MmioRead32 (Reg) & Mask;
+  if (Asserted != 0) {
+    MmioWrite32 (Reg, AUD_HIWORD (Asserted, 0));
+  }
+
+  return Asserted;
+}
+
+/**
+  mclk_i2sN_8ch_tx = 12.288 MHz from the fraction, the I2S block's clocks
   ungated, its resets released.
 **/
 STATIC
 VOID
 DwHdmiQpAudioSetMclk (
+  IN CONST DW_HDMI_QP_AUDIO_PORT  *Port,
   IN CONST DW_HDMI_QP_AUDIO_LINK  *Link
   )
 {
-  UINT32  Asserted;
+  UINT32  Asserted0;
+  UINT32  Asserted1;
 
   MmioWrite32 (
-    AUD_CRU_CLKSEL_CON140,
-    AUD_HIWORD (AUD_I2S5_SRC_MASK, (Link->SrcSel << AUD_I2S5_SRC_SEL_SHIFT) | (0 << AUD_I2S5_SRC_DIV_SHIFT))
+    Port->SrcReg,
+    AUD_HIWORD (Port->SrcMask, (Link->SrcSel << Port->SrcSelShift) | (0 << Port->SrcDivShift))
     );
-  MmioWrite32 (AUD_CRU_CLKSEL_CON141, (Link->Num << 16) | Link->Den);
-  MmioWrite32 (AUD_CRU_CLKSEL_CON142, AUD_HIWORD (0x3, AUD_I2S5_MUX_FRAC));
-  MmioWrite32 (AUD_CRU_GATE_CON62, AUD_HIWORD (AUD_I2S5_GATES, 0));
-
-  Asserted = MmioRead32 (AUD_CRU_SOFTRST_CON62) & AUD_I2S5_RESETS;
-  if (Asserted != 0) {
-    MmioWrite32 (AUD_CRU_SOFTRST_CON62, AUD_HIWORD (Asserted, 0));
+  MmioWrite32 (Port->FracReg, (Link->Num << 16) | Link->Den);
+  MmioWrite32 (Port->MuxReg, AUD_HIWORD (0x3, AUD_MUX_FRAC));
+  MmioWrite32 (Port->GateReg0, AUD_HIWORD (Port->Gates0, 0));
+  if (Port->Gates1 != 0) {
+    MmioWrite32 (Port->GateReg1, AUD_HIWORD (Port->Gates1, 0));
   }
 
-  DEBUG ((DEBUG_INFO, "HdmiAudio: mclk_i2s5 = %u Hz * %u / %u (%a), resets 0x%x released\n",
-          Link->Parent, Link->Num, Link->Den,
-          (Link->SrcSel == AUD_I2S5_SRC_SEL_AUPLL) ? "AUPLL" : "GPLL", Asserted));
+  Asserted0 = DwHdmiQpAudioReleaseResets (Port->ResetReg0, Port->Resets0);
+  Asserted1 = DwHdmiQpAudioReleaseResets (Port->ResetReg1, Port->Resets1);
+
+  DEBUG ((DEBUG_INFO, "HdmiAudio: mclk_%a = %u Hz * %u / %u (%a), resets 0x%x/0x%x released\n",
+          Port->I2sName, Link->Parent, Link->Num, Link->Den,
+          (Link->SrcSel == AUD_SRC_SEL_AUPLL) ? "AUPLL" : "GPLL", Asserted0, Asserted1));
 }
 
 STATIC
 VOID
 DwHdmiQpAudioProgramController (
+  IN UINT32                       Port,
   IN CONST DW_HDMI_QP_AUDIO_LINK  *Link
   )
 {
@@ -613,8 +739,8 @@ DwHdmiQpAudioProgramController (
   Val = MmioRead32 (Base + PKTSCHED_PKT_EN);
   MmioWrite32 (Base + PKTSCHED_PKT_EN, Val | PKTSCHED_AUDS_TX_EN);
 
-  DEBUG ((DEBUG_INFO, "HdmiAudio: 48 kHz 2 ch %u-bit on HDMI0 %ux%u@%u, TMDS %u kHz, N %u CTS %u, PKT_EN 0x%x\n",
-          (Cs4 == AUD_CHSTATUS_CS4_24BIT) ? 24 : 16, Link->HDisplay, Link->VDisplay, Link->VRefresh,
+  DEBUG ((DEBUG_INFO, "HdmiAudio: 48 kHz 2 ch %u-bit on HDMI%u %ux%u@%u, TMDS %u kHz, N %u CTS %u, PKT_EN 0x%x\n",
+          (Cs4 == AUD_CHSTATUS_CS4_24BIT) ? 24 : 16, Port, Link->HDisplay, Link->VDisplay, Link->VRefresh,
           Link->ClockKhz, AUD_ACR_N, Cts, MmioRead32 (Base + PKTSCHED_PKT_EN)));
 }
 
@@ -626,8 +752,16 @@ DwHdmiQpAudioOnExitBootServices (
   IN VOID       *Context
   )
 {
-  if (!mAudioLink.Valid) {
-    DEBUG ((DEBUG_INFO, "HdmiAudio: no audio-capable HDMI0 link, preset skipped\n"));
+  UINT32   Port;
+  BOOLEAN  Any;
+
+  Any = FALSE;
+  for (Port = 0; Port < AUD_PORT_COUNT; Port++) {
+    Any = Any || mAudioLink[Port].Valid;
+  }
+
+  if (!Any) {
+    DEBUG ((DEBUG_INFO, "HdmiAudio: no audio-capable HDMI0 or HDMI1 link, preset skipped\n"));
     return;
   }
 
@@ -638,20 +772,29 @@ DwHdmiQpAudioOnExitBootServices (
 
   //
   // PD_VO1 again: nothing should have turned it off since connector enable,
-  // and writing I2S5 clocks for a dead domain would publish I2S5 to an OS
-  // that then aborts on it.
+  // and writing I2S clocks for a dead domain would publish an I2S device to
+  // an OS that then aborts on it.
   //
   if ((MmioRead32 (AUD_PMU_REPAIR_STATUS) & AUD_PD_VO1_ON) == 0) {
     DEBUG ((DEBUG_WARN, "HdmiAudio: PD_VO1 off at ExitBootServices, preset skipped\n"));
     return;
   }
 
-  //
-  // The clock first: the controller is the I2S slave and CLKSEL_CON142 is
-  // the marker \_SB.I2S5._STA tests.
-  //
-  DwHdmiQpAudioSetMclk (&mAudioLink);
-  DwHdmiQpAudioProgramController (&mAudioLink);
+  for (Port = 0; Port < AUD_PORT_COUNT; Port++) {
+    if (!mAudioLink[Port].Valid) {
+      DEBUG ((DEBUG_INFO, "HdmiAudio: no audio-capable HDMI%u link, %a left alone\n",
+              Port, mAudioPorts[Port].I2sName));
+      continue;
+    }
+
+    //
+    // The clock first: the controller is the I2S slave, and the mux
+    // register (CLKSEL_CON142 for i2s5, CON146 for i2s6) is the marker
+    // \_SB.I2S5._STA / \_SB.I2S6._STA test.
+    //
+    DwHdmiQpAudioSetMclk (&mAudioPorts[Port], &mAudioLink[Port]);
+    DwHdmiQpAudioProgramController (Port, &mAudioLink[Port]);
+  }
 }
 
 VOID
