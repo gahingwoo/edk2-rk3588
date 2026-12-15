@@ -1,0 +1,36 @@
+#/** @file
+#
+#  FCS FUSB302 USB-C port controller over a polled Rockchip I2C master:
+#  orientation, attach and detach, and DisplayPort Alt Mode (PD 2.0 source
+#  and DFP).  SoC independent.
+#
+#  Copyright (c) 2026, Ga Hing Woo <gahing@gahingwoo.com>
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+#**/
+
+[Defines]
+  INF_VERSION                    = 0x00010019
+  BASE_NAME                      = Fusb302Lib
+  FILE_GUID                      = 3e0a5c71-8f2d-4b19-a6e4-0c9d7b5f2a18
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = Fusb302Lib
+
+[Sources]
+  Fusb302Lib.c
+  Fusb302Pd.c
+  Fusb302Internal.h
+  UsbPdDp.h
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Silicon/Rockchip/RockchipPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  IoLib
+  TimerLib
