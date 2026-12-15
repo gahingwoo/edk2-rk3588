@@ -46,6 +46,13 @@
   DEFINE RK_NOR_FLASH_ENABLE = FALSE
 
   #
+  # "Armbian (U-Boot)": one boot of Armbian's own U-Boot from an eMMC slot,
+  # through an SPL that takes requests (Silicon/Rockchip/Include/ArmbianOnce.h).
+  # The option only shows when the idblock has that SPL and the slot has a FIT.
+  #
+  DEFINE RK_ARMBIAN_ONCE_ENABLE = TRUE
+
+  #
   # RK3588-based platform
   #
 !include Silicon/Rockchip/RK3588/RK3588Platform.dsc.inc
