@@ -1,0 +1,37 @@
+diff --git a/MdeModulePkg/Bus/Pci/XhciDxe/Xhci.c b/MdeModulePkg/Bus/Pci/XhciDxe/Xhci.c
+index c337f15..6e78c3b 100644
+--- a/MdeModulePkg/Bus/Pci/XhciDxe/Xhci.c
++++ b/MdeModulePkg/Bus/Pci/XhciDxe/Xhci.c
+@@ -1043,9 +1043,12 @@ XhcControlTransfer (
+       // Store a copy of device scriptor as hub device need this info to configure endpoint.
+       //
+       CopyMem (&Xhc->UsbDevContext[SlotId].DevDesc, Data, *DataLength);
+-      if (Xhc->UsbDevContext[SlotId].DevDesc.BcdUSB >= 0x0300) {
++      if (DeviceSpeed == EFI_USB_SPEED_SUPER) {
+         //
+-        // If it's a usb3.0 device, then its max packet size is a 2^n.
++        // At SuperSpeed, EP0's max packet size is 2^bMaxPacketSize0.
++        // Decide by the link speed, not by bcdUSB: a USB 3 device that runs
++        // at high speed (behind a USB 2.0 hub, say) reports the size itself,
++        // 64, and 1 << 64 is not a packet size.
+         //
+         MaxPacket0 = 1 << Xhc->UsbDevContext[SlotId].DevDesc.MaxPacketSize0;
+       } else {
+@@ -1053,7 +1056,16 @@ XhcControlTransfer (
+       }
+ 
+       Xhc->UsbDevContext[SlotId].ConfDesc = AllocateZeroPool (Xhc->UsbDevContext[SlotId].DevDesc.NumConfigurations * sizeof (EFI_USB_CONFIG_DESCRIPTOR *));
+-      if (Xhc->HcCParams.Data.Csz == 0) {
++      if ((DeviceSpeed == EFI_USB_SPEED_SUPER) && (MaxPacket0 == 512)) {
++        //
++        // Address Device already put 512 in the EP0 context of a SuperSpeed
++        // slot (XhcInitializeDeviceSlot), so Evaluate Context would change
++        // nothing. The DWC3 xHCI of the Rockchip RK3576 was seen never to
++        // complete it for a SuperSpeed slot: the command timed out and the
++        // SuperSpeed half of a USB 3 hub was dropped. Do not send it.
++        //
++        Status = EFI_SUCCESS;
++      } else if (Xhc->HcCParams.Data.Csz == 0) {
+         Status = XhcEvaluateContext (Xhc, SlotId, MaxPacket0);
+       } else {
+         Status = XhcEvaluateContext64 (Xhc, SlotId, MaxPacket0);
