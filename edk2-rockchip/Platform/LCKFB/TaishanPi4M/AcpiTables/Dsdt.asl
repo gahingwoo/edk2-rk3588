@@ -60,6 +60,9 @@ DefinitionBlock ("Dsdt.aml", "DSDT", 2, "RKCP  ", "RK3588  ", 2)
     // firmware's HDMI audio preset, which sets its clocks and the HDMI0
     // audio path; see I2sHdmi0.asl.
     include ("I2sHdmi0.asl")
+    // i2s6_8ch, the HDMI1 audio interface (hdmi1_sound), the same for
+    // HDMI1; see I2sHdmi1.asl.
+    include ("I2sHdmi1.asl")
 #endif
 
     include ("Gpu.asl")
