@@ -106,6 +106,14 @@
 
   gRockchipTokenSpaceGuid.PcdNvStoragePreferSpiFlash|FALSE|BOOLEAN|0x21200009
 
+  #
+  # "Armbian (U-Boot)" (ArmbianOnce): TRUE on a board whose SPL and firmware
+  # are on SPI NOR and that has no eMMC.  The request then goes to the SD
+  # card.  No RK3588 board sets it; kept so the library is the same as on
+  # RK3576.
+  #
+  gRockchipTokenSpaceGuid.PcdArmbianOnceRequestOnSd|FALSE|BOOLEAN|0x00000A00
+
   gRockchipTokenSpaceGuid.PcdRkMtlMailBoxBase|0x0010f000|UINT64|0x00001000
   gRockchipTokenSpaceGuid.PcdRkMtlMailBoxSize|0x100|UINT32|0x00001001
   gRockchipTokenSpaceGuid.PcdRkMtlMailBoxSmcId|0x82000010|UINT32|0x00010002

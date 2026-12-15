@@ -47,6 +47,7 @@
   Silicon/Rockchip/RK3588/RK3588.dec
 
 [LibraryClasses]
+  ArmbianOnceLib
   BaseLib
   BaseMemoryLib
   BootLogoLib

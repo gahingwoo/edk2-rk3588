@@ -263,6 +263,7 @@
   # Rockchip libraries
   #
   RkAtagsLib|Silicon/Rockchip/Library/RkAtagsLib/RkAtagsLib.inf
+  ArmbianOnceLib|Silicon/Rockchip/Library/ArmbianOnceLib/ArmbianOnceLib.inf
   SdramLib|Silicon/Rockchip/Library/SdramLib/SdramLib.inf
   CruLib|Silicon/Rockchip/Library/CruLib/CruLib.inf
   SpiLib|Silicon/Rockchip/Library/SpiLib/SpiLib.inf
@@ -889,3 +890,8 @@ FspiLib|Silicon/Rockchip/Library/FspiLib/FspiLib.inf
 
   # Reset All Settings (front page entry)
   Silicon/Rockchip/Applications/FullReset/FullReset.inf
+
+!if $(RK_ARMBIAN_ONCE_ENABLE) == TRUE
+  # Armbian (U-Boot); needs an SPL that takes requests (Include/ArmbianOnce.h)
+  Silicon/Rockchip/Applications/ArmbianOnce/ArmbianOnce.inf
+!endif

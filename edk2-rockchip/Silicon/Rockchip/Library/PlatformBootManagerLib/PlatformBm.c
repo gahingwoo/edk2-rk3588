@@ -15,6 +15,7 @@
 #include <IndustryStandard/Pci22.h>
 #include <IndustryStandard/SmBios.h>
 #include <Protocol/Smbios.h>
+#include <Library/ArmbianOnceLib.h>
 #include <Library/BootLogoLib.h>
 #include <Library/CapsuleLib.h>
 #include <Guid/GlobalVariable.h>
@@ -1110,12 +1111,8 @@ PlatformSyncArmbianOnceOption (
     return;
   }
 
-  //
-  // RK3588 has no ArmbianOnce application, so the check above returns.
-  // Kept so that the option code stays the same as on RK3576.
-  //
-  Where   = NULL;
-  Status  = EFI_NOT_FOUND;
+  ArmbianOnceConnectSd ();
+  Status  = ArmbianOnceProbe (&Where);
   Default = PlatformDefaultIsArmbian () && !PlatformOsSetupPending ();
 
   Listed      = FALSE;
