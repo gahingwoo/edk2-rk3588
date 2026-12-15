@@ -18,6 +18,9 @@
 
 [Sources.common]
   UsbDpPhyDxe.c
+  UsbcDp.c
+  UsbcDp.h
+  UsbDpTypecMap.h
 
 [Packages]
   MdePkg/MdePkg.dec
@@ -32,9 +35,19 @@
   IoLib
   TimerLib
   RockchipPlatformLib
+  BaseMemoryLib
+  Fusb302Lib
+  PcdLib
+  UefiLib
+  UsbcPortLib
 
 [Protocols]
   gDpPhyProtocolGuid                ## PRODUCES
+
+[Guids]
+  gRockchipDisplayHotplugEventGuid  ## SOMETIMES_PRODUCES
+  gEfiEndOfDxeEventGroupGuid
+  gEfiEventExitBootServicesGuid
 
 [Pcd]
   gRK3588TokenSpaceGuid.PcdUsbDpPhy0Supported
@@ -43,6 +56,8 @@
   gRK3588TokenSpaceGuid.PcdDp1LaneMux
   gRK3588TokenSpaceGuid.PcdUsbDpPhy0Usb3State
   gRK3588TokenSpaceGuid.PcdUsbDpPhy1Usb3State
+  gRK3588TokenSpaceGuid.PcdUsbcDpSupported
+  gRK3588TokenSpaceGuid.PcdUsbcDp
 
 [Depex]
   gRockchipPlatformConfigAppliedProtocolGuid

@@ -30,6 +30,7 @@ SetupUsbDpPhyVariables (
 {
   UINTN       Size;
   UINT32      Var32;
+  UINT8       Var8;
   EFI_STATUS  Status;
 
   Size = sizeof (UINT32);
@@ -56,5 +57,20 @@ SetupUsbDpPhyVariables (
   if (EFI_ERROR (Status)) {
     Status = PcdSet32S (PcdUsbDpPhy1Usb3State, USBDP_PHY_USB3_STATE_ENABLED);
     ASSERT_EFI_ERROR (Status);
+  }
+
+  if (FixedPcdGetBool (PcdUsbcDpSupported)) {
+    Size   = sizeof (UINT8);
+    Status = gRT->GetVariable (
+                    L"UsbcDp",
+                    &gRK3588DxeFormSetGuid,
+                    NULL,
+                    &Size,
+                    &Var8
+                    );
+    if (EFI_ERROR (Status)) {
+      Status = PcdSet8S (PcdUsbcDp, FixedPcdGet8 (PcdUsbcDpDefault));
+      ASSERT_EFI_ERROR (Status);
+    }
   }
 }

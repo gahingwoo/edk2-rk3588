@@ -2,8 +2,9 @@
  *
  *  Rockchip USBDP Combo PHY with Samsung IP block driver
  *
- *  This was ported from U-Boot upstream/downstream. It currently lacks:
- *    - lane orientation flip binding, exposed via a protocol to the TCPM driver.
+ *  This was ported from U-Boot upstream/downstream. The lane orientation
+ *  and DisplayPort pin assignment of a USB-C port come from UsbcDp.c when
+ *  the board has one (UsbcPortLib); otherwise the fixed PcdDpNLaneMux.
  *
  *  After all features are merged in and tested, the code should ideally
  *  be refactored to meet EDK II conventions.
@@ -32,6 +33,7 @@
 #include "uboot-env.h"
 
 #include "UsbDpPhy.h"
+#include "UsbcDp.h"
 
 #define BIT_WRITEABLE_SHIFT	16
 
@@ -1226,6 +1228,214 @@ static struct rockchip_udphy usbdp_phy[] = {
 	},
 };
 
+/*
+ * USB-C port managed by the firmware (UsbcDp.c): the lane mapping follows
+ * the plug orientation and the DisplayPort pin assignment instead of
+ * PcdDp0LaneMux, and the controller's HPD input comes from the VO0 GRF.
+ */
+static void udphy_apply_typec_map(struct rockchip_udphy *udphy,
+				  const UDP_TYPEC_MAP *map)
+{
+	int i;
+
+	for (i = 0; i < 4; i++) {
+		udphy->lane_mux_sel[i] = map->LaneMuxDp[i] ? PHY_LANE_MUX_DP : PHY_LANE_MUX_USB;
+		udphy->dp_lane_sel[i] = map->DpLaneSel[i];
+	}
+
+	udphy->dp_aux_dout_sel = map->AuxInvert ? PHY_AUX_DP_DATA_POL_INVERT : PHY_AUX_DP_DATA_POL_NORMAL;
+	udphy->dp_aux_din_sel = udphy->dp_aux_dout_sel;
+	udphy->flip = map->UsbRxPad != 0;
+	udphy->mode = UDPHY_MODE_DP | (map->Usb ? UDPHY_MODE_USB : 0);
+	udphy->DpPhyProtocol.Capabilities.BusWidth = udphy_dplane_get(udphy);
+}
+
+static bool udphy_typec_map_differs(struct rockchip_udphy *udphy,
+				    const UDP_TYPEC_MAP *map)
+{
+	int i;
+	u8 mode = UDPHY_MODE_DP | (map->Usb ? UDPHY_MODE_USB : 0);
+
+	if (udphy->mode != mode || udphy->flip != (map->UsbRxPad != 0))
+		return true;
+
+	for (i = 0; i < 4; i++) {
+		if (udphy->lane_mux_sel[i] != (map->LaneMuxDp[i] ? PHY_LANE_MUX_DP : PHY_LANE_MUX_USB) ||
+		    udphy->dp_lane_sel[i] != map->DpLaneSel[i])
+			return true;
+	}
+
+	return udphy->dp_aux_dout_sel != (map->AuxInvert ? PHY_AUX_DP_DATA_POL_INVERT : PHY_AUX_DP_DATA_POL_NORMAL);
+}
+
+EFI_STATUS
+UsbDpPhyTypecSetup (
+	IN UINT32		Id,
+	IN CONST UDP_TYPEC_MAP	*Map,
+	IN UINT32		Usb3State
+	)
+{
+	struct rockchip_udphy *udphy;
+	EFI_STATUS Status;
+	int ret;
+
+	if (Id >= ARRAY_SIZE (usbdp_phy))
+		return EFI_INVALID_PARAMETER;
+
+	udphy = &usbdp_phy[Id];
+	udphy->hs = Usb3State == USBDP_PHY_USB3_STATE_DISABLED;
+	udphy_apply_typec_map(udphy, Map);
+
+	ret = udphy_reset_init(udphy);
+	if (ret)
+		return EFI_DEVICE_ERROR;
+
+	ret = rockchip_u3phy_init (udphy);
+	if (ret) {
+		DEBUG ((DEBUG_ERROR, "%a: rockchip_u3phy_init errno %d\n", __func__, ret));
+		return EFI_DEVICE_ERROR;
+	}
+
+	udphy->Signature = UDPHY_SIGNATURE;
+	udphy->DpPhyProtocol.PowerOn = DpPhyPowerOn;
+	udphy->DpPhyProtocol.PowerOff = DpPhyPowerOff;
+	udphy->DpPhyProtocol.Configure = DpPhyConfigure;
+	udphy->DpPhyProtocol.Id = udphy->id;
+	udphy->DpPhyProtocol.Capabilities.Flags = DP_PHY_FLAG_TYPEC_HPD;
+
+	Status = gBS->InstallMultipleProtocolInterfaces (&udphy->Handle,
+			&gDpPhyProtocolGuid, &udphy->DpPhyProtocol,
+			NULL);
+	if (EFI_ERROR (Status)) {
+		DEBUG ((DEBUG_ERROR, "%a: Failed to install DP PHY protocol. Status=%r\n",
+			__func__, Status));
+	}
+
+	return Status;
+}
+
+/*
+ * A new orientation or pin assignment after boot (a hot-plug).  The PHY is
+ * set up again only when the mapping changed and it was already running;
+ * the USB3 port is kept or disabled as the new mode says, and DP is powered
+ * again if it was.
+ */
+VOID
+UsbDpPhyTypecApply (
+	IN UINT32		Id,
+	IN CONST UDP_TYPEC_MAP	*Map
+	)
+{
+	struct rockchip_udphy *udphy;
+	u8 status;
+
+	if (Id >= ARRAY_SIZE (usbdp_phy))
+		return;
+
+	udphy = &usbdp_phy[Id];
+	if (!udphy_typec_map_differs(udphy, Map))
+		return;
+
+	status = udphy->status;
+	udphy_apply_typec_map(udphy, Map);
+	udphy->mode_change = false;
+	if (status == UDPHY_MODE_NONE)
+		return;
+
+	if (!(udphy->mode & UDPHY_MODE_USB))
+		udphy_u3_port_disable(udphy, true);
+
+	udphy_disable(udphy);
+	udphy->status = UDPHY_MODE_NONE;
+	if (udphy_setup(udphy))
+		return;
+
+	if ((udphy->mode & UDPHY_MODE_USB) && !udphy->hs) {
+		udphy_u3_port_disable(udphy, false);
+		udphy->status |= UDPHY_MODE_USB;
+	}
+
+	if (status & UDPHY_MODE_DP) {
+		udphy->status |= UDPHY_MODE_DP;
+		udphy_dplane_enable(udphy, udphy_dplane_get(udphy));
+		udphy_dplane_select(udphy);
+	}
+}
+
+/*
+ * The DP controller's HPD input (VO0_GRF_CON0/CON2 bits 11:10, the vendor
+ * kernel's hpd_trigger): released to the HPD pin, or forced low or high.
+ */
+VOID
+UsbDpPhySetHpd (
+	IN UINT32	Id,
+	IN UINT32	Hpd
+	)
+{
+	struct rockchip_udphy *udphy;
+	u32 val;
+
+	if (Id >= ARRAY_SIZE (usbdp_phy))
+		return;
+
+	udphy = &usbdp_phy[Id];
+	switch (Hpd) {
+	case USBDP_PHY_HPD_LOW:
+		val = DP_SINK_HPD_SEL;
+		break;
+	case USBDP_PHY_HPD_HIGH:
+		val = DP_SINK_HPD_SEL | DP_SINK_HPD_CFG;
+		break;
+	default:
+		val = 0;
+		break;
+	}
+
+	regmap_write(udphy->vogrf, udphy->id ? RK3588_GRF_VO0_CON2 : RK3588_GRF_VO0_CON0,
+		     ((DP_SINK_HPD_SEL | DP_SINK_HPD_CFG) << 16) | val);
+}
+
+/*
+ * DP powered in the PHY (lanes enabled, VO0 GRF lane select and AUX
+ * polarity), for an OS display driver, if the GOP did not do it.
+ */
+BOOLEAN
+UsbDpPhyDpPowerOn (
+	IN UINT32	Id
+	)
+{
+	struct rockchip_udphy *udphy;
+
+	if (Id >= ARRAY_SIZE (usbdp_phy))
+		return FALSE;
+
+	udphy = &usbdp_phy[Id];
+	if (udphy->status & UDPHY_MODE_DP)
+		return TRUE;
+
+	return rockchip_dpphy_power_on(udphy) == 0;
+}
+
+VOID
+UsbDpPhyDpState (
+	IN  UINT32	Id,
+	OUT UINT32	*PmaLaneMuxEn,
+	OUT UINT32	*GrfCon,
+	OUT UINT32	*DpRstn
+	)
+{
+	struct rockchip_udphy *udphy;
+	unsigned int val;
+
+	udphy = &usbdp_phy[Id];
+	regmap_read(udphy->pma_regmap, CMN_LANE_MUX_AND_EN_OFFSET, &val);
+	*PmaLaneMuxEn = val;
+	regmap_read(udphy->vogrf, udphy->id ? RK3588_GRF_VO0_CON2 : RK3588_GRF_VO0_CON0, &val);
+	*GrfCon = val;
+	regmap_read(udphy->pma_regmap, CMN_DP_RSTN_OFFSET, &val);
+	*DpRstn = val;
+}
+
 EFI_STATUS
 EFIAPI
 UsbDpPhyDxeInitialize (
@@ -1233,7 +1443,8 @@ UsbDpPhyDxeInitialize (
 	IN EFI_SYSTEM_TABLE    *SystemTable
 	)
 {
-	if (PcdGetBool (PcdUsbDpPhy0Supported)) {
+	if (PcdGetBool (PcdUsbDpPhy0Supported) &&
+	    EFI_ERROR (UsbcDpInit (0, PcdGet32 (PcdUsbDpPhy0Usb3State)))) {
 		UsbDpPhySetup (&usbdp_phy[0],
 			PcdGetPtr (PcdDp0LaneMux),
 			PcdGetSize (PcdDp0LaneMux),
@@ -1241,7 +1452,8 @@ UsbDpPhyDxeInitialize (
 		);
 	}
 
-	if (PcdGetBool (PcdUsbDpPhy1Supported)) {
+	if (PcdGetBool (PcdUsbDpPhy1Supported) &&
+	    EFI_ERROR (UsbcDpInit (1, PcdGet32 (PcdUsbDpPhy1Usb3State)))) {
 		UsbDpPhySetup (&usbdp_phy[1],
 			PcdGetPtr (PcdDp1LaneMux),
 			PcdGetSize (PcdDp1LaneMux),

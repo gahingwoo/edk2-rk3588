@@ -205,6 +205,8 @@
 #string STR_USBDP_PHY0_USB3_STATE_PROMPT                   #language en-US "PHY #0 USB 3 SuperSpeed State"
 #string STR_USBDP_PHY1_USB3_STATE_PROMPT                   #language en-US "PHY #1 USB 3 SuperSpeed State"
 #string STR_USBDP_PHY_USB3_STATE_PROMPT                    #language en-US "Enable or disable SuperSpeed signaling on the selected PHY.\n\nIf USB 3.0 devices connected to the associated Type-C or Type-A port malfunction, disabling this option may help."
+#string STR_USBC_DP_PROMPT                                 #language en-US "USB-C DisplayPort"
+#string STR_USBC_DP_HELP                                   #language en-US "Use a DisplayPort monitor, adapter or dock on the USB-C port: the firmware enters DisplayPort Alt Mode, for its own screen and for the OS. The USB 3 lanes follow the plug orientation.\n\nDisabled: the USB-C port is set up as on boards without this option."
 
 /*
  * PCI Express 3.0 configuration
@@ -530,6 +532,8 @@
 #string STR_USBDP_PHY0_USB3_STATE_PROMPT                   #language zh-Hans "PHY #0 USB 3 SuperSpeed"
 #string STR_USBDP_PHY1_USB3_STATE_PROMPT                   #language zh-Hans "PHY #1 USB 3 SuperSpeed"
 #string STR_USBDP_PHY_USB3_STATE_PROMPT                    #language zh-Hans "\wide启用或禁用所选\narrow PHY \wide上的\narrow SuperSpeed \wide信号。\narrow\n"
+#string STR_USBC_DP_PROMPT                                 #language zh-Hans "USB-C DisplayPort"
+#string STR_USBC_DP_HELP                                   #language zh-Hans "\wide在\narrow USB-C \wide接口上使用\narrow DisplayPort \wide显示器、转接器或扩展坞：固件进入\narrow DisplayPort Alt Mode\wide，供固件画面和操作系统使用。\narrowUSB 3 \wide信号随插头方向切换。\narrow\n\n\wide禁用：\narrowUSB-C \wide接口按原有方式设置。\narrow"
                                                                              "\n"
                                                                              "\wide如果接在对应\narrow Type-C \wide或\narrow Type-A \wide接口上的\narrow USB 3.0 \wide设备工作不正常，禁用此项可能有帮助。\narrow"
 #string STR_PCIE30_FORM_TITLE                              #language zh-Hans "PCI Express 3.0"

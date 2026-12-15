@@ -156,6 +156,10 @@
   PlatformCruLib|Silicon/Rockchip/RK3588/Library/Rk3588CruLib/Rk3588CruLib.inf
   OtpLib|Silicon/Rockchip/RK3588/Library/OtpLib/OtpLib.inf
   GpioLib|Silicon/Rockchip/RK3588/Library/GpioLib/GpioLib.inf
+
+  # USB-C port controller and the board's USB-C port (none by default)
+  Fusb302Lib|Silicon/Rockchip/Library/Fusb302Lib/Fusb302Lib.inf
+  UsbcPortLib|Silicon/Rockchip/RK3588/Library/UsbcPortLibNull/UsbcPortLibNull.inf
   SaradcLib|Silicon/Rockchip/RK3588/Library/SaradcLib/SaradcLib.inf
 
 [LibraryClasses.common.SEC]
@@ -411,6 +415,7 @@
   #
   gRK3588TokenSpaceGuid.PcdUsbDpPhy0Usb3State|L"UsbDpPhy0Usb3State"|gRK3588DxeFormSetGuid|0x0|$(USBDP_PHY_USB3_STATE_ENABLED)
   gRK3588TokenSpaceGuid.PcdUsbDpPhy1Usb3State|L"UsbDpPhy1Usb3State"|gRK3588DxeFormSetGuid|0x0|$(USBDP_PHY_USB3_STATE_ENABLED)
+  gRK3588TokenSpaceGuid.PcdUsbcDp|L"UsbcDp"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdUsbcDpDefault
 
   #
   # Display

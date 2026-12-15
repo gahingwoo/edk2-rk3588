@@ -135,6 +135,9 @@
   gRK3588TokenSpaceGuid.PcdUsbDpPhy1Supported
   gRK3588TokenSpaceGuid.PcdUsbDpPhy0Usb3State
   gRK3588TokenSpaceGuid.PcdUsbDpPhy1Usb3State
+  gRK3588TokenSpaceGuid.PcdUsbcDpSupported
+  gRK3588TokenSpaceGuid.PcdUsbcDpDefault
+  gRK3588TokenSpaceGuid.PcdUsbcDp
 
   gRK3588TokenSpaceGuid.PcdI2S0Supported
   gRK3588TokenSpaceGuid.PcdI2S1Supported

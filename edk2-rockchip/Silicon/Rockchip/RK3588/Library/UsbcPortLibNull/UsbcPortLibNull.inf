@@ -1,0 +1,25 @@
+#/** @file
+#
+#  No USB-C port managed by the firmware.
+#
+#  Copyright (c) 2026, Ga Hing Woo <gahing@gahingwoo.com>
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+#**/
+
+[Defines]
+  INF_VERSION                    = 0x00010019
+  BASE_NAME                      = UsbcPortLibNull
+  FILE_GUID                      = 8b1d4e62-0f3a-4c57-9e21-6a7c3d9b0e45
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = UsbcPortLib
+
+[Sources]
+  UsbcPortLibNull.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Silicon/Rockchip/RockchipPkg.dec
+  Silicon/Rockchip/RK3588/RK3588.dec
