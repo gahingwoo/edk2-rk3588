@@ -232,6 +232,10 @@ I2cIomux (
       GpioPinSetFunction (0, GPIO_PIN_PD1, 3); // i2c0_scl_m2
       GpioPinSetFunction (0, GPIO_PIN_PD2, 3); // i2c0_sda_m2
       break;
+    case 1:
+      GpioPinSetFunction (0, GPIO_PIN_PD4, 9); // i2c1_scl_m2
+      GpioPinSetFunction (0, GPIO_PIN_PD5, 9); // i2c1_sda_m2
+      break;
     case 4:
       GpioPinSetFunction (1, GPIO_PIN_PA3, 9); // i2c4_scl_m3
       GpioPinSetFunction (1, GPIO_PIN_PA2, 9); // i2c4_sda_m3

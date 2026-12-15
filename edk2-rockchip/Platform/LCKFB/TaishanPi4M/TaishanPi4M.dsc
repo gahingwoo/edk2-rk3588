@@ -74,12 +74,15 @@
   gRockchipTokenSpaceGuid.PcdDeviceTreeName|"rk3588-lckfb-tspi-4m"
 
   # I2C
-  gRockchipTokenSpaceGuid.PcdI2cSlaveAddresses|{ 0x42, 0x43, 0x11 }
-  gRockchipTokenSpaceGuid.PcdI2cSlaveBuses|{ 0x0, 0x0, 0x4 }
-  gRockchipTokenSpaceGuid.PcdI2cSlaveBusesRuntimeSupport|{ FALSE, FALSE, FALSE }
-  gRockchipTokenSpaceGuid.PcdRk860xRegulatorAddresses|{ 0x42, 0x43 }
-  gRockchipTokenSpaceGuid.PcdRk860xRegulatorBuses|{ 0x0, 0x0 }
-  gRockchipTokenSpaceGuid.PcdRk860xRegulatorTags|{ $(SCMI_CLK_CPUB01), $(SCMI_CLK_CPUB23) }
+  #  i2c0 0x42, 0x43: RK8602/RK8603 vdd_cpu_big0/1_s0
+  #  i2c1 0x42: RK8602 vdd_npu_s0 (NPU option, RK3588Dxe Npu.c)
+  #  i2c4 0x11: ES8388 codec
+  gRockchipTokenSpaceGuid.PcdI2cSlaveAddresses|{ 0x42, 0x43, 0x42, 0x11 }
+  gRockchipTokenSpaceGuid.PcdI2cSlaveBuses|{ 0x0, 0x0, 0x1, 0x4 }
+  gRockchipTokenSpaceGuid.PcdI2cSlaveBusesRuntimeSupport|{ FALSE, FALSE, FALSE, FALSE }
+  gRockchipTokenSpaceGuid.PcdRk860xRegulatorAddresses|{ 0x42, 0x43, 0x42 }
+  gRockchipTokenSpaceGuid.PcdRk860xRegulatorBuses|{ 0x0, 0x0, 0x1 }
+  gRockchipTokenSpaceGuid.PcdRk860xRegulatorTags|{ $(SCMI_CLK_CPUB01), $(SCMI_CLK_CPUB23), $(SCMI_CLK_NPU) }
 
   #
   # PCIe/SATA/USB Combo PIPE PHY support flags and default values
@@ -121,6 +124,13 @@
   # Leave PD_GPU on and the GPU clocked for the OS (ACPI device GPU0)
   #
   gRK3588TokenSpaceGuid.PcdGpuPowerOnAtBoot|TRUE
+
+  #
+  # NPU for Windows (woa-rockchip-npu): "NPU (experimental)", on by default
+  # as on the RK3576 boards. vdd_npu_s0 is the RK8602 on i2c1 above.
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiNpuSupported|TRUE
+  gRK3588TokenSpaceGuid.PcdAcpiNpuDefault|1
 
   #
   # Audio amplifier enables (RockchipPlatformLib.c): BIT0 speaker
