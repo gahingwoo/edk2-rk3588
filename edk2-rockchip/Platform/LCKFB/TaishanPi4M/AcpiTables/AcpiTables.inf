@@ -56,6 +56,7 @@
   gEfiMdeModulePkgTokenSpaceGuid.PcdSerialRegisterBase
   gRK3588TokenSpaceGuid.PcdI2S0Supported
   gRK3588TokenSpaceGuid.PcdI2S1Supported
+  gRK3588TokenSpaceGuid.PcdHdmiAudioPreset
   gRockchipTokenSpaceGuid.PcdRkMtlMailBoxBase
   gRockchipTokenSpaceGuid.PcdRkMtlMailBoxSize
   gRockchipTokenSpaceGuid.PcdRkSdmmcCardDetectBroken

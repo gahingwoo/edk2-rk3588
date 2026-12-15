@@ -121,6 +121,16 @@
   gRK3588TokenSpaceGuid.PcdI2S0Supported|TRUE
 
   #
+  # HDMI audio on HDMI0 (DwHdmiQpAudio.c, I2sHdmi0.asl): the firmware sets
+  # up i2s5_8ch's clock and HDMI0's audio path at ExitBootServices when GOP
+  # drove HDMI0 to a sink with audio, and publishes \_SB.I2S5 for
+  # worproject's rk3xi2sbus/csaudiork3x.  16-bit channel status to match
+  # csaudiork3x's 16-bit stream.
+  #
+  gRK3588TokenSpaceGuid.PcdHdmiAudioPreset|TRUE
+  gRK3588TokenSpaceGuid.PcdHdmiAudioWordLength|16
+
+  #
   # Leave PD_GPU on and the GPU clocked for the OS (ACPI device GPU0)
   #
   gRK3588TokenSpaceGuid.PcdGpuPowerOnAtBoot|TRUE

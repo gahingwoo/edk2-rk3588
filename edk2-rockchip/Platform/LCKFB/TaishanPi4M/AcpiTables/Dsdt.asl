@@ -55,6 +55,13 @@ DefinitionBlock ("Dsdt.aml", "DSDT", 2, "RKCP  ", "RK3588  ", 2)
 
     include ("I2s.asl")
 
+#if FixedPcdGetBool (PcdHdmiAudioPreset)
+    // i2s5_8ch, the HDMI0 audio interface (hdmi0_sound).  Only with the
+    // firmware's HDMI audio preset, which sets its clocks and the HDMI0
+    // audio path; see I2sHdmi0.asl.
+    include ("I2sHdmi0.asl")
+#endif
+
     include ("Gpu.asl")
 
     include ("Usb2Host.asl")
