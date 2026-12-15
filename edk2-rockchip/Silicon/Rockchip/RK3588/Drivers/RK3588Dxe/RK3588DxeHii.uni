@@ -309,6 +309,15 @@
 
 #string STR_COOLING_FAN_SPEED_PROMPT                       #language en-US "Fan Speed (%)"
 #string STR_COOLING_FAN_SPEED_HELP                         #language en-US "PWM duty cycle of on-board fan output."
+#string STR_ACPI_FAN_CONTROL_PROMPT                        #language en-US "Fan Mode"
+#string STR_ACPI_FAN_CONTROL_HELP                          #language en-US "Always on - the fan runs at full speed from the time the firmware starts (default).\n\n"
+                                                                           "Performance, Balanced, Quiet - the OS switches the fan with the SoC temperature: on at 50, 60 or 70 C, off 10 C lower. Windows only, no driver needed; no effect on Linux with a device tree.\n\n"
+                                                                           "Off - the fan is held at 0% and nothing turns it on. Only for a board with enough passive cooling. The critical trip point (ACPI _CRT, the OS shuts down) and the hardware thermal reset (TSHUT) still protect the chip."
+#string STR_ACPI_FAN_MODE_ALWAYS_ON                        #language en-US "Always on"
+#string STR_ACPI_FAN_MODE_PERFORMANCE                      #language en-US "Performance"
+#string STR_ACPI_FAN_MODE_BALANCED                         #language en-US "Balanced"
+#string STR_ACPI_FAN_MODE_QUIET                            #language en-US "Quiet"
+#string STR_ACPI_FAN_MODE_OFF                              #language en-US "Off"
 
 /*
  * Debug Serial Port configuration
@@ -654,6 +663,15 @@
 #string STR_COOLING_FAN_STATE_HELP                         #language zh-Hans "\wide启用或禁用板载风扇输出。\narrow"
 #string STR_COOLING_FAN_SPEED_PROMPT                       #language zh-Hans "\wide风扇转速\narrow (%)"
 #string STR_COOLING_FAN_SPEED_HELP                         #language zh-Hans "\wide板载风扇输出的\narrow PWM \wide值。\narrow"
+#string STR_ACPI_FAN_CONTROL_PROMPT                        #language zh-Hans "\wide风扇模式\narrow"
+#string STR_ACPI_FAN_CONTROL_HELP                          #language zh-Hans "\wide常开\narrow - \wide固件启动后风扇一直全速运转（默认）。\narrow\n\n"
+                                                                             "\wide性能、均衡、静音\narrow - \wide操作系统按\narrow SoC \wide温度开关风扇：\narrow50\wide、\narrow60 \wide或\narrow 70 C \wide开启，低\narrow 10 C \wide关闭。仅\narrow Windows\wide，无需驱动；使用设备树的\narrow Linux \wide不受影响。\narrow\n\n"
+                                                                             "\wide关闭\narrow - \wide风扇保持\narrow 0%\wide，不会再打开。只适合被动散热足够的板子。临界温度（\narrowACPI _CRT\wide，操作系统关机）和硬件过热复位（\narrowTSHUT\wide）仍然保护芯片。\narrow"
+#string STR_ACPI_FAN_MODE_ALWAYS_ON                        #language zh-Hans "\wide常开\narrow"
+#string STR_ACPI_FAN_MODE_PERFORMANCE                      #language zh-Hans "\wide性能\narrow"
+#string STR_ACPI_FAN_MODE_BALANCED                         #language zh-Hans "\wide均衡\narrow"
+#string STR_ACPI_FAN_MODE_QUIET                            #language zh-Hans "\wide静音\narrow"
+#string STR_ACPI_FAN_MODE_OFF                              #language zh-Hans "\wide关闭\narrow"
 #string STR_DEBUG_SERIAL_PORT_FORM_TITLE                   #language zh-Hans "\wide调试串口\narrow"
 #string STR_DEBUG_SERIAL_PORT_FORM_HELP                    #language zh-Hans "\wide配置调试串口（\narrowUART\wide）。\narrow"
 #string STR_DEBUG_SERIAL_PORT_SUBTITLE                     #language zh-Hans "\wide注意：这些设置只在\narrow UEFI \wide中生效，操作系统可能会更改它们。\narrowUEFI \wide之前的启动信息仍以默认设置输出。\narrow"

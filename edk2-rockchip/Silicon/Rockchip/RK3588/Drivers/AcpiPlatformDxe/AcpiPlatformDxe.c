@@ -153,6 +153,75 @@ AcpiDsdtFixupStatus (
   }
 }
 
+//
+// The board's fan SSDT (OEM table ID "RKFAN") is installed only when the
+// board supports "Fan Mode" (PcdAcpiFanControlSupported) and it is set to
+// Performance, Balanced or Quiet, not Always on or Off.  Without it the
+// thermal zones still report the temperature but have no active trip
+// points, so the OS leaves the fan as the firmware set it.  With it,
+// \_SB.FTON is the mode's on-point in tenths of a kelvin; the board's
+// Fan.asl derives every trip point and its hysteresis from it.  The ACPI
+// table protocol recomputes the checksum when the table is installed.
+//
+#define FAN_SSDT_OEM_TABLE_ID  SIGNATURE_64 ('R', 'K', 'F', 'A', 'N', ' ', ' ', ' ')
+
+STATIC
+UINTN
+FanModeOnPoint (
+  IN UINT8  Mode
+  )
+{
+  switch (Mode) {
+    case ACPI_FAN_MODE_PERFORMANCE:
+      return 2732 + 500;  // 50.0 C
+    case ACPI_FAN_MODE_QUIET:
+      return 2732 + 700;  // 70.0 C
+    default:
+      return 2732 + 600;  // 60.0 C, Balanced
+  }
+}
+
+STATIC
+BOOLEAN
+EFIAPI
+AcpiTableCheck (
+  IN EFI_ACPI_DESCRIPTION_HEADER  *AcpiHeader
+  )
+{
+  UINT8  FanMode;
+
+  if ((AcpiHeader->Signature != EFI_ACPI_6_3_SECONDARY_SYSTEM_DESCRIPTION_TABLE_SIGNATURE) ||
+      (AcpiHeader->OemTableId != FAN_SSDT_OEM_TABLE_ID))
+  {
+    return TRUE;
+  }
+
+  if (!FixedPcdGetBool (PcdAcpiFanControlSupported)) {
+    return FALSE;
+  }
+
+  FanMode = PcdGet8 (PcdAcpiFanControl);
+  if ((FanMode == ACPI_FAN_MODE_ALWAYS_ON) || (FanMode == ACPI_FAN_MODE_OFF) ||
+      (FanMode > ACPI_FAN_MODE_MAX))
+  {
+    DEBUG ((DEBUG_INFO, "AcpiPlatform: fan mode %u, fan SSDT not installed\n", FanMode));
+    return FALSE;
+  }
+
+  if (AcpiUpdateSdtNameInteger (AcpiHeader, "FTON", FanModeOnPoint (FanMode)) != EFI_SUCCESS) {
+    DEBUG ((DEBUG_ERROR, "AcpiPlatform: fan SSDT has no FTON to patch, not installed\n"));
+    return FALSE;
+  }
+
+  DEBUG ((
+    DEBUG_INFO,
+    "AcpiPlatform: fan mode %u, installing the fan SSDT (on at %u.0 C)\n",
+    FanMode,
+    (UINT32)(FanModeOnPoint (FanMode) - 2732) / 10
+    ));
+  return TRUE;
+}
+
 STATIC
 VOID
 EFIAPI
@@ -176,7 +245,7 @@ NotifyEndOfDxeEvent (
     return;
   }
 
-  Status = LocateAndInstallAcpiFromFvConditional (&mAcpiTableFile, NULL);
+  Status = LocateAndInstallAcpiFromFvConditional (&mAcpiTableFile, AcpiTableCheck);
   if (EFI_ERROR (Status)) {
     DEBUG ((
       DEBUG_WARN,

@@ -56,6 +56,14 @@
   gRK3588TokenSpaceGuid.PcdFdtOverrideOverlayPathDefault|L""|VOID*|0x00010356
 
   gRK3588TokenSpaceGuid.PcdHasOnBoardFanOutput|FALSE|BOOLEAN|0x10401
+  # ACPI fan control (the board's fan SSDT, OEM table ID "RKFAN"): TRUE in
+  # PcdAcpiFanControlSupported replaces the "On-board Fan" and "Fan Speed"
+  # options with "Fan Mode" (PcdAcpiFanControl, default
+  # PcdAcpiFanControlDefault, ACPI_FAN_MODE_* in VarStoreData.h), which
+  # decides whether AcpiPlatformDxe installs the fan SSDT and with which
+  # trip points.  The board provides the SSDT and PwmFanIoSetup/SetSpeed.
+  gRK3588TokenSpaceGuid.PcdAcpiFanControlSupported|FALSE|BOOLEAN|0x00010402
+  gRK3588TokenSpaceGuid.PcdAcpiFanControlDefault|0|UINT8|0x00010403
 
   gRK3588TokenSpaceGuid.PcdUsbDpPhy0Supported|FALSE|BOOLEAN|0x00010501
   gRK3588TokenSpaceGuid.PcdUsbDpPhy1Supported|FALSE|BOOLEAN|0x00010502
@@ -154,6 +162,7 @@
 
   gRK3588TokenSpaceGuid.PcdCoolingFanState|0|UINT32|0x00000401
   gRK3588TokenSpaceGuid.PcdCoolingFanSpeed|0|UINT32|0x00000402
+  gRK3588TokenSpaceGuid.PcdAcpiFanControl|0|UINT8|0x00000403
 
   gRK3588TokenSpaceGuid.PcdUsbDpPhy0Usb3State|0|UINT32|0x00000501
   gRK3588TokenSpaceGuid.PcdUsbDpPhy1Usb3State|0|UINT32|0x00000502

@@ -104,6 +104,20 @@ typedef struct {
   UINT32    Percentage;
 } COOLING_FAN_SPEED_VARSTORE_DATA;
 
+//
+// "Fan Mode" (AcpiFanControl, UINT8), on a board with
+// PcdAcpiFanControlSupported.  Always on: full speed, no fan SSDT.
+// Performance, Balanced, Quiet: the fan SSDT is installed and the OS turns
+// the fan on at 50, 60 or 70 C.  Off: held at 0%, no fan SSDT.  The same
+// values as the RK3576 tree.
+//
+#define ACPI_FAN_MODE_ALWAYS_ON    0
+#define ACPI_FAN_MODE_BALANCED     1
+#define ACPI_FAN_MODE_PERFORMANCE  2
+#define ACPI_FAN_MODE_QUIET        3
+#define ACPI_FAN_MODE_OFF          4
+#define ACPI_FAN_MODE_MAX          ACPI_FAN_MODE_OFF
+
 #define USBDP_PHY_USB3_STATE_DISABLED  0
 #define USBDP_PHY_USB3_STATE_ENABLED   1
 typedef struct {

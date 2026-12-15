@@ -51,6 +51,7 @@
 
 [Pcd]
   gRK3588TokenSpaceGuid.PcdConfigTableMode
+  gRK3588TokenSpaceGuid.PcdAcpiFanControl
   gRK3588TokenSpaceGuid.PcdAcpiPcieEcamCompatMode
   gRK3588TokenSpaceGuid.PcdComboPhy0Mode
   gRK3588TokenSpaceGuid.PcdComboPhy1Mode
@@ -63,6 +64,7 @@
 
 [FixedPcd]
   gRK3588TokenSpaceGuid.PcdTsadcTshutTemp
+  gRK3588TokenSpaceGuid.PcdAcpiFanControlSupported
 
 [Depex]
   gRockchipPlatformConfigAppliedProtocolGuid AND

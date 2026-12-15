@@ -123,8 +123,11 @@
   gRK3588TokenSpaceGuid.PcdFdtOverrideOverlayPath
 
   gRK3588TokenSpaceGuid.PcdHasOnBoardFanOutput
+  gRK3588TokenSpaceGuid.PcdAcpiFanControlSupported
+  gRK3588TokenSpaceGuid.PcdAcpiFanControlDefault
   gRK3588TokenSpaceGuid.PcdCoolingFanState
   gRK3588TokenSpaceGuid.PcdCoolingFanSpeed
+  gRK3588TokenSpaceGuid.PcdAcpiFanControl
 
   gRK3588TokenSpaceGuid.PcdUsbDpPhy0Supported
   gRK3588TokenSpaceGuid.PcdUsbDpPhy1Supported

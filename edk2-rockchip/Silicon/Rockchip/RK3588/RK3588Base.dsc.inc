@@ -258,6 +258,8 @@
   # Cooling Fan definitions
   #
   gRK3588TokenSpaceGuid.PcdHasOnBoardFanOutput|FALSE
+  gRK3588TokenSpaceGuid.PcdAcpiFanControlSupported|FALSE
+  gRK3588TokenSpaceGuid.PcdAcpiFanControlDefault|0
 
   #
   # PCIe/SATA/USB Combo PIPE PHY support flags and default values
@@ -390,6 +392,7 @@
   #
   gRK3588TokenSpaceGuid.PcdCoolingFanState|L"CoolingFanState"|gRK3588DxeFormSetGuid|0x0|1
   gRK3588TokenSpaceGuid.PcdCoolingFanSpeed|L"CoolingFanSpeed"|gRK3588DxeFormSetGuid|0x0|50
+  gRK3588TokenSpaceGuid.PcdAcpiFanControl|L"AcpiFanControl"|gRK3588DxeFormSetGuid|0x0|0
 
   #
   # USB/DP PHY
