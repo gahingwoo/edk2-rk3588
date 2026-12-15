@@ -254,8 +254,15 @@ NpuRailOn (
     Enabled ? "on" : "off"
     ));
 
-  if ((Uv < NPU_RAIL_MIN_UV) || (Uv > NPU_RAIL_MAX_UV)) {
-    DEBUG ((DEBUG_ERROR, "RK3588Dxe: NPU: vdd_npu_s0 outside 550-950 mV, not touching it\n"));
+  /*
+   * A rail that is on at a voltage outside the device tree's range is not
+   * ours to change. A rail that is off can be at anything (the TaishanPi
+   * 4M's reads 500 mV, VSEL 0, after reset); nothing sees that voltage
+   * until it is switched on, and the 800 mV written below must read back
+   * before it is.
+   */
+  if (Enabled && ((Uv < NPU_RAIL_MIN_UV) || (Uv > NPU_RAIL_MAX_UV))) {
+    DEBUG ((DEBUG_ERROR, "RK3588Dxe: NPU: vdd_npu_s0 on and outside 550-950 mV, not touching it\n"));
     return FALSE;
   }
 
