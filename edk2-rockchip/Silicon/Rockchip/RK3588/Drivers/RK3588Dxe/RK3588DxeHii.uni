@@ -249,6 +249,9 @@
 #string STR_ACPI_PCIE_ECAM_COMPAT_MODE_SINGLE_DEV          #language en-US "Single Device"
 #string STR_ACPI_PCIE_ECAM_COMPAT_MODE_NXPMX6              #language en-US "NXPMX6"
 #string STR_ACPI_PCIE_ECAM_COMPAT_MODE_GRAVITON            #language en-US "AMAZON GRAVITON"
+#string STR_ACPI_NPU_PROMPT                                #language en-US "NPU (experimental)"
+#string STR_ACPI_NPU_HELP                                  #language en-US "Disabled - the NPU stays powered off and the OS is not told about it.\n\n"
+                                                                           "Enabled - when you boot, the firmware sets the NPU rail to 800 mV, powers the NPU's three cores, runs its clock at up to 800 MHz (750 MHz from the CPLL) and describes it in an ACPI SSDT for a Windows driver (woa-rockchip-npu). Only in ACPI mode. Linux with a device tree is not affected."
 
 #string STR_CONFIG_TABLE_FDT_SUBTITLE                      #language en-US "Device Tree Configuration"
 
@@ -604,6 +607,9 @@
 #string STR_ACPI_PCIE_ECAM_COMPAT_MODE_SINGLE_DEV          #language zh-Hans "\wide单设备\narrow"
 #string STR_ACPI_PCIE_ECAM_COMPAT_MODE_NXPMX6              #language zh-Hans "NXPMX6"
 #string STR_ACPI_PCIE_ECAM_COMPAT_MODE_GRAVITON            #language zh-Hans "AMAZON GRAVITON"
+#string STR_ACPI_NPU_PROMPT                                #language zh-Hans "NPU\wide（实验性）\narrow"
+#string STR_ACPI_NPU_HELP                                  #language zh-Hans "\wide禁用\narrow - NPU \wide保持断电，操作系统看不到它。\narrow\n\n"
+                                                                             "\wide启用\narrow - \wide启动时固件把\narrow NPU \wide电压设为\narrow 800 mV\wide，为\narrow NPU \wide的三个核心上电，时钟最高\narrow 800 MHz\wide（来自\narrow CPLL \wide的\narrow 750 MHz\wide），并通过\narrow ACPI SSDT \wide提供给\narrow Windows \wide驱动（\narrowwoa-rockchip-npu\wide）。仅在\narrow ACPI \wide模式下生效。使用设备树的\narrow Linux \wide不受影响。\narrow"
 #string STR_CONFIG_TABLE_FDT_SUBTITLE                      #language zh-Hans "\wide设备树配置\narrow"
 #string STR_FDT_COMPAT_MODE_PROMPT                         #language zh-Hans "\wide兼容模式\narrow"
 #string STR_FDT_COMPAT_MODE_HELP                           #language zh-Hans "\wide选择向操作系统提供哪种设备树。\narrow\n"

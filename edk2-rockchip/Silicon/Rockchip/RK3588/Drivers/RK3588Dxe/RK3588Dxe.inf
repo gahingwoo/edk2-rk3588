@@ -27,6 +27,7 @@
   DebugSerialPort.c
   Display.c
   Gpu.c
+  Npu.c
   Tsadc.c
 
 [Packages]
@@ -64,6 +65,7 @@
   gEfiMemoryAttributeProtocolGuid                 ## CONSUMES
   gEfiSimpleTextInputExProtocolGuid               ## CONSUMES
   gRk860xRegulatorProtocolGuid                    ## CONSUMES
+  gArmScmiClockProtocolGuid                       ## SOMETIMES_CONSUMES (NPU, log only)
   gRockchipPlatformConfigAppliedProtocolGuid      ## PRODUCES
 
 [Pcd]
@@ -138,6 +140,10 @@
   gRK3588TokenSpaceGuid.PcdI2S1Supported
 
   gRK3588TokenSpaceGuid.PcdGpuPowerOnAtBoot
+
+  gRK3588TokenSpaceGuid.PcdAcpiNpuSupported
+  gRK3588TokenSpaceGuid.PcdAcpiNpuDefault
+  gRK3588TokenSpaceGuid.PcdAcpiNpu
 
   gRK3588TokenSpaceGuid.PcdDisplayConnectors
   gRK3588TokenSpaceGuid.PcdDisplayConnectorsMask

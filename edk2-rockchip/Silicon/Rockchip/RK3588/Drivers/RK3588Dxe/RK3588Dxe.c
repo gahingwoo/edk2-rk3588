@@ -44,6 +44,7 @@
 #include "DebugSerialPort.h"
 #include "Display.h"
 #include "Gpu.h"
+#include "Npu.h"
 
 extern UINT8  RK3588DxeHiiBin[];
 extern UINT8  RK3588DxeStrings[];
@@ -312,6 +313,7 @@ SetupVariables (
   SetupUsbDpPhyVariables ();
   SetupDebugSerialPortVariables ();
   SetupDisplayVariables ();
+  SetupNpuVariables ();
   SetupDefaultBootOsVariables ();
 
   return EFI_SUCCESS;
@@ -544,6 +546,13 @@ RK3588NotifyReadyToBoot (
   if (FixedPcdGetBool (PcdGpuPowerOnAtBoot)) {
     GpuPowerOn ();
   }
+
+  //
+  // The NPU, only if the board supports it, setup asks for it and the OS
+  // gets ACPI (Npu.c checks all three). After the CPU voltages, for the same
+  // reason: setup stays reachable if a board cannot take it.
+  //
+  NpuPowerOn ();
 
   gBS->CloseEvent (Event);
 }

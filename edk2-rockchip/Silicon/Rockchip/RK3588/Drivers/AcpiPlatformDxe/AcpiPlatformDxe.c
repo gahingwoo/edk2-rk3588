@@ -165,6 +165,15 @@ AcpiDsdtFixupStatus (
 //
 #define FAN_SSDT_OEM_TABLE_ID  SIGNATURE_64 ('R', 'K', 'F', 'A', 'N', ' ', ' ', ' ')
 
+//
+// The NPU SSDT (Npu.asl, OEM table ID "RKNPU") is installed only when the
+// board supports the NPU option (PcdAcpiNpuSupported) and it is enabled in
+// setup (PcdAcpiNpu); RK3588Dxe powers the NPU under the same condition.
+// Its _STA also reads the power domains, so a table installed with the NPU
+// off would still report no device.
+//
+#define NPU_SSDT_OEM_TABLE_ID  SIGNATURE_64 ('R', 'K', 'N', 'P', 'U', ' ', ' ', ' ')
+
 STATIC
 UINTN
 FanModeOnPoint (
@@ -189,6 +198,18 @@ AcpiTableCheck (
   )
 {
   UINT8  FanMode;
+
+  if ((AcpiHeader->Signature == EFI_ACPI_6_3_SECONDARY_SYSTEM_DESCRIPTION_TABLE_SIGNATURE) &&
+      (AcpiHeader->OemTableId == NPU_SSDT_OEM_TABLE_ID))
+  {
+    if (!FixedPcdGetBool (PcdAcpiNpuSupported) || (PcdGet8 (PcdAcpiNpu) == 0)) {
+      DEBUG ((DEBUG_INFO, "AcpiPlatform: NPU off in setup or unsupported here, its SSDT not installed\n"));
+      return FALSE;
+    }
+
+    DEBUG ((DEBUG_INFO, "AcpiPlatform: NPU on, installing its SSDT\n"));
+    return TRUE;
+  }
 
   if ((AcpiHeader->Signature != EFI_ACPI_6_3_SECONDARY_SYSTEM_DESCRIPTION_TABLE_SIGNATURE) ||
       (AcpiHeader->OemTableId != FAN_SSDT_OEM_TABLE_ID))

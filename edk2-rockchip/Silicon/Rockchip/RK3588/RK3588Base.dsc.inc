@@ -70,6 +70,7 @@
   DEFINE SCMI_CLK_CPUL                = 0x0
   DEFINE SCMI_CLK_CPUB01              = 0x2
   DEFINE SCMI_CLK_CPUB23              = 0x3
+  DEFINE SCMI_CLK_NPU                 = 0x6
 
   #
   # Default peripheral support flags
@@ -262,6 +263,12 @@
   gRK3588TokenSpaceGuid.PcdAcpiFanControlDefault|0
 
   #
+  # NPU for an ACPI OS (setup option "NPU (experimental)")
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiNpuSupported|FALSE
+  gRK3588TokenSpaceGuid.PcdAcpiNpuDefault|0
+
+  #
   # PCIe/SATA/USB Combo PIPE PHY support flags and default values
   #
   gRK3588TokenSpaceGuid.PcdComboPhy0Switchable|FALSE
@@ -393,6 +400,11 @@
   gRK3588TokenSpaceGuid.PcdCoolingFanState|L"CoolingFanState"|gRK3588DxeFormSetGuid|0x0|1
   gRK3588TokenSpaceGuid.PcdCoolingFanSpeed|L"CoolingFanSpeed"|gRK3588DxeFormSetGuid|0x0|50
   gRK3588TokenSpaceGuid.PcdAcpiFanControl|L"AcpiFanControl"|gRK3588DxeFormSetGuid|0x0|0
+
+  #
+  # NPU
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiNpu|L"AcpiNpu"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdAcpiNpuDefault
 
   #
   # USB/DP PHY
