@@ -101,7 +101,8 @@ Scope (\_SB_) {
   }
 
   Device (OHC0) {
-    Name (_HID, "PRP0001")
+    Name (_HID, "RKCP0D21")
+    Name (_CID, "PRP0001")
     Name (_CLS, Package() { 0x0c, 0x03, 0x10 })
     Name (_UID, Zero)
     Name (_CCA, Zero)
@@ -149,7 +150,8 @@ Scope (\_SB_) {
   }
 
   Device (OHC1) {
-    Name (_HID, "PRP0001")
+    Name (_HID, "RKCP0D21")
+    Name (_CID, "PRP0001")
     Name (_CLS, Package() { 0x0c, 0x03, 0x10 })
     Name (_UID, One)
     Name (_CCA, Zero)
