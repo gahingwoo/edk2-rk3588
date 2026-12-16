@@ -363,8 +363,32 @@ Rk860xRegulatorInitConfig (
 
   Status = Rk860xRegulatorReadRegister (This, RK860X_ID1, &ChipId);
   if (EFI_ERROR (Status)) {
+    DEBUG ((
+      DEBUG_ERROR,
+      "Rk860xRegulator: dev 0x%x: ID1 read failed: %r\n",
+      Rk860xRegulatorContext->I2cIo->DeviceIndex,
+      Status
+      ));
     return Status;
   }
+
+  DEBUG_CODE_BEGIN ();
+  {
+    UINT8       Reg;
+    UINT8       Val;
+    EFI_STATUS  RegStatus;
+
+    // "!" after a value: that read failed.
+    DEBUG ((DEBUG_ERROR, "Rk860xRegulator: dev 0x%x regs:", Rk860xRegulatorContext->I2cIo->DeviceIndex));
+    for (Reg = 0; Reg <= RK860X_VSEL1_B; Reg++) {
+      Val       = 0xEE;
+      RegStatus = Rk860xRegulatorReadRegister (This, Reg, &Val);
+      DEBUG ((DEBUG_ERROR, " %02x=%02x%a", Reg, Val, EFI_ERROR (RegStatus) ? "!" : ""));
+    }
+
+    DEBUG ((DEBUG_ERROR, "\n"));
+  }
+  DEBUG_CODE_END ();
 
   ChipId &= RK860X_DIE_ID_MASK;
 
@@ -380,12 +404,6 @@ Rk860xRegulatorInitConfig (
       Rk860xRegulatorContext->Config.SleepEnReg  = RK860X_VSEL1_A;
       break;
     case RK860X_CHIP_ID_02_03:
-    /*
-     * RK8602/RK8603 dies read back die ID 0 (seen on the TaishanPi 4M's
-     * vdd_npu_s0). Linux's fan53555 driver does not look at the die ID for
-     * "rockchip,rk8602" at all and uses this register layout, so do the same.
-     */
-    case 0:
       Rk860xRegulatorContext->Config.VselMin     = 500000;
       Rk860xRegulatorContext->Config.VselStep    = 6250;
       Rk860xRegulatorContext->Config.NumVoltages = RK860X_NVOLTAGES_160;
