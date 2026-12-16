@@ -30,7 +30,6 @@
   Npu.c
   Tsadc.c
   UsbDebugMonitor.c
-  Usb2Host.c
 
 [Packages]
   ArmPkg/ArmPkg.dec
