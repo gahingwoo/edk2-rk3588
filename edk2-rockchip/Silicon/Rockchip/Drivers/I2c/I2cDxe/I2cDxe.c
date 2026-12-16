@@ -687,6 +687,17 @@ I2cReadOperation (
   }
 
   I2cWrite (I2cMasterContext, I2C_MRXADDR, I2C_MRXADDR_SET (1, SlaveAddress << 1 | 1));
+  //
+  // No register address.  In TRX mode the controller first sends every
+  // MRXRADDR byte marked valid and a repeated START, then reads.  The
+  // register was already sent by the write before this read, so MRXRADDR
+  // must say "none", as Linux's i2c-rk3x.c rk3x_i2c_setup() writes 0 there
+  // for a plain read.  Do not rely on what is left in it: Fusb302Lib does
+  // register reads on the same controller (I2C1 on the TaishanPi 4M) and
+  // leaves MRXRADDR at valid | its last FUSB302 register, which made every
+  // read here a read of that register number on the target.
+  //
+  I2cWrite (I2cMasterContext, I2C_MRXRADDR, 0);
 
   (*Read) = 0;
   while (BytesRemainLen) {
