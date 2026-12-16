@@ -1,0 +1,416 @@
+diff --git a/MdeModulePkg/Bus/Pci/EhciDxe/Ehci.h b/MdeModulePkg/Bus/Pci/EhciDxe/Ehci.h
+--- a/MdeModulePkg/Bus/Pci/EhciDxe/Ehci.h
++++ b/MdeModulePkg/Bus/Pci/EhciDxe/Ehci.h
+@@ -157,6 +157,15 @@
+   UINT8                       DebugPortNum;    // The port number of usb debug port
+ 
+   BOOLEAN                     Support64BitDma; // Whether 64 bit DMA may be used with this device
++
++  //
++  // USBDBG (DEBUG builds, edk2-ui-patches 0028): the 1 ms monitor itself.
++  //
++  UINT64                      DbgLastPollNs;
++  UINT64                      DbgPollGapNs;    // longest gap between two polls since the last split completion
++  UINT64                      DbgWinPollGapNs; // ... in the 5 s window
++  UINT32                      DbgPolls;
++  UINT32                      DbgStalePolls;   // overlay retired, qTD still Active
+ };
+ 
+ extern EFI_DRIVER_BINDING_PROTOCOL   gEhciDriverBinding;
+@@ -168,7 +177,8 @@
+ // the stock periodic placement (every interrupt QH in frame 0, 0 + Interval,
+ // ...), not patch 0026's.  0 where the variable does not exist.
+ //
+-#define EHC_USB_DEBUG_PHASE0  BIT4
++#define EHC_USB_DEBUG_PHASE0    BIT4
++#define EHC_USB_DEBUG_NO_TRACE  BIT5    // 0028: no per-completion trace lines
+ extern UINT32  mEhcUsbDebug;
+ #define EHC_DBG_NS()  GetTimeInNanoSecond (GetPerformanceCounter ())
+ #define EHC_DBG_MS()  ((UINT32)DivU64x32 (EHC_DBG_NS (), 1000000))
+diff --git a/MdeModulePkg/Bus/Pci/EhciDxe/EhciSched.c b/MdeModulePkg/Bus/Pci/EhciDxe/EhciSched.c
+--- a/MdeModulePkg/Bus/Pci/EhciDxe/EhciSched.c
++++ b/MdeModulePkg/Bus/Pci/EhciDxe/EhciSched.c
+@@ -15,6 +15,54 @@
+ #if !defined (MDEPKG_NDEBUG)
+ STATIC UINT64  mEhcDbgWindowNs;
+ 
++//
++// USBDBG 0028: one record per split interrupt completion, printed only
++// after 1 s without completions, so the serial output does not delay
++// the transfers it measures.
++//
++typedef struct {
++  UINT32    Ms;          // performance counter when the poll saw the completion
++  UINT32    Result;
++  UINT32    PollGapUs;   // longest gap between two 1 ms polls before it
++  UINT32    CallbackUs;  // re-arm + callback (UsbKbDxe) time
++  UINT16    Frindex;     // FRINDEX when seen: frame << 3 | microframe
++  UINT16    Services;    // NAKed start-splits since the re-arm
++  INT16     FirstSvc;
++  UINT16    Skipped;
++  UINT8     Dev;
++  UINT8     Ep;
++  UINT8     Tag;         // FrameTag of the completing start-split
++  UINT8     CProg;       // C-prog-mask: the complete-splits done
++  UINT8     Len;
++  UINT8     Data[8];
++} EHC_DBG_TRACE;
++
++#define EHC_DBG_TRACE_LEN  128
++STATIC EHC_DBG_TRACE  mEhcDbgTrace[EHC_DBG_TRACE_LEN];
++STATIC UINT32         mEhcDbgTraceCount;
++STATIC UINT32         mEhcDbgTraceDropped;
++STATIC UINT64         mEhcDbgLastDoneNs;
++STATIC EHC_DBG_TRACE  *mEhcDbgPending;
++
++/**
++  USBDBG 0028: the URB was (re-)armed; start a new round of overlay
++  watching.
++**/
++STATIC
++VOID
++EhcDbgArmed (
++  IN USB2_HC_DEV  *Ehc,
++  IN URB          *Urb
++  )
++{
++  Urb->DbgRearmFrame = (EhcReadOpReg (Ehc, EHC_FRINDEX_OFFSET) >> 3) & 0x7FF;
++  Urb->DbgFirstSvc   = -1;
++  Urb->DbgServices   = 0;
++  Urb->DbgSkipped    = 0;
++  Urb->DbgLastTag    = 0xFF;
++  Urb->DbgLastCProg  = 0;
++}
++
+ /**
+   USBDBG: count what a split (full/low speed behind a TT) interrupt
+   transfer does, from the qTD and the QH overlay, before the URB is
+@@ -27,20 +75,71 @@
+ STATIC
+ VOID
+ EhcDbgSplitInt (
+-  IN URB      *Urb,
+-  IN BOOLEAN  Finished
++  IN USB2_HC_DEV  *Ehc,
++  IN URB          *Urb,
++  IN BOOLEAN      Finished
+   )
+ {
+-  QH_HW    *QhHw;
+-  EHC_QTD  *Qtd;
+-  QTD_HW   *QtdHw;
+-  UINT64   Now;
+-  UINT64   Gap;
+-
+-  QhHw = &Urb->Qh->QhHw;
++  QH_HW                 *QhHw;
++  EHC_QTD               *Qtd;
++  QTD_HW                *QtdHw;
++  UINT64                Now;
++  UINT64                Gap;
++  UINT8                 Tag;
++  UINT8                 CProg;
++  UINT32                Frindex;
++  UINT32                Delta;
++  EHC_DBG_TRACE         *Rec;
++  EFI_PHYSICAL_ADDRESS  QtdPci;
++
++  QhHw    = &Urb->Qh->QhHw;
++  Qtd     = EFI_LIST_CONTAINER (Urb->Qh->Qtds.ForwardLink, EHC_QTD, QtdList);
++  QtdHw   = &Qtd->QtdHw;
++  Tag     = (UINT8)(QhHw->Page[2] & 0x1F);
++  CProg   = (UINT8)(QhHw->Page[1] & 0xFF);
++  Frindex = EhcReadOpReg (Ehc, EHC_FRINDEX_OFFSET) & 0x3FFF;
+ 
+   if (!Finished) {
++    //
++    // Overlay retired (holds this qTD, not active, not halted) while
++    // the qTD in memory still says Active: the completion would be
++    // noticed late.
++    //
++    QtdPci = UsbHcGetPciAddressForHostMem (Ehc->MemPool, Qtd, sizeof (EHC_QTD));
++    if (((QhHw->Status & (QTD_STAT_ACTIVE | QTD_STAT_HALTED)) == 0) &&
++        ((QhHw->CurQtd & ~0x1FU) == EHC_LOW_32BIT (QtdPci)) &&
++        ((QtdHw->Status & QTD_STAT_ACTIVE) != 0))
++    {
++      Ehc->DbgStalePolls++;
++    }
++
+     if ((QhHw->Status & QTD_STAT_ACTIVE) != 0) {
++      //
++      // Before the first start-split of a round the overlay still has
++      // the FrameTag 0 the re-arm left: not a start-split yet.
++      //
++      if ((Urb->DbgLastTag == 0xFF) && (Tag == 0) && (CProg == 0) && ((QhHw->Status & QTD_STAT_DO_CS) == 0)) {
++        // nothing seen yet
++      } else if ((Tag != Urb->DbgLastTag) || (CProg != Urb->DbgLastCProg)) {
++        if (Tag != Urb->DbgLastTag) {
++          if (Urb->DbgLastTag != 0xFF) {
++            Delta = (UINT32)(Tag - Urb->DbgLastTag) & 0x1F;
++            if ((Urb->Qh->Interval < 32) && (Delta > Urb->Qh->Interval)) {
++              Urb->DbgSkipped += Delta / (UINT32)Urb->Qh->Interval - 1;
++            }
++          }
++
++          if (Urb->DbgFirstSvc < 0) {
++            Urb->DbgFirstSvc = (INT32)(((Frindex >> 3) - Urb->DbgRearmFrame) & 0x7FF);
++          }
++
++          Urb->DbgServices++;
++        }
++
++        Urb->DbgLastTag   = Tag;
++        Urb->DbgLastCProg = CProg;
++      }
++
+       if (QhHw->ErrCnt < QTD_MAX_ERR) {
+         Urb->DbgCerrPolls++;
+         if ((Urb->DbgMinCerr == 0) || (QhHw->ErrCnt + 1 < Urb->DbgMinCerr)) {
+@@ -71,8 +170,50 @@
+   Urb->DbgLastDoneNs = Now;
+   Urb->DbgDone++;
+ 
+-  Qtd   = EFI_LIST_CONTAINER (Urb->Qh->Qtds.ForwardLink, EHC_QTD, QtdList);
+-  QtdHw = &Qtd->QtdHw;
++  //
++  // The start-split that brought the data may have been seen by a poll
++  // already (counted as a service): count only the NAKed ones, and the
++  // periods skipped up to the completing one.
++  //
++  if (Urb->DbgLastTag == Tag) {
++    if (Urb->DbgServices != 0) {
++      Urb->DbgServices--;
++    }
++  } else if (Urb->DbgLastTag != 0xFF) {
++    Delta = (UINT32)(Tag - Urb->DbgLastTag) & 0x1F;
++    if ((Urb->Qh->Interval < 32) && (Delta > Urb->Qh->Interval)) {
++      Urb->DbgSkipped += Delta / (UINT32)Urb->Qh->Interval - 1;
++    }
++  }
++
++  if (Urb->DbgFirstSvc < 0) {
++    Urb->DbgFirstSvc = (INT32)((Tag - Urb->DbgRearmFrame) & 0x1F);
++  }
++
++  mEhcDbgLastDoneNs = Now;
++  mEhcDbgPending    = NULL;
++  if ((mEhcUsbDebug & EHC_USB_DEBUG_NO_TRACE) == 0) {
++    if (mEhcDbgTraceCount < EHC_DBG_TRACE_LEN) {
++      Rec = &mEhcDbgTrace[mEhcDbgTraceCount++];
++      ZeroMem (Rec, sizeof (*Rec));
++      Rec->Ms        = (UINT32)DivU64x32 (Now, 1000000);
++      Rec->Result    = Urb->Result;
++      Rec->PollGapUs = (UINT32)DivU64x32 (Ehc->DbgPollGapNs, 1000);
++      Rec->Frindex   = (UINT16)Frindex;
++      Rec->Services  = (UINT16)Urb->DbgServices;
++      Rec->FirstSvc  = (INT16)Urb->DbgFirstSvc;
++      Rec->Skipped   = (UINT16)Urb->DbgSkipped;
++      Rec->Dev       = Urb->Ep.DevAddr;
++      Rec->Ep        = Urb->Ep.EpAddr;
++      Rec->Tag       = Tag;
++      Rec->CProg     = CProg;
++      mEhcDbgPending = Rec;
++    } else {
++      mEhcDbgTraceDropped++;
++    }
++  }
++
++  Ehc->DbgPollGapNs = 0;
+ 
+   if (Urb->Result != EFI_USB_NOERROR) {
+     Urb->DbgErrors++;
+@@ -123,7 +264,74 @@
+   URB         *Urb;
+   UINT64      Now;
+ 
++  UINT32         Index;
++  EHC_DBG_TRACE  *Rec;
++
+   Now = EHC_DBG_NS ();
++
++  //
++  // 0028: the 1 ms monitor's own gaps.
++  //
++  if (Ehc->DbgLastPollNs != 0) {
++    if (Now - Ehc->DbgLastPollNs > Ehc->DbgPollGapNs) {
++      Ehc->DbgPollGapNs = Now - Ehc->DbgLastPollNs;
++    }
++
++    if (Now - Ehc->DbgLastPollNs > Ehc->DbgWinPollGapNs) {
++      Ehc->DbgWinPollGapNs = Now - Ehc->DbgLastPollNs;
++    }
++  }
++
++  Ehc->DbgLastPollNs = Now;
++  Ehc->DbgPolls++;
++
++  //
++  // 0028: the completion trace, after 1 s without a completion.
++  //
++  if ((mEhcDbgTraceCount != 0) && (Now - mEhcDbgLastDoneNs >= 1000000000ULL)) {
++    for (Index = 0; Index < mEhcDbgTraceCount; Index++) {
++      Rec = &mEhcDbgTrace[Index];
++      DEBUG ((
++        DEBUG_WARN,
++        "USBDBG %u ms: ehci done dev %d ep %d res 0x%x len %d data %02x %02x %02x %02x %02x %02x %02x %02x | "
++        "SS frame tag %d C-prog 0x%02x, seen at frame %d.%d (lag %d fr) | %d NAKed SS since re-arm, %d periods skipped, "
++        "1st SS %d fr after re-arm | poll gap max %u us, re-arm+callback %u us\n",
++        Rec->Ms,
++        Rec->Dev,
++        Rec->Ep,
++        Rec->Result,
++        Rec->Len,
++        Rec->Data[0],
++        Rec->Data[1],
++        Rec->Data[2],
++        Rec->Data[3],
++        Rec->Data[4],
++        Rec->Data[5],
++        Rec->Data[6],
++        Rec->Data[7],
++        Rec->Tag,
++        Rec->CProg,
++        (Rec->Frindex >> 3) & 0x7FF,
++        Rec->Frindex & 7,
++        ((Rec->Frindex >> 3) - Rec->Tag) & 0x1F,
++        Rec->Services,
++        Rec->Skipped,
++        Rec->FirstSvc,
++        Rec->PollGapUs,
++        Rec->CallbackUs
++        ));
++    }
++
++    if (mEhcDbgTraceDropped != 0) {
++      DEBUG ((DEBUG_WARN, "USBDBG %u ms: ehci trace: %u completions not recorded (buffer full)\n", EHC_DBG_MS (), mEhcDbgTraceDropped));
++    }
++
++    mEhcDbgTraceCount   = 0;
++    mEhcDbgTraceDropped = 0;
++    Now                 = EHC_DBG_NS ();
++    Ehc->DbgLastPollNs  = Now;    // the printing is not a monitor gap
++  }
++
+   if (mEhcDbgWindowNs == 0) {
+     mEhcDbgWindowNs = Now;
+     return;
+@@ -133,7 +341,23 @@
+     return;
+   }
+ 
+-  mEhcDbgWindowNs = Now;
++  if (!IsListEmpty (&Ehc->AsyncIntTransfers)) {
++    DEBUG ((
++      DEBUG_WARN,
++      "USBDBG %u ms: ehci %p monitor: %u polls in %u ms, max gap %u us, %u polls saw a retired overlay with the qTD still Active\n",
++      (UINT32)DivU64x32 (Now, 1000000),
++      Ehc,
++      Ehc->DbgPolls,
++      (UINT32)DivU64x32 (Now - mEhcDbgWindowNs, 1000000),
++      (UINT32)DivU64x32 (Ehc->DbgWinPollGapNs, 1000),
++      Ehc->DbgStalePolls
++      ));
++  }
++
++  Ehc->DbgPolls        = 0;
++  Ehc->DbgWinPollGapNs = 0;
++  Ehc->DbgStalePolls   = 0;
++  mEhcDbgWindowNs      = Now;
+ 
+   BASE_LIST_FOR_EACH (Entry, &Ehc->AsyncIntTransfers) {
+     Urb = EFI_LIST_CONTAINER (Entry, URB, UrbList);
+@@ -1125,6 +1349,10 @@
+   EhcLinkQhToPeriod (Ehc, Urb->Qh);
+   InsertHeadList (&Ehc->AsyncIntTransfers, &Urb->UrbList);
+ 
++ #if !defined (MDEPKG_NDEBUG)
++  EhcDbgArmed (Ehc, Urb);
++ #endif
++
+   DEBUG ((
+     DEBUG_WARN,
+     "USBDBG %u ms: ehci %p int dev %d ep %d speed %d maxp %d interval %d -> frames %d+%dn, S-mask 0x%02x C-mask 0x%02x, tt %d/%d, toggle %d\n",
+@@ -1306,6 +1534,11 @@
+   URB          *Urb;
+   EFI_STATUS   Status;
+ 
++ #if !defined (MDEPKG_NDEBUG)
++  UINT64   DbgCbStart;
++  BOOLEAN  DbgSplit;
++ #endif
++
+   OldTpl = gBS->RaiseTPL (EHC_TPL);
+   Ehc    = (USB2_HC_DEV *)Context;
+ 
+@@ -1320,7 +1553,7 @@
+ 
+  #if !defined (MDEPKG_NDEBUG)
+     if (Urb->Ep.DevSpeed != EFI_USB_SPEED_HIGH) {
+-      EhcDbgSplitInt (Urb, Finished);
++      EhcDbgSplitInt (Ehc, Urb, Finished);
+     }
+ 
+  #endif
+@@ -1361,8 +1594,25 @@
+       CopyMem (ProcBuf, Urb->Data, Urb->Completed);
+     }
+ 
++ #if !defined (MDEPKG_NDEBUG)
++    DbgCbStart = EHC_DBG_NS ();
++    DbgSplit   = (BOOLEAN)(Urb->Ep.DevSpeed != EFI_USB_SPEED_HIGH);
++    if (DbgSplit && (mEhcDbgPending != NULL) && (ProcBuf != NULL)) {
++      mEhcDbgPending->Len = (UINT8)MIN (Urb->Completed, 255);
++      CopyMem (mEhcDbgPending->Data, ProcBuf, MIN (Urb->Completed, sizeof (mEhcDbgPending->Data)));
++    }
++
++ #endif
++
+     EhcUpdateAsyncRequest (Ehc, Urb);
+ 
++ #if !defined (MDEPKG_NDEBUG)
++    if (DbgSplit) {
++      EhcDbgArmed (Ehc, Urb);
++    }
++
++ #endif
++
+     //
+     // Leave error recovery to its related device driver. A
+     // common case of the error recovery is to re-submit the
+@@ -1383,6 +1633,14 @@
+       OldTpl = gBS->RaiseTPL (EHC_TPL);
+     }
+ 
++ #if !defined (MDEPKG_NDEBUG)
++    if (DbgSplit && (mEhcDbgPending != NULL)) {
++      mEhcDbgPending->CallbackUs = (UINT32)DivU64x32 (EHC_DBG_NS () - DbgCbStart, 1000);
++      mEhcDbgPending             = NULL;
++    }
++
++ #endif
++
+     if (ProcBuf != NULL) {
+       FreePool (ProcBuf);
+     }
+diff --git a/MdeModulePkg/Bus/Pci/EhciDxe/EhciUrb.h b/MdeModulePkg/Bus/Pci/EhciDxe/EhciUrb.h
+--- a/MdeModulePkg/Bus/Pci/EhciDxe/EhciUrb.h
++++ b/MdeModulePkg/Bus/Pci/EhciDxe/EhciUrb.h
+@@ -247,6 +247,18 @@
+   UINT32                             DbgMmfPolls;   // polls of an active QH with Missed Micro-Frame
+   UINT32                             DbgMinCerr;
+   UINT32                             DbgErrorLines;
++
++  //
++  // USBDBG 0028: what the HC did between one re-arm and the completion,
++  // read from the overlay's FrameTag (frame of the last start-split) and
++  // C-prog-mask (complete-splits done) on every 1 ms poll.
++  //
++  UINT32                             DbgRearmFrame;   // FRINDEX frame at re-arm
++  INT32                              DbgFirstSvc;     // frames re-arm -> first start-split seen, -1 none
++  UINT32                             DbgServices;     // start-splits seen (NAKed polls)
++  UINT32                             DbgSkipped;      // scheduled periods without a start-split
++  UINT8                              DbgLastTag;      // 0xFF: none seen yet
++  UINT8                              DbgLastCProg;
+ };
+ 
+ /**
