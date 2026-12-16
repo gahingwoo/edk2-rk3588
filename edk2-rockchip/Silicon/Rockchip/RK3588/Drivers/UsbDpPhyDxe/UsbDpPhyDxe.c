@@ -375,6 +375,20 @@ static int udphy_reset_deassert(struct cru_reset_reg *reset)
 	return udphy_reset(reset, FALSE);
 }
 
+/*
+ * The PMA registers (pma_regmap) sit behind the PHY's APB, and an access to
+ * them while rst_pma_apb is asserted never completes: the CPU stalls on the
+ * bus and the boot hangs without a word.  The PHY is held there after
+ * udphy_reset_init() until udphy_setup() runs, which for a DP-only (4-lane)
+ * or USB3-disabled PHY is the first DP power-on, and again after
+ * udphy_disable().  The CRU soft reset register is always readable.
+ */
+static bool udphy_pma_accessible(struct rockchip_udphy *udphy)
+{
+	return (MmioRead32 (CRU_BASE + udphy->rst_pma_apb.offset) &
+		BIT(udphy->rst_pma_apb.bit)) == 0;
+}
+
 static int udphy_reset_init(struct rockchip_udphy *udphy)
 {
 	udphy_reset_assert (&udphy->rst_init);
@@ -669,6 +683,10 @@ static int rockchip_dpphy_power_off(struct rockchip_udphy *udphy)
 {
 	int ret;
 
+	/* Never powered, or already off: the PMA may be held in reset. */
+	if (!(udphy->status & UDPHY_MODE_DP) || !udphy_pma_accessible(udphy))
+		return udphy_power_off(udphy, UDPHY_MODE_DP);
+
 	ret = udphy_dplane_enable(udphy, 0);
 	if (ret)
 		return ret;
@@ -737,6 +755,12 @@ static int rockchip_dpphy_configure(struct rockchip_udphy *udphy,
 	ret = rockchip_dpphy_verify_config(udphy, dp);
 	if (ret)
 		return ret;
+
+	if (!udphy_pma_accessible(udphy)) {
+		DEBUG ((DEBUG_ERROR, "UsbDpPhy%u: DP configure with the PMA held in reset (DP not powered), refused\n",
+			udphy->id));
+		return -EIO;
+	}
 
 	if (dp->SetLinkRateAndSpreadSpectrum && cfg->dp_phy_set_rate) {
 		ret = cfg->dp_phy_set_rate(udphy, dp);
@@ -1416,7 +1440,11 @@ UsbDpPhyDpPowerOn (
 	return rockchip_dpphy_power_on(udphy) == 0;
 }
 
-VOID
+/*
+ * Returns FALSE, with the two PMA values zero, when the PMA is held in reset
+ * and cannot be read (see udphy_pma_accessible).
+ */
+BOOLEAN
 UsbDpPhyDpState (
 	IN  UINT32	Id,
 	OUT UINT32	*PmaLaneMuxEn,
@@ -1428,12 +1456,18 @@ UsbDpPhyDpState (
 	unsigned int val;
 
 	udphy = &usbdp_phy[Id];
-	regmap_read(udphy->pma_regmap, CMN_LANE_MUX_AND_EN_OFFSET, &val);
-	*PmaLaneMuxEn = val;
 	regmap_read(udphy->vogrf, udphy->id ? RK3588_GRF_VO0_CON2 : RK3588_GRF_VO0_CON0, &val);
 	*GrfCon = val;
+	*PmaLaneMuxEn = 0;
+	*DpRstn = 0;
+	if (!udphy_pma_accessible(udphy))
+		return FALSE;
+
+	regmap_read(udphy->pma_regmap, CMN_LANE_MUX_AND_EN_OFFSET, &val);
+	*PmaLaneMuxEn = val;
 	regmap_read(udphy->pma_regmap, CMN_DP_RSTN_OFFSET, &val);
 	*DpRstn = val;
+	return TRUE;
 }
 
 EFI_STATUS

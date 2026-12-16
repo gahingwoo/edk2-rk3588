@@ -47,7 +47,7 @@ UsbDpPhyDpPowerOn (
   IN UINT32  Id
   );
 
-VOID
+BOOLEAN
 UsbDpPhyDpState (
   IN  UINT32  Id,
   OUT UINT32  *PmaLaneMuxEn,

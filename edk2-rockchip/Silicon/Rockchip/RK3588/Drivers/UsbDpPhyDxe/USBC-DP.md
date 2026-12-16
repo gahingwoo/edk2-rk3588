@@ -36,6 +36,12 @@ LcdGraphicsOutputHotplug: DP0 lit with the current 1920x1080 mode: Success
 UsbcDp: ExitBootServices, alt mode kept for the OS: port DisplayPort, ...
 ```
 
+With pin C/E (4 lanes, no USB3) the PHY stays in reset until DP is powered,
+and the boot line says `PMA in reset until DP powers on` instead of the PMA
+values: a PMA access in that state stalls the bus. The PHY code checks the
+CRU reset bit before every such access. `UsbcDp NNNN ms:` lines mark each
+PHY step.
+
 `VO0 GRF` bits 11:10 = 11 HPD forced high, 01 forced low; bits 7:0 lane
 select; bits 9:8 AUX polarity (11 flipped).
 

@@ -146,6 +146,24 @@ SetSbu (
   }
 }
 
+/**
+  A timestamped marker around each PHY step of the boot and
+  ExitBootServices paths, so a stall shows where it is.
+**/
+STATIC
+VOID
+Step (
+  IN CONST CHAR8  *What
+  )
+{
+  DEBUG ((
+    DEBUG_INFO,
+    "UsbcDp %Lu ms: %a\n",
+    GetTimeInNanoSecond (GetPerformanceCounter ()) / 1000000,
+    What
+    ));
+}
+
 STATIC
 VOID
 LogPhy (
@@ -157,7 +175,28 @@ LogPhy (
   UINT32  Grf;
   UINT32  Rstn;
 
-  UsbDpPhyDpState (P->Id, &Pma, &Grf, &Rstn);
+  if (!UsbDpPhyDpState (P->Id, &Pma, &Grf, &Rstn)) {
+    //
+    // DP-only (pin C/E, 4 lanes) or USB3 off: nothing has taken the PHY
+    // out of reset yet; the first DP power-on does.  Reading the PMA now
+    // would stall the bus.
+    //
+    DEBUG ((
+      DEBUG_INFO,
+      "UsbcDp: %a: port %a, %a, %u DP lanes on pads %u/%u%a, USB3 %a; PMA in reset until DP powers on, VO0 GRF 0x%04x\n",
+      When,
+      StateName (P->State),
+      (P->Map.UsbRxPad != 0) ? "flipped" : "normal",
+      P->Map.DpLanes,
+      P->Map.DpLaneSel[0],
+      P->Map.DpLaneSel[1],
+      (P->Map.DpLanes == 4) ? " +2" : "",
+      P->Map.Usb ? "on" : "off",
+      Grf & 0xFFFF
+      ));
+    return;
+  }
+
   DEBUG ((
     DEBUG_INFO,
     "UsbcDp: %a: port %a, %a, %u DP lanes on pads %u/%u%a, USB3 %a; PMA 0x288 0x%02x, 0x38C 0x%02x, VO0 GRF 0x%04x\n",
@@ -489,6 +528,7 @@ UsbcDpExitBootServices (
       // powered in the PHY, and HPD is forced high whatever the partner
       // last said; the driver asks the sink over AUX.
       //
+      Step ("ExitBootServices, DP power-on in the PHY");
       if (!UsbDpPhyDpPowerOn (P->Id)) {
         DEBUG ((DEBUG_ERROR, "UsbcDp: ExitBootServices: DP did not power up in the PHY\n"));
       }
@@ -561,7 +601,9 @@ UsbcDpInit (
     return EFI_UNSUPPORTED;
   }
 
+  Step ((P->Map.Usb) ? "PHY set-up (USB3 + DP)" : "PHY set-up (DP only, USB3 port disabled)");
   Status = UsbDpPhyTypecSetup (Id, &P->Map, Usb3State);
+  Step ("PHY set-up done");
   if (EFI_ERROR (Status)) {
     DEBUG ((DEBUG_ERROR, "UsbcDp: PHY %u set-up failed: %r\n", Id, Status));
     // The PHY protocol may be half there; do not set it up a second time.
@@ -579,6 +621,7 @@ UsbcDpInit (
     Fusb302WatchStart (&P->Port->Fusb302);
   }
 
+  Step ("SBU and HPD set");
   LogPhy (P, "boot");
 
   Status = gBS->CreateEventEx (
