@@ -1,0 +1,712 @@
+diff --git a/MdeModulePkg/Bus/Pci/XhciDxe/Xhci.c b/MdeModulePkg/Bus/Pci/XhciDxe/Xhci.c
+--- a/MdeModulePkg/Bus/Pci/XhciDxe/Xhci.c
++++ b/MdeModulePkg/Bus/Pci/XhciDxe/Xhci.c
+@@ -9,6 +9,8 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
+ 
+ #include "Xhci.h"
+ 
++UINT32  mXhcUsbDebug;
++
+ //
+ // Two arrays used to translate the XHCI port state (change)
+ // to the UEFI protocol's port state (change).
+@@ -1043,7 +1045,16 @@ XhcControlTransfer (
+       // Store a copy of device scriptor as hub device need this info to configure endpoint.
+       //
+       CopyMem (&Xhc->UsbDevContext[SlotId].DevDesc, Data, *DataLength);
+-      if (DeviceSpeed == EFI_USB_SPEED_SUPER) {
++      if ((mXhcUsbDebug & XHC_USB_DEBUG_NO_SS_EP0_FIX) != 0) {
++        //
++        // USBDBG bit 2: the stock code, for an A/B test of 0024.
++        //
++        if (Xhc->UsbDevContext[SlotId].DevDesc.BcdUSB >= 0x0300) {
++          MaxPacket0 = 1 << Xhc->UsbDevContext[SlotId].DevDesc.MaxPacketSize0;
++        } else {
++          MaxPacket0 = Xhc->UsbDevContext[SlotId].DevDesc.MaxPacketSize0;
++        }
++      } else if (DeviceSpeed == EFI_USB_SPEED_SUPER) {
+         //
+         // At SuperSpeed, EP0's max packet size is 2^bMaxPacketSize0.
+         // Decide by the link speed, not by bcdUSB: a USB 3 device that runs
+@@ -1056,7 +1067,9 @@ XhcControlTransfer (
+       }
+ 
+       Xhc->UsbDevContext[SlotId].ConfDesc = AllocateZeroPool (Xhc->UsbDevContext[SlotId].DevDesc.NumConfigurations * sizeof (EFI_USB_CONFIG_DESCRIPTOR *));
+-      if ((DeviceSpeed == EFI_USB_SPEED_SUPER) && (MaxPacket0 == 512)) {
++      if (((mXhcUsbDebug & XHC_USB_DEBUG_NO_SS_EP0_FIX) == 0) &&
++          (DeviceSpeed == EFI_USB_SPEED_SUPER) && (MaxPacket0 == 512))
++      {
+         //
+         // Address Device already put 512 in the EP0 context of a SuperSpeed
+         // slot (XhcInitializeDeviceSlot), so Evaluate Context would change
+@@ -1070,6 +1083,21 @@ XhcControlTransfer (
+       } else {
+         Status = XhcEvaluateContext64 (Xhc, SlotId, MaxPacket0);
+       }
++
++      DEBUG ((
++        DEBUG_WARN,
++        "USBDBG %u ms: xhci slot %d addr %d speed %d: usb %04x bMaxPacketSize0 %d -> EP0 %d, %a: %r\n",
++        USBDBG_MS (),
++        SlotId,
++        DeviceAddress,
++        DeviceSpeed,
++        Xhc->UsbDevContext[SlotId].DevDesc.BcdUSB,
++        Xhc->UsbDevContext[SlotId].DevDesc.MaxPacketSize0,
++        MaxPacket0,
++        (((mXhcUsbDebug & XHC_USB_DEBUG_NO_SS_EP0_FIX) == 0) && (DeviceSpeed == EFI_USB_SPEED_SUPER) && (MaxPacket0 == 512)) ?
++        "Evaluate Context skipped (0024)" : "Evaluate Context",
++        Status
++        ));
+     } else if (DescriptorType == USB_DESC_TYPE_CONFIG) {
+       ASSERT (Data != NULL);
+       if (*DataLength == ((UINT16 *)Data)[1]) {
+@@ -1991,6 +2019,33 @@ XhcDriverBindingStart (
+   USB_XHCI_INSTANCE         *Xhc;
+   EFI_DEVICE_PATH_PROTOCOL  *HcDevicePath;
+ 
++  DEBUG_CODE_BEGIN ();
++  STATIC BOOLEAN  Read;
++  STATIC EFI_GUID UsbDebugGuid = {
++    0x10f41c33, 0xa468, 0x42cd, { 0x85, 0xee, 0x70, 0x43, 0x21, 0x3f, 0x73, 0xa3 }
++  };
++  UINTN           Size;
++
++  if (!Read) {
++    Read = TRUE;
++    Size = sizeof (mXhcUsbDebug);
++    if (EFI_ERROR (gRT->GetVariable (L"UsbDebug", &UsbDebugGuid, NULL, &Size, &mXhcUsbDebug)) ||
++        (Size != sizeof (mXhcUsbDebug)))
++    {
++      mXhcUsbDebug = 0;
++    }
++
++    DEBUG ((
++      DEBUG_WARN,
++      "USBDBG %u ms: xhci: UsbDebug 0x%x, SuperSpeed EP0 path: %a\n",
++      USBDBG_MS (),
++      mXhcUsbDebug,
++      ((mXhcUsbDebug & XHC_USB_DEBUG_NO_SS_EP0_FIX) != 0) ? "stock (bcdUSB, Evaluate Context)" : "0024 (link speed, no Evaluate Context at 512)"
++      ));
++  }
++
++  DEBUG_CODE_END ();
++
+   //
+   // Open the PciIo Protocol, then enable the USB host controller
+   //
+diff --git a/MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf b/MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf
+--- a/MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf
++++ b/MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf
+@@ -48,6 +48,7 @@
+   ReportStatusCodeLib
+   TimerLib
+   PcdLib
++  UefiRuntimeServicesTableLib
+ 
+ [Guids]
+   gEfiEventExitBootServicesGuid                 ## SOMETIMES_CONSUMES ## Event
+diff --git a/MdeModulePkg/Bus/Pci/XhciDxe/Xhci.h b/MdeModulePkg/Bus/Pci/XhciDxe/Xhci.h
+--- a/MdeModulePkg/Bus/Pci/XhciDxe/Xhci.h
++++ b/MdeModulePkg/Bus/Pci/XhciDxe/Xhci.h
+@@ -28,6 +28,7 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
+ #include <Library/ReportStatusCodeLib.h>
+ #include <Library/TimerLib.h>
+ #include <Library/PcdLib.h>
++#include <Library/UefiRuntimeServicesTableLib.h>
+ 
+ #include <IndustryStandard/Pci.h>
+ 
+@@ -263,6 +264,17 @@ struct _USB_XHCI_INSTANCE {
+ };
+ 
+ extern EFI_DRIVER_BINDING_PROTOCOL   gXhciDriverBinding;
++
++//
++// USBDBG (DEBUG builds, edk2-ui-patches 0025): the RK3588 boards' "UsbDebug"
++// UINT32 mask (edk2-rockchip Silicon/Rockchip/RK3588/Include/UsbDebug.h)
++// under the RK3588 platform setup GUID, read at the first Start.  Bit 2:
++// the stock EP0 path (bcdUSB decides the size, Evaluate Context always),
++// not patch 0024's.  0 where the variable does not exist.
++//
++#define XHC_USB_DEBUG_NO_SS_EP0_FIX  BIT2
++extern UINT32  mXhcUsbDebug;
++#define USBDBG_MS()  ((UINT32)DivU64x32 (GetTimeInNanoSecond (GetPerformanceCounter ()), 1000000))
+ extern EFI_COMPONENT_NAME_PROTOCOL   gXhciComponentName;
+ extern EFI_COMPONENT_NAME2_PROTOCOL  gXhciComponentName2;
+ 
+diff --git a/MdeModulePkg/Bus/Pci/XhciDxe/XhciSched.c b/MdeModulePkg/Bus/Pci/XhciDxe/XhciSched.c
+--- a/MdeModulePkg/Bus/Pci/XhciDxe/XhciSched.c
++++ b/MdeModulePkg/Bus/Pci/XhciDxe/XhciSched.c
+@@ -13,6 +13,13 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
+ 
+ #include "Xhci.h"
+ 
++#if !defined (MDEPKG_NDEBUG)
++STATIC UINT64  mXhcDbgWindowNs;
++STATIC UINT64  mXhcDbgBusyNs;
++STATIC UINT64  mXhcDbgMaxNs;
++STATIC UINT32  mXhcDbgPolls;
++#endif
++
+ /**
+   Create a command transfer TRB to support XHCI command interfaces.
+ 
+@@ -1676,6 +1683,13 @@ XhcMonitorAsyncRequests (
+   EFI_STATUS         Status;
+   EFI_TPL            OldTpl;
+ 
++ #if !defined (MDEPKG_NDEBUG)
++  UINT64  DbgStart;
++  UINT64  DbgNs;
++
++  DbgStart = GetTimeInNanoSecond (GetPerformanceCounter ());
++ #endif
++
+   OldTpl = gBS->RaiseTPL (XHC_TPL);
+ 
+   Xhc = (USB_XHCI_INSTANCE *)Context;
+@@ -1780,6 +1794,40 @@ XhcMonitorAsyncRequests (
+       gBS->FreePool (ProcBuf);
+     }
+   }
++
++ #if !defined (MDEPKG_NDEBUG)
++  //
++  // USBDBG: what the 1 ms poll of every controller costs at TPL_NOTIFY
++  // (with the interrupt transfer callbacks, the keyboard's among them),
++  // all controllers together, a line every 10 s.
++  //
++  DbgNs = GetTimeInNanoSecond (GetPerformanceCounter ()) - DbgStart;
++  mXhcDbgPolls++;
++  mXhcDbgBusyNs += DbgNs;
++  if (DbgNs > mXhcDbgMaxNs) {
++    mXhcDbgMaxNs = DbgNs;
++  }
++
++  if (mXhcDbgWindowNs == 0) {
++    mXhcDbgWindowNs = DbgStart;
++  } else if (DbgStart - mXhcDbgWindowNs >= 10000000000ULL) {
++    DEBUG ((
++      DEBUG_WARN,
++      "USBDBG %u ms: xhci async polls: %u in %u ms, %u us busy, max %u us\n",
++      USBDBG_MS (),
++      mXhcDbgPolls,
++      (UINT32)DivU64x32 (DbgStart - mXhcDbgWindowNs, 1000000),
++      (UINT32)DivU64x32 (mXhcDbgBusyNs, 1000),
++      (UINT32)DivU64x32 (mXhcDbgMaxNs, 1000)
++      ));
++    mXhcDbgWindowNs = DbgStart;
++    mXhcDbgPolls    = 0;
++    mXhcDbgBusyNs   = 0;
++    mXhcDbgMaxNs    = 0;
++  }
++
++ #endif
++
+   gBS->RestoreTPL (OldTpl);
+ }
+ 
+diff --git a/MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf b/MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf
+--- a/MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf
++++ b/MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf
+@@ -44,6 +44,7 @@
+   BaseMemoryLib
+   DebugLib
+   ReportStatusCodeLib
++  TimerLib
+ 
+ 
+ [Protocols]
+diff --git a/MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBus.h b/MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBus.h
+--- a/MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBus.h
++++ b/MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBus.h
+@@ -24,6 +24,13 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
+ #include <Library/DevicePathLib.h>
+ #include <Library/MemoryAllocationLib.h>
+ #include <Library/ReportStatusCodeLib.h>
++#include <Library/TimerLib.h>
++
++//
++// USBDBG (DEBUG builds, edk2-ui-patches 0025): milliseconds on the clock
++// every USBDBG line uses (the performance counter since power-on).
++//
++#define USBDBG_MS()  ((UINT32)DivU64x32 (GetTimeInNanoSecond (GetPerformanceCounter ()), 1000000))
+ 
+ #include <IndustryStandard/Usb.h>
+ 
+diff --git a/MdeModulePkg/Bus/Usb/UsbBusDxe/UsbEnumer.c b/MdeModulePkg/Bus/Usb/UsbBusDxe/UsbEnumer.c
+--- a/MdeModulePkg/Bus/Usb/UsbBusDxe/UsbEnumer.c
++++ b/MdeModulePkg/Bus/Usb/UsbBusDxe/UsbEnumer.c
+@@ -265,6 +265,15 @@ UsbConnectDriver (
+   if (UsbIsHubInterface (UsbIf)) {
+     DEBUG ((DEBUG_INFO, "UsbConnectDriver: found a hub device\n"));
+     Status = mUsbHubApi.Init (UsbIf);
++    DEBUG ((
++      DEBUG_WARN,
++      "USBDBG %u ms: connect addr %d if %d: hub, %d ports, init %r\n",
++      USBDBG_MS (),
++      UsbIf->Device->Address,
++      UsbIf->IfSetting->Desc.InterfaceNumber,
++      UsbIf->NumOfPort,
++      Status
++      ));
+   } else {
+     //
+     // This function is called in both UsbIoControlTransfer and
+@@ -290,6 +299,28 @@ UsbConnectDriver (
+       ASSERT (UsbGetCurrentTpl () == TPL_CALLBACK);
+ 
+       gBS->RaiseTPL (OldTpl);
++      DEBUG ((
++        DEBUG_WARN,
++        "USBDBG %u ms: connect addr %d if %d class %02x/%02x/%02x: %r\n",
++        USBDBG_MS (),
++        UsbIf->Device->Address,
++        UsbIf->IfSetting->Desc.InterfaceNumber,
++        UsbIf->IfSetting->Desc.InterfaceClass,
++        UsbIf->IfSetting->Desc.InterfaceSubClass,
++        UsbIf->IfSetting->Desc.InterfaceProtocol,
++        Status
++        ));
++    } else {
++      DEBUG ((
++        DEBUG_WARN,
++        "USBDBG %u ms: connect addr %d if %d class %02x/%02x/%02x: not wanted by the bus's device path list, left alone\n",
++        USBDBG_MS (),
++        UsbIf->Device->Address,
++        UsbIf->IfSetting->Desc.InterfaceNumber,
++        UsbIf->IfSetting->Desc.InterfaceClass,
++        UsbIf->IfSetting->Desc.InterfaceSubClass,
++        UsbIf->IfSetting->Desc.InterfaceProtocol
++        ));
+     }
+   }
+ 
+@@ -677,8 +708,14 @@ UsbEnumerateNewDev (
+   EFI_STATUS           Status;
+   EFI_STATUS           OriginalStatus;
+   UINT8                RetryCount;
+-
+-  Parent  = HubIf->Device;
++  CONST CHAR8          *DbgStep;
++  UINT32               DbgStart;
++
++  DbgStep  = "port reset";
++  DbgStart = USBDBG_MS ();
++  (VOID)DbgStep;              // only DEBUG prints read them
++  (VOID)DbgStart;
++  Parent   = HubIf->Device;
+   Bus     = Parent->Bus;
+   HubApi  = HubIf->HubApi;
+   Address = Bus->MaxDevices;
+@@ -717,7 +754,8 @@ DeviceRetry:
+   // OK, now identify the device speed. After reset, hub
+   // fully knows the actual device speed.
+   //
+-  Status = HubApi->GetPortStatus (HubIf, Port, &PortState);
++  DbgStep = "port status";
++  Status  = HubApi->GetPortStatus (HubIf, Port, &PortState);
+ 
+   if (EFI_ERROR (Status)) {
+     DEBUG ((DEBUG_ERROR, "UsbEnumerateNewDev: failed to get speed of port %d\n", Port));
+@@ -743,6 +781,7 @@ DeviceRetry:
+   Child->EnumScript = RetryCount;
+ 
+   if (!USB_BIT_IS_SET (PortState.PortStatus, USB_PORT_STAT_CONNECTION)) {
++    DbgStep = "connection gone after reset";
+     DEBUG ((DEBUG_ERROR, "UsbEnumerateNewDev: No device present at port %d\n", Port));
+     Status     = EFI_NOT_FOUND;
+     RetryCount = 0;
+@@ -818,6 +857,7 @@ DeviceRetry:
+     Bus->Devices[Address] = NULL;
+   }
+ 
++  DbgStep               = "set address";
+   Status                = UsbSetAddress (Child, (UINT8)Address);
+   Child->Address        = (UINT8)Address;
+   Bus->Devices[Address] = Child;
+@@ -835,7 +875,8 @@ DeviceRetry:
+   // Host sends a Get_Descriptor request to learn the max packet
+   // size of default pipe (only part of the device's descriptor).
+   //
+-  Status = UsbGetMaxPacketSize0 (Child);
++  DbgStep = "device descriptor (EP0 size)";
++  Status  = UsbGetMaxPacketSize0 (Child);
+ 
+   if (EFI_ERROR (Status)) {
+     DEBUG ((DEBUG_ERROR, "UsbEnumerateNewDev: failed to get max packet for EP 0 - %r\n", Status));
+@@ -848,7 +889,8 @@ DeviceRetry:
+   // Host learns about the device's abilities by requesting device's
+   // entire descriptions.
+   //
+-  Status = UsbBuildDescTable (Child);
++  DbgStep = "descriptor table (config)";
++  Status  = UsbBuildDescTable (Child);
+ 
+   if (EFI_ERROR (Status)) {
+     DEBUG ((DEBUG_ERROR, "UsbEnumerateNewDev: failed to build descriptor table - %r\n", Status));
+@@ -864,6 +906,7 @@ DeviceRetry:
+      && (Child->Speed < EFI_USB_SPEED_SUPER)
+      && (Child->DevDesc->Desc.DeviceClass != USB_HUB_CLASS_CODE))
+   {
++    DbgStep = "USB 3 device below SuperSpeed, retried for SS";
+     goto ON_ERROR;
+   }
+ 
+@@ -871,8 +914,9 @@ DeviceRetry:
+   // Select a default configuration: UEFI must set the configuration
+   // before the driver can connect to the device.
+   //
+-  Config = Child->DevDesc->Configs[0]->Desc.ConfigurationValue;
+-  Status = UsbSetConfig (Child, Config);
++  Config  = Child->DevDesc->Configs[0]->Desc.ConfigurationValue;
++  DbgStep = "set configuration";
++  Status  = UsbSetConfig (Child, Config);
+ 
+   if (EFI_ERROR (Status)) {
+     DEBUG ((DEBUG_ERROR, "UsbEnumerateNewDev: failed to set configure %d - %r\n", Config, Status));
+@@ -884,13 +928,32 @@ DeviceRetry:
+   //
+   // Host assigns and loads a device driver.
+   //
+-  Status = UsbSelectConfig (Child, Config);
++  DbgStep = "interfaces";
++  Status  = UsbSelectConfig (Child, Config);
+ 
+   if (EFI_ERROR (Status)) {
+     DEBUG ((DEBUG_ERROR, "UsbEnumerateNewDev: failed to create interfaces - %r\n", Status));
+     goto ON_ERROR;
+   }
+ 
++  DEBUG ((
++    DEBUG_WARN,
++    "USBDBG %u ms: enum hub %p port %d: OK in %u ms, speed %d addr %d EP0 %d, %04x:%04x usb %04x class %02x, %d interfaces, script %d\n",
++    USBDBG_MS (),
++    HubIf,
++    Port,
++    USBDBG_MS () - DbgStart,
++    Child->Speed,
++    Child->Address,
++    Child->MaxPacket0,
++    Child->DevDesc->Desc.IdVendor,
++    Child->DevDesc->Desc.IdProduct,
++    Child->DevDesc->Desc.BcdUSB,
++    Child->DevDesc->Desc.DeviceClass,
++    Child->NumOfInterface,
++    Child->EnumScript
++    ));
++
+   //
+   // Report Status Code to indicate USB device has been detected by hotplug
+   //
+@@ -906,6 +969,21 @@ ON_ERROR:
+   // Do the error handling with retry counter.
+   //
+   OriginalStatus = Status;
++  DEBUG ((
++    DEBUG_WARN,
++    "USBDBG %u ms: enum hub %p port %d: FAILED at %a: %r after %u ms, speed %d addr %d EP0 %d, script %d, retries left %d\n",
++    USBDBG_MS (),
++    HubIf,
++    Port,
++    DbgStep,
++    OriginalStatus,
++    USBDBG_MS () - DbgStart,
++    (Child != NULL) ? Child->Speed : 0xFF,
++    (Child != NULL) ? Child->Address : 0,
++    (Child != NULL) ? Child->MaxPacket0 : 0,
++    (Child != NULL) ? Child->EnumScript : 0,
++    RetryCount
++    ));
+   Status         = HubApi->GetPortStatus (HubIf, Port, &PortState);
+   if (EFI_ERROR (Status) || (!USB_BIT_IS_SET (PortState.PortStatus, USB_PORT_STAT_CONNECTION))) {
+     DEBUG ((DEBUG_ERROR, "Device is gone. Don't reset the port\n"));
+@@ -1000,6 +1078,16 @@ UsbEnumeratePort (
+     PortState.PortChangeStatus,
+     HubIf
+     ));
++  DEBUG ((
++    DEBUG_WARN,
++    "USBDBG %u ms: port change hub %p port %d: status 0x%04x change 0x%04x (%r)\n",
++    USBDBG_MS (),
++    HubIf,
++    Port,
++    PortState.PortStatus,
++    PortState.PortChangeStatus,
++    Status
++    ));
+ 
+   //
+   // This driver only process two kinds of events now: over current and
+diff --git a/MdeModulePkg/Bus/Usb/UsbBusDxe/UsbHub.c b/MdeModulePkg/Bus/Usb/UsbBusDxe/UsbHub.c
+--- a/MdeModulePkg/Bus/Usb/UsbBusDxe/UsbHub.c
++++ b/MdeModulePkg/Bus/Usb/UsbBusDxe/UsbHub.c
+@@ -962,6 +962,25 @@ UsbRootHubInit (
+     NumOfPort
+     ));
+ 
++  DEBUG_CODE_BEGIN ();
++  CHAR16  *HcPath;
++
++  HcPath = ConvertDevicePathToText (HubIf->Device->Bus->DevicePath, FALSE, FALSE);
++  DEBUG ((
++    DEBUG_WARN,
++    "USBDBG %u ms: root hub %p: max speed %d, %d ports, HC %s\n",
++    USBDBG_MS (),
++    HubIf,
++    MaxSpeed,
++    NumOfPort,
++    (HcPath != NULL) ? HcPath : L"?"
++    ));
++  if (HcPath != NULL) {
++    FreePool (HcPath);
++  }
++
++  DEBUG_CODE_END ();
++
+   HubIf->IsHub     = TRUE;
+   HubIf->HubApi    = &mUsbRootHubApi;
+   HubIf->HubEp     = NULL;
+diff --git a/MdeModulePkg/Bus/Usb/UsbKbDxe/EfiKey.c b/MdeModulePkg/Bus/Usb/UsbKbDxe/EfiKey.c
+--- a/MdeModulePkg/Bus/Usb/UsbKbDxe/EfiKey.c
++++ b/MdeModulePkg/Bus/Usb/UsbKbDxe/EfiKey.c
+@@ -388,6 +388,16 @@ USBKeyboardDriverBindingStart (
+                     KeyboardHandler,
+                     UsbKeyboardDevice
+                     );
++  DEBUG ((
++    DEBUG_WARN,
++    "USBDBG %u ms: kbd if %d: EP 0x%02x interval %d max packet %d, async interrupt transfer %r\n",
++    USBDBG_MS (),
++    UsbKeyboardDevice->InterfaceDescriptor.InterfaceNumber,
++    EndpointAddr,
++    PollingInterval,
++    PacketSize,
++    Status
++    ));
+ 
+   if (EFI_ERROR (Status)) {
+     gBS->UninstallMultipleProtocolInterfaces (
+@@ -424,6 +434,7 @@ USBKeyboardDriverBindingStart (
+   // Error handler
+   //
+ ErrorExit:
++  DEBUG ((DEBUG_WARN, "USBDBG %u ms: kbd Start failed: %r (no keyboard on this interface)\n", USBDBG_MS (), Status));
+   if (UsbKeyboardDevice != NULL) {
+     if (UsbKeyboardDevice->TimerEvent != NULL) {
+       gBS->CloseEvent (UsbKeyboardDevice->TimerEvent);
+@@ -614,6 +625,37 @@ USBKeyboardReadKeyStrokeWorker (
+ 
+   Dequeue (&UsbKeyboardDevice->EfiKeyQueue, KeyData, sizeof (*KeyData));
+ 
++  DEBUG_CODE_BEGIN ();
++  UINT64  Now;
++  UINT64  ToRead;
++
++  if (UsbKeyboardDevice->DbgQueuedNs != 0) {
++    Now    = USBDBG_NS ();
++    ToRead = Now - UsbKeyboardDevice->DbgQueuedReportNs;
++    UsbKeyboardDevice->DbgKeysRead++;
++    UsbKeyboardDevice->DbgSumToReadNs += ToRead;
++    if (ToRead > UsbKeyboardDevice->DbgMaxToReadNs) {
++      UsbKeyboardDevice->DbgMaxToReadNs = ToRead;
++    }
++
++    if (UsbKeyboardDevice->DbgKeyLines < 40) {
++      UsbKeyboardDevice->DbgKeyLines++;
++      DEBUG ((
++        DEBUG_WARN,
++        "USBDBG %u ms: kbd key scan 0x%x char 0x%x read: report->queue %u ms, queue->read %u ms\n",
++        NS_TO_MS (Now),
++        KeyData->Key.ScanCode,
++        KeyData->Key.UnicodeChar,
++        NS_TO_MS (UsbKeyboardDevice->DbgQueuedNs - UsbKeyboardDevice->DbgQueuedReportNs),
++        NS_TO_MS (Now - UsbKeyboardDevice->DbgQueuedNs)
++        ));
++    }
++
++    UsbKeyboardDevice->DbgQueuedNs = 0;
++  }
++
++  DEBUG_CODE_END ();
++
+   return EFI_SUCCESS;
+ }
+ 
+@@ -819,6 +861,45 @@ USBKeyboardTimerHandler (
+ 
+   UsbKeyboardDevice = (USB_KB_DEV *)Context;
+ 
++  DEBUG_CODE_BEGIN ();
++  UINT64  Now;
++
++  //
++  // USBDBG: a summary every 5 s, when anything happened.
++  //
++  Now = USBDBG_NS ();
++  if (UsbKeyboardDevice->DbgWindowNs == 0) {
++    UsbKeyboardDevice->DbgWindowNs = Now;
++  } else if (Now - UsbKeyboardDevice->DbgWindowNs >= 5000000000ULL) {
++    if ((UsbKeyboardDevice->DbgReports != 0) || (UsbKeyboardDevice->DbgErrors != 0) || (UsbKeyboardDevice->DbgKeysRead != 0)) {
++      DEBUG ((
++        DEBUG_WARN,
++        "USBDBG %u ms: kbd EP 0x%02x interval %d: %u reports, gap min %u max %u ms, %u errors, %u keys read, report->read max %u avg %u ms\n",
++        NS_TO_MS (Now),
++        UsbKeyboardDevice->IntEndpointDescriptor.EndpointAddress,
++        UsbKeyboardDevice->IntEndpointDescriptor.Interval,
++        UsbKeyboardDevice->DbgReports,
++        NS_TO_MS (UsbKeyboardDevice->DbgMinGapNs),
++        NS_TO_MS (UsbKeyboardDevice->DbgMaxGapNs),
++        UsbKeyboardDevice->DbgErrors,
++        UsbKeyboardDevice->DbgKeysRead,
++        NS_TO_MS (UsbKeyboardDevice->DbgMaxToReadNs),
++        (UsbKeyboardDevice->DbgKeysRead != 0) ? (UINT32)(NS_TO_MS (UsbKeyboardDevice->DbgSumToReadNs) / UsbKeyboardDevice->DbgKeysRead) : 0
++        ));
++    }
++
++    UsbKeyboardDevice->DbgWindowNs    = Now;
++    UsbKeyboardDevice->DbgReports     = 0;
++    UsbKeyboardDevice->DbgErrors      = 0;
++    UsbKeyboardDevice->DbgKeysRead    = 0;
++    UsbKeyboardDevice->DbgMinGapNs    = 0;
++    UsbKeyboardDevice->DbgMaxGapNs    = 0;
++    UsbKeyboardDevice->DbgMaxToReadNs = 0;
++    UsbKeyboardDevice->DbgSumToReadNs = 0;
++  }
++
++  DEBUG_CODE_END ();
++
+   //
+   // Fetch raw data from the USB keyboard buffer,
+   // and translate it into USB keycode.
+@@ -840,6 +921,15 @@ USBKeyboardTimerHandler (
+   // Insert to the EFI Key queue
+   //
+   Enqueue (&UsbKeyboardDevice->EfiKeyQueue, &KeyData, sizeof (KeyData));
++
++  DEBUG_CODE_BEGIN ();
++  if ((UsbKeyboardDevice->DbgPressNs != 0) && (UsbKeyboardDevice->DbgQueuedNs == 0)) {
++    UsbKeyboardDevice->DbgQueuedReportNs = UsbKeyboardDevice->DbgPressNs;
++    UsbKeyboardDevice->DbgQueuedNs       = USBDBG_NS ();
++  }
++
++  UsbKeyboardDevice->DbgPressNs = 0;
++  DEBUG_CODE_END ();
+ }
+ 
+ /**
+diff --git a/MdeModulePkg/Bus/Usb/UsbKbDxe/EfiKey.h b/MdeModulePkg/Bus/Usb/UsbKbDxe/EfiKey.h
+--- a/MdeModulePkg/Bus/Usb/UsbKbDxe/EfiKey.h
++++ b/MdeModulePkg/Bus/Usb/UsbKbDxe/EfiKey.h
+@@ -30,6 +30,7 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
+ #include <Library/PcdLib.h>
+ #include <Library/UefiUsbLib.h>
+ #include <Library/HiiLib.h>
++#include <Library/TimerLib.h>
+ 
+ #include <IndustryStandard/Usb.h>
+ 
+@@ -152,8 +153,32 @@ typedef struct {
+   USB_NS_KEY                           *CurrentNsKey;
+   EFI_KEY_DESCRIPTOR                   *KeyConvertionTable;
+   EFI_EVENT                            KeyboardLayoutEvent;
++
++  //
++  // USBDBG (DEBUG builds, edk2-ui-patches 0025): report timing and the way
++  // of a key press from its report to the reader.  Times in ns on the
++  // performance counter.
++  //
++  UINT64                               DbgWindowNs;      // start of the 5 s summary window
++  UINT64                               DbgLastReportNs;
++  UINT64                               DbgMinGapNs;
++  UINT64                               DbgMaxGapNs;
++  UINT32                               DbgReports;
++  UINT32                               DbgErrors;
++  UINT32                               DbgErrorLines;
++  UINT64                               DbgPressNs;       // report with a press not yet in EfiKeyQueue
++  UINT64                               DbgQueuedReportNs;
++  UINT64                               DbgQueuedNs;      // when that press reached EfiKeyQueue
++  UINT32                               DbgKeysRead;
++  UINT32                               DbgKeyLines;
++  UINT64                               DbgMaxToReadNs;
++  UINT64                               DbgSumToReadNs;
+ } USB_KB_DEV;
+ 
++#define USBDBG_NS()  GetTimeInNanoSecond (GetPerformanceCounter ())
++#define USBDBG_MS()  ((UINT32)DivU64x32 (USBDBG_NS (), 1000000))
++#define NS_TO_MS(x)  ((UINT32)DivU64x32 ((x), 1000000))
++
+ //
+ // Global Variables
+ //
+diff --git a/MdeModulePkg/Bus/Usb/UsbKbDxe/KeyBoard.c b/MdeModulePkg/Bus/Usb/UsbKbDxe/KeyBoard.c
+--- a/MdeModulePkg/Bus/Usb/UsbKbDxe/KeyBoard.c
++++ b/MdeModulePkg/Bus/Usb/UsbKbDxe/KeyBoard.c
+@@ -980,6 +980,42 @@ KeyboardHandler (
+   UsbKeyboardDevice = (USB_KB_DEV *)Context;
+   UsbIo             = UsbKeyboardDevice->UsbIo;
+ 
++  DEBUG_CODE_BEGIN ();
++  UINT64  Now;
++  UINT64  Gap;
++
++  Now = USBDBG_NS ();
++  if (Result != EFI_USB_NOERROR) {
++    UsbKeyboardDevice->DbgErrors++;
++    if (UsbKeyboardDevice->DbgErrorLines < 20) {
++      UsbKeyboardDevice->DbgErrorLines++;
++      DEBUG ((
++        DEBUG_WARN,
++        "USBDBG %u ms: kbd EP 0x%02x interrupt transfer error 0x%x: transfer dropped, resubmitted in %u ms\n",
++        NS_TO_MS (Now),
++        UsbKeyboardDevice->IntEndpointDescriptor.EndpointAddress,
++        Result,
++        EFI_USB_INTERRUPT_DELAY / 10000
++        ));
++    }
++  } else if ((DataLength != 0) && (Data != NULL)) {
++    if (UsbKeyboardDevice->DbgLastReportNs != 0) {
++      Gap = Now - UsbKeyboardDevice->DbgLastReportNs;
++      if ((UsbKeyboardDevice->DbgMinGapNs == 0) || (Gap < UsbKeyboardDevice->DbgMinGapNs)) {
++        UsbKeyboardDevice->DbgMinGapNs = Gap;
++      }
++
++      if (Gap > UsbKeyboardDevice->DbgMaxGapNs) {
++        UsbKeyboardDevice->DbgMaxGapNs = Gap;
++      }
++    }
++
++    UsbKeyboardDevice->DbgLastReportNs = Now;
++    UsbKeyboardDevice->DbgReports++;
++  }
++
++  DEBUG_CODE_END ();
++
+   //
+   // Analyzes Result and performs corresponding action.
+   //
+@@ -1185,6 +1221,12 @@ KeyboardHandler (
+       UsbKey.KeyCode = CurKeyCodeBuffer[Index];
+       UsbKey.Down    = TRUE;
+       Enqueue (&UsbKeyboardDevice->UsbKeyQueue, &UsbKey, sizeof (UsbKey));
++      DEBUG_CODE_BEGIN ();
++      if (UsbKeyboardDevice->DbgPressNs == 0) {
++        UsbKeyboardDevice->DbgPressNs = UsbKeyboardDevice->DbgLastReportNs;
++      }
++
++      DEBUG_CODE_END ();
+ 
+       //
+       // Handle repeat key
+diff --git a/MdeModulePkg/Bus/Usb/UsbKbDxe/UsbKbDxe.inf b/MdeModulePkg/Bus/Usb/UsbKbDxe/UsbKbDxe.inf
+--- a/MdeModulePkg/Bus/Usb/UsbKbDxe/UsbKbDxe.inf
++++ b/MdeModulePkg/Bus/Usb/UsbKbDxe/UsbKbDxe.inf
+@@ -51,6 +51,7 @@
+   PcdLib
+   UefiUsbLib
+   HiiLib
++  TimerLib
+ 
+ [Guids]
+   #
