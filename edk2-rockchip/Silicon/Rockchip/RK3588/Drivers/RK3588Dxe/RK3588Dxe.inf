@@ -29,6 +29,7 @@
   Gpu.c
   Npu.c
   Tsadc.c
+  UsbDebugMonitor.c
 
 [Packages]
   ArmPkg/ArmPkg.dec
@@ -171,6 +172,7 @@
 
 [Guids]
   gRK3588DxeFormSetGuid
+  gEfiEventExitBootServicesGuid
   gEfiIfrFrontPageGuid                           ## CONSUMES ## GUID (formset class: listed on the front page)
 
 [Depex]

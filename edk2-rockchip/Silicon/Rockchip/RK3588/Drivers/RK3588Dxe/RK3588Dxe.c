@@ -45,6 +45,7 @@
 #include "Display.h"
 #include "Gpu.h"
 #include "Npu.h"
+#include "UsbDebugMonitor.h"
 
 extern UINT8  RK3588DxeHiiBin[];
 extern UINT8  RK3588DxeStrings[];
@@ -517,6 +518,8 @@ OnEfiVariableWriteArchRegistrationEvent (
   }
 
   ApplyVariables ();
+
+  UsbDebugInit ();
 
   Status = InstallHiiPages ();
   if (Status != EFI_SUCCESS) {
