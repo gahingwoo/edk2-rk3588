@@ -46,6 +46,7 @@
 #include "Gpu.h"
 #include "Npu.h"
 #include "UsbDebugMonitor.h"
+#include "Usb2Host.h"
 
 extern UINT8  RK3588DxeHiiBin[];
 extern UINT8  RK3588DxeStrings[];
@@ -578,6 +579,12 @@ RK3588EntryPoint (
   // mode: Linux resets the TSADC at probe and programs its own.
   //
   TsadcInit ();
+
+  //
+  // The USB 2.0 host clocks the OS needs and cannot turn on itself, before
+  // UsbHcdInitDxe registers the controllers at EndOfDxe.
+  //
+  Usb2HostInit ();
 
   //
   // We actually depend on gEfiVariableWriteArchProtocolGuid but don't want to
