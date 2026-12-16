@@ -39,12 +39,14 @@
   Fusb302Lib
   PcdLib
   UefiLib
+  UefiRuntimeServicesTableLib
   UsbcPortLib
 
 [Protocols]
   gDpPhyProtocolGuid                ## PRODUCES
 
 [Guids]
+  gRK3588DxeFormSetGuid             ## SOMETIMES_CONSUMES (DEBUG: UsbDebug variable)
   gRockchipDisplayHotplugEventGuid  ## SOMETIMES_PRODUCES
   gEfiEndOfDxeEventGroupGuid
   gEfiEventExitBootServicesGuid

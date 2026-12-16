@@ -49,7 +49,9 @@
 #include <Library/TimerLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiLib.h>
+#include <Library/UefiRuntimeServicesTableLib.h>
 #include <Library/UsbcPortLib.h>
+#include <UsbDebug.h>
 #include <VarStoreData.h>
 
 #include "UsbcDp.h"
@@ -84,6 +86,20 @@ STATIC USBC_DP_PORT  mUsbc;
 STATIC EFI_EVENT     mHotplugEvent;
 STATIC EFI_EVENT     mEndOfDxeEvent;
 STATIC EFI_EVENT     mExitBootServicesEvent;
+
+#if !defined (MDEPKG_NDEBUG)
+//
+// USBDBG: what the 200 ms timer costs at TPL_CALLBACK, a line every 25
+// calls (5 s): calls, the time in them, the longest one and the state it
+// ran in.
+//
+#define USBC_STATS_CALLS  25
+
+STATIC UINT32  mStatCalls;
+STATIC UINT64  mStatTotalNs;
+STATIC UINT64  mStatMaxNs;
+STATIC UINT32  mStatMaxState;
+#endif
 
 STATIC
 CONST CHAR8 *
@@ -260,10 +276,21 @@ UsbcDpTimer (
   BOOLEAN       Busy;
   BOOLEAN       There;
 
+ #if !defined (MDEPKG_NDEBUG)
+  UINT64           StatStart;
+  UINT64           StatNs;
+  USBC_PORT_STATE  StatState;
+ #endif
+
   P = &mUsbc;
   if (P->InTimer) {
     return;
   }
+
+ #if !defined (MDEPKG_NDEBUG)
+  StatStart = GetTimeInNanoSecond (GetPerformanceCounter ());
+  StatState = P->State;
+ #endif
 
   P->InTimer = TRUE;
   switch (P->State) {
@@ -375,6 +402,34 @@ UsbcDpTimer (
       break;
   }
 
+ #if !defined (MDEPKG_NDEBUG)
+  StatNs = GetTimeInNanoSecond (GetPerformanceCounter ()) - StatStart;
+  mStatCalls++;
+  mStatTotalNs += StatNs;
+  if (StatNs > mStatMaxNs) {
+    mStatMaxNs    = StatNs;
+    mStatMaxState = StatState;
+  }
+
+  if (mStatCalls >= USBC_STATS_CALLS) {
+    DEBUG ((
+      DEBUG_WARN,
+      "USBDBG usbc %Lu ms: %u timer calls, %Lu us in them (avg %Lu us), max %Lu us in state %a, now %a\n",
+      (StatStart + StatNs) / 1000000,
+      mStatCalls,
+      mStatTotalNs / 1000,
+      mStatTotalNs / 1000 / mStatCalls,
+      mStatMaxNs / 1000,
+      StateName ((USBC_PORT_STATE)mStatMaxState),
+      StateName (P->State)
+      ));
+    mStatCalls   = 0;
+    mStatTotalNs = 0;
+    mStatMaxNs   = 0;
+  }
+
+ #endif
+
   P->InTimer = FALSE;
 }
 
@@ -392,6 +447,14 @@ UsbcDpEndOfDxe (
   if (mUsbc.State == UsbcPortOff) {
     return;
   }
+
+ #if !defined (MDEPKG_NDEBUG)
+  if (DebugCodeEnabled () && ((UsbDebugMask () & USB_DEBUG_NO_USBC_POLL) != 0)) {
+    DEBUG ((DEBUG_WARN, "USBDBG usbc: UsbDebug bit0, no USB-C timer (port stays %a, no hot-plug)\n", StateName (mUsbc.State)));
+    return;
+  }
+
+ #endif
 
   Status = gBS->CreateEvent (EVT_TIMER | EVT_NOTIFY_SIGNAL, TPL_CALLBACK, UsbcDpTimer, NULL, &mUsbc.Timer);
   if (!EFI_ERROR (Status)) {
@@ -458,6 +521,10 @@ UsbcDpInit (
   USBC_DP_PORT  *P;
   EFI_STATUS    Status;
 
+ #if !defined (MDEPKG_NDEBUG)
+  UINT64  BootStart;
+ #endif
+
   P = &mUsbc;
   if (!FixedPcdGetBool (PcdUsbcDpSupported) || (PcdGet8 (PcdUsbcDp) == 0) || (P->Port != NULL)) {
     return EFI_UNSUPPORTED;
@@ -474,7 +541,19 @@ UsbcDpInit (
     P->Port->Init ();
   }
 
+ #if !defined (MDEPKG_NDEBUG)
+  BootStart = GetTimeInNanoSecond (GetPerformanceCounter ());
+ #endif
   Attach (P, TRUE);
+ #if !defined (MDEPKG_NDEBUG)
+  DEBUG ((
+    DEBUG_WARN,
+    "USBDBG usbc %Lu ms: boot probe (and PD if a sink) took %Lu ms, port %a\n",
+    GetTimeInNanoSecond (GetPerformanceCounter ()) / 1000000,
+    (GetTimeInNanoSecond (GetPerformanceCounter ()) - BootStart) / 1000000,
+    StateName (P->State)
+    ));
+ #endif
   if (P->State == UsbcPortOff) {
     DEBUG ((DEBUG_ERROR, "UsbcDp: %a: FUSB302 not usable (%a), fixed lane mapping\n",
             P->Port->Fusb302.Name, Fusb302PartnerName (P->Probe.Partner)));
