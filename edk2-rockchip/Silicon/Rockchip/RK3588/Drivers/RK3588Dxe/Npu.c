@@ -256,10 +256,16 @@ NpuRailOn (
 
   /*
    * A rail that is on at a voltage outside the device tree's range is not
-   * ours to change. A rail that is off can be at anything (the TaishanPi
-   * 4M's reads 500 mV, VSEL 0, after reset); nothing sees that voltage
-   * until it is switched on, and the 800 mV written below must read back
-   * before it is.
+   * ours to change. A rail that is off can be at anything; nothing sees
+   * that voltage until it is switched on, and the 800 mV written below
+   * must read back before it is.
+   *
+   * "On" is BUCK_EN (bit 7) of VSEL0_A, the enable register Linux's
+   * fan53555 driver uses for an RK8602 with fcs,suspend-voltage-selector
+   * = <1>; with the EN pin high, that bit switches the buck. Linux leaves
+   * it clear (VSEL0_A = 0x17) once it has turned the unused rail off, and
+   * the chip keeps that across a reboot, so "off" here after Linux is
+   * expected and SetEnable below is what Linux's regulator_enable() does.
    */
   if (Enabled && ((Uv < NPU_RAIL_MIN_UV) || (Uv > NPU_RAIL_MAX_UV))) {
     DEBUG ((DEBUG_ERROR, "RK3588Dxe: NPU: vdd_npu_s0 on and outside 550-950 mV, not touching it\n"));
