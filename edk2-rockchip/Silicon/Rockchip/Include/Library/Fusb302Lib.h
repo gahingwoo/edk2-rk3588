@@ -24,7 +24,8 @@
 //
 // Where the chip (7-bit address 0x22) is.  The board muxes the I2C pins
 // before any call.  The controller's clock mux and divider and its
-// interrupt enables are put back as found after each call, so a bus shared
+// interrupt enables are put back as found after each call, and its
+// register-read address (MRXADDR, MRXRADDR) back to 0, so a bus shared
 // with an I2cDxe client (RK3588: the RK8602 NPU regulator on I2C1) keeps
 // working.  A call made while that controller is in the middle of a
 // transfer (CON.EN set) does nothing and says so.

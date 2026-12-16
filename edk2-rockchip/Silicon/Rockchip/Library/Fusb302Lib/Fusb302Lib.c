@@ -313,6 +313,10 @@ Fusb302BusClose (
   MmioWrite32 (Bus->I2cBase + RKI2C_IEN, 0);
   MmioWrite32 (Bus->I2cBase + RKI2C_IPD, RKI2C_IPD_ALL);
   MmioWrite32 (Bus->I2cBase + RKI2C_CLKDIV, Saved->ClkDiv);
+  // Register reads leave MRXRADDR valid; a TRX read by another driver
+  // would then send our register first.  Back to the reset values.
+  MmioWrite32 (Bus->I2cBase + RKI2C_MRXADDR, 0);
+  MmioWrite32 (Bus->I2cBase + RKI2C_MRXRADDR, 0);
   if (Bus->ClkSelReg != 0) {
     FieldMask = 3U << Bus->ClkSelShift;
     MmioWrite32 (Bus->ClkSelReg, (FieldMask << 16) | Saved->ClkSel);
