@@ -1,0 +1,166 @@
+diff --git a/MdeModulePkg/Bus/Pci/EhciDxe/EhciSched.c b/MdeModulePkg/Bus/Pci/EhciDxe/EhciSched.c
+index 59bbe9f..549f047 100644
+--- a/MdeModulePkg/Bus/Pci/EhciDxe/EhciSched.c
++++ b/MdeModulePkg/Bus/Pci/EhciDxe/EhciSched.c
+@@ -376,6 +376,67 @@ EhcUnlinkQhFromAsync (
+   }
+ }
+ 
++/**
++  Pick the first frame of a periodic queue head: of the frames
++  0 .. Interval - 1, the one whose frames, Phase + n * Interval,
++  carry the fewest queue heads now.
++
++  EhcInitIntQh gives every interrupt queue head the same S-mask and
++  C-mask. Without a phase, all queue heads of one interval also sit in
++  the same frames, so every full/low speed interrupt endpoint behind
++  one transaction translator gets its start-split in the same
++  microframe of the same frame, and the translator has to run all of
++  their full speed transactions, and answer all of their
++  complete-splits, at once. Linux (ehci-sched.c, qh_schedule) and
++  Windows place each periodic endpoint in its own frame where they can.
++
++  @param  Ehc                   The EHCI device.
++  @param  Qh                    The queue head to place.
++
++  @return The phase, less than Qh->Interval.
++
++**/
++STATIC
++UINTN
++EhcPickPeriodPhase (
++  IN USB2_HC_DEV  *Ehc,
++  IN EHC_QH       *Qh
++  )
++{
++  UINTN   Phase;
++  UINTN   BestPhase;
++  UINTN   BestLoad;
++  UINTN   Load;
++  UINTN   Index;
++  EHC_QH  *This;
++
++  if (Qh->Interval <= 1) {
++    return 0;
++  }
++
++  BestPhase = 0;
++  BestLoad  = MAX_UINTN;
++
++  for (Phase = 0; Phase < Qh->Interval; Phase++) {
++    Load = 0;
++
++    for (Index = Phase; Index < EHC_FRAME_LEN; Index += Qh->Interval) {
++      This = (EHC_QH *)((UINTN *)Ehc->PeriodFrameHost)[Index];
++      while (This != NULL) {
++        Load++;
++        This = This->NextQh;
++      }
++    }
++
++    if (Load < BestLoad) {
++      BestLoad  = Load;
++      BestPhase = Phase;
++    }
++  }
++
++  return BestPhase;
++}
++
+ /**
+   Link a queue head for interrupt transfer to the periodic
+   schedule frame list. This code is very much the same as
+@@ -396,7 +457,14 @@ EhcLinkQhToPeriod (
+   EHC_QH                *Next;
+   EFI_PHYSICAL_ADDRESS  PciAddr;
+ 
+-  for (Index = 0; Index < EHC_FRAME_LEN; Index += Qh->Interval) {
++  //
++  // The frames Phase, Phase + Interval, ... share the same queue heads
++  // of every shorter interval (the intervals are 2^n), so the tree
++  // insertion below holds for any phase as it does for frame 0.
++  //
++  Qh->Phase = EhcPickPeriodPhase (Ehc, Qh);
++
++  for (Index = Qh->Phase; Index < EHC_FRAME_LEN; Index += Qh->Interval) {
+     //
+     // First QH can't be NULL because we always keep PeriodOne
+     // heads on the frame list
+@@ -428,8 +496,8 @@ EhcLinkQhToPeriod (
+     // with Qh.Interval == 8 on the frame. If so, we are done with this frame.
+     // It isn't necessary to compare all the QH with the same interval to
+     // Qh. This is because if there is other QH with the same interval, Qh
+-    // should has been inserted after that at Frames[0] and at Frames[0] it is
+-    // impossible for (Next == Qh)
++    // should has been inserted after that at Frames[Phase] and at
++    // Frames[Phase] it is impossible for (Next == Qh)
+     //
+     if (Next == Qh) {
+       continue;
+@@ -437,11 +505,11 @@ EhcLinkQhToPeriod (
+ 
+     if (Next->Interval == Qh->Interval) {
+       //
+-      // If there is a QH with the same interval, it locates at
+-      // Frames[0], and we can simply insert it after this QH. We
+-      // are all done.
++      // If there is a QH with the same interval, it has the same
++      // phase and locates at Frames[Phase], and we can simply insert
++      // it after this QH. We are all done.
+       //
+-      ASSERT ((Index == 0) && (Qh->NextQh == NULL));
++      ASSERT ((Index == Qh->Phase) && (Qh->NextQh == NULL));
+ 
+       Prev = Next;
+       Next = Next->NextQh;
+@@ -496,7 +564,7 @@ EhcUnlinkQhFromPeriod (
+   EHC_QH  *Prev;
+   EHC_QH  *This;
+ 
+-  for (Index = 0; Index < EHC_FRAME_LEN; Index += Qh->Interval) {
++  for (Index = Qh->Phase; Index < EHC_FRAME_LEN; Index += Qh->Interval) {
+     //
+     // Frame link can't be NULL because we always keep PeroidOne
+     // on the frame list
+diff --git a/MdeModulePkg/Bus/Pci/EhciDxe/EhciUrb.c b/MdeModulePkg/Bus/Pci/EhciDxe/EhciUrb.c
+index a2b0b99..79fe75e 100644
+--- a/MdeModulePkg/Bus/Pci/EhciDxe/EhciUrb.c
++++ b/MdeModulePkg/Bus/Pci/EhciDxe/EhciUrb.c
+@@ -181,6 +181,7 @@ EhcCreateQh (
+   Qh->Signature = EHC_QH_SIG;
+   Qh->NextQh    = NULL;
+   Qh->Interval  = Ep->PollRate;
++  Qh->Phase     = 0;
+ 
+   InitializeListHead (&Qh->Qtds);
+ 
+diff --git a/MdeModulePkg/Bus/Pci/EhciDxe/EhciUrb.h b/MdeModulePkg/Bus/Pci/EhciDxe/EhciUrb.h
+index 3cfa839..8406396 100644
+--- a/MdeModulePkg/Bus/Pci/EhciDxe/EhciUrb.h
++++ b/MdeModulePkg/Bus/Pci/EhciDxe/EhciUrb.h
+@@ -175,10 +175,13 @@ struct _EHC_QTD {
+ // transfers use the queue head and queue token strcuture.
+ //
+ // Interrupt QHs are linked to periodic frame list in the reversed
+-// 2^N tree. Each interrupt QH is linked to the list starting at
+-// frame 0. There is a dummy interrupt QH linked to each frame as
+-// a sentinental whose polling interval is 1. Synchronous interrupt
+-// transfer is linked after this dummy QH.
++// 2^N tree. Each interrupt QH is linked to the frames Phase, Phase +
++// Interval, Phase + 2 * Interval and so on, with Phase picked when the
++// QH is linked so that QHs of the same interval are spread over the
++// frames instead of all being polled in the same frame. There is a
++// dummy interrupt QH linked to each frame as a sentinental whose
++// polling interval is 1. Synchronous interrupt transfer is linked
++// after this dummy QH.
+ //
+ // For control/bulk transfer, only synchronous (in the sense of UEFI)
+ // transfer is supported. A dummy QH is linked to EHCI AsyncListAddr
+@@ -190,6 +193,7 @@ struct _EHC_QH {
+   EHC_QH        *NextQh;              // The queue head pointed to by horizontal link
+   LIST_ENTRY    Qtds;                 // The list of QTDs to this queue head
+   UINTN         Interval;
++  UINTN         Phase;                // First frame of a periodic QH, < Interval
+ };
+ 
+ //
