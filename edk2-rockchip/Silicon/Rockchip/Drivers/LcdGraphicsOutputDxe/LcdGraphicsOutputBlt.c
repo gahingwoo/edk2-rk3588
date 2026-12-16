@@ -7,6 +7,8 @@
 **/
 
 #include <Library/BaseMemoryLib.h>
+#include <Library/DebugLib.h>
+#include <Library/TimerLib.h>
 
 #include "LcdGraphicsOutputDxe.h"
 
@@ -73,9 +75,9 @@ LcdGraphicsBltCheckParameters (
   return EFI_SUCCESS;
 }
 
+STATIC
 EFI_STATUS
-EFIAPI
-LcdGraphicsBlt (
+LcdGraphicsBltWork (
   IN EFI_GRAPHICS_OUTPUT_PROTOCOL       *This,
   IN OUT EFI_GRAPHICS_OUTPUT_BLT_PIXEL  *BltBuffer  OPTIONAL,
   IN EFI_GRAPHICS_OUTPUT_BLT_OPERATION  BltOperation,
@@ -204,9 +206,9 @@ LcdGraphicsBlt (
   return EFI_SUCCESS;
 }
 
+STATIC
 EFI_STATUS
-EFIAPI
-LcdGraphicsBlt90 (
+LcdGraphicsBlt90Work (
   IN EFI_GRAPHICS_OUTPUT_PROTOCOL       *This,
   IN OUT EFI_GRAPHICS_OUTPUT_BLT_PIXEL  *BltBuffer  OPTIONAL,
   IN EFI_GRAPHICS_OUTPUT_BLT_OPERATION  BltOperation,
@@ -344,4 +346,142 @@ LcdGraphicsBlt90 (
   }
 
   return EFI_SUCCESS;
+}
+
+#if !defined (MDEPKG_NDEBUG)
+//
+// USBDBG: what drawing costs.  Every Blt that reaches the GOP is timed (with
+// the on-screen keyboard's Blt hook in place, these are its draws from its
+// shadow); at the first Blt 5 s or more after the last line, one line:
+//
+//   USBDBG gop <t> ms: <n> Blt in <window> ms, <busy> ms busy, max <us> us
+//     (op <op> <w>x<h>), <n> full-screen
+//
+// op: 0 VideoFill, 1 VideoToBltBuffer, 2 BufferToVideo, 3 VideoToVideo.
+//
+STATIC UINT64  mBltWindowStartNs;
+STATIC UINT64  mBltBusyNs;
+STATIC UINT64  mBltMaxNs;
+STATIC UINT32  mBltCount;
+STATIC UINT32  mBltFull;
+STATIC UINT32  mBltMaxOp;
+STATIC UINTN   mBltMaxW;
+STATIC UINTN   mBltMaxH;
+
+STATIC
+VOID
+LcdGraphicsBltStats (
+  IN EFI_GRAPHICS_OUTPUT_PROTOCOL       *This,
+  IN UINT64                             StartNs,
+  IN EFI_GRAPHICS_OUTPUT_BLT_OPERATION  BltOperation,
+  IN UINTN                              Width,
+  IN UINTN                              Height
+  )
+{
+  UINT64  Now;
+  UINT64  Ns;
+
+  Now = GetTimeInNanoSecond (GetPerformanceCounter ());
+  Ns  = Now - StartNs;
+  if (mBltWindowStartNs == 0) {
+    mBltWindowStartNs = StartNs;
+  }
+
+  mBltCount++;
+  mBltBusyNs += Ns;
+  if (Ns > mBltMaxNs) {
+    mBltMaxNs = Ns;
+    mBltMaxOp = (UINT32)BltOperation;
+    mBltMaxW  = Width;
+    mBltMaxH  = Height;
+  }
+
+  if ((Width == This->Mode->Info->HorizontalResolution) && (Height == This->Mode->Info->VerticalResolution)) {
+    mBltFull++;
+  }
+
+  if (Now - mBltWindowStartNs < 5000000000ULL) {
+    return;
+  }
+
+  DEBUG ((
+    DEBUG_WARN,
+    "USBDBG gop %Lu ms: %u Blt in %Lu ms, %Lu ms busy, max %Lu us (op %u %ux%u), %u full-screen (%ux%u)\n",
+    Now / 1000000,
+    mBltCount,
+    (Now - mBltWindowStartNs) / 1000000,
+    mBltBusyNs / 1000000,
+    mBltMaxNs / 1000,
+    mBltMaxOp,
+    (UINT32)mBltMaxW,
+    (UINT32)mBltMaxH,
+    mBltFull,
+    This->Mode->Info->HorizontalResolution,
+    This->Mode->Info->VerticalResolution
+    ));
+  mBltWindowStartNs = Now;
+  mBltBusyNs        = 0;
+  mBltMaxNs         = 0;
+  mBltCount         = 0;
+  mBltFull          = 0;
+}
+
+#endif
+
+EFI_STATUS
+EFIAPI
+LcdGraphicsBlt (
+  IN EFI_GRAPHICS_OUTPUT_PROTOCOL       *This,
+  IN OUT EFI_GRAPHICS_OUTPUT_BLT_PIXEL  *BltBuffer  OPTIONAL,
+  IN EFI_GRAPHICS_OUTPUT_BLT_OPERATION  BltOperation,
+  IN UINTN                              SourceX,
+  IN UINTN                              SourceY,
+  IN UINTN                              DestinationX,
+  IN UINTN                              DestinationY,
+  IN UINTN                              Width,
+  IN UINTN                              Height,
+  IN UINTN                              Delta       OPTIONAL
+  )
+{
+  EFI_STATUS  Status;
+
+ #if !defined (MDEPKG_NDEBUG)
+  UINT64  StartNs;
+
+  StartNs = GetTimeInNanoSecond (GetPerformanceCounter ());
+ #endif
+  Status = LcdGraphicsBltWork (This, BltBuffer, BltOperation, SourceX, SourceY, DestinationX, DestinationY, Width, Height, Delta);
+ #if !defined (MDEPKG_NDEBUG)
+  LcdGraphicsBltStats (This, StartNs, BltOperation, Width, Height);
+ #endif
+  return Status;
+}
+
+EFI_STATUS
+EFIAPI
+LcdGraphicsBlt90 (
+  IN EFI_GRAPHICS_OUTPUT_PROTOCOL       *This,
+  IN OUT EFI_GRAPHICS_OUTPUT_BLT_PIXEL  *BltBuffer  OPTIONAL,
+  IN EFI_GRAPHICS_OUTPUT_BLT_OPERATION  BltOperation,
+  IN UINTN                              SourceX,
+  IN UINTN                              SourceY,
+  IN UINTN                              DestinationX,
+  IN UINTN                              DestinationY,
+  IN UINTN                              Width,
+  IN UINTN                              Height,
+  IN UINTN                              Delta       OPTIONAL
+  )
+{
+  EFI_STATUS  Status;
+
+ #if !defined (MDEPKG_NDEBUG)
+  UINT64  StartNs;
+
+  StartNs = GetTimeInNanoSecond (GetPerformanceCounter ());
+ #endif
+  Status = LcdGraphicsBlt90Work (This, BltBuffer, BltOperation, SourceX, SourceY, DestinationX, DestinationY, Width, Height, Delta);
+ #if !defined (MDEPKG_NDEBUG)
+  LcdGraphicsBltStats (This, StartNs, BltOperation, Width, Height);
+ #endif
+  return Status;
 }

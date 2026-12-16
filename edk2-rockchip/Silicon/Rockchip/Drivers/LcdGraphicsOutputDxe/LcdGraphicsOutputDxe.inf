@@ -37,6 +37,7 @@
   BaseLib
   BaseMemoryLib
   DebugLib
+  TimerLib
   UefiBootServicesTableLib
   UefiDriverEntryPoint
   UefiLib
