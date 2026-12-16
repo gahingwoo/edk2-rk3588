@@ -1,0 +1,369 @@
+diff --git a/MdeModulePkg/Bus/Pci/EhciDxe/Ehci.c b/MdeModulePkg/Bus/Pci/EhciDxe/Ehci.c
+--- a/MdeModulePkg/Bus/Pci/EhciDxe/Ehci.c
++++ b/MdeModulePkg/Bus/Pci/EhciDxe/Ehci.c
+@@ -1661,6 +1661,33 @@
+   UINTN                     EhciFunctionNumber;
+   EFI_DEVICE_PATH_PROTOCOL  *HcDevicePath;
+ 
++  DEBUG_CODE_BEGIN ();
++  STATIC BOOLEAN  Read;
++  STATIC EFI_GUID UsbDebugGuid = {
++    0x10f41c33, 0xa468, 0x42cd, { 0x85, 0xee, 0x70, 0x43, 0x21, 0x3f, 0x73, 0xa3 }
++  };
++  UINTN           Size;
++
++  if (!Read) {
++    Read = TRUE;
++    Size = sizeof (mEhcUsbDebug);
++    if (EFI_ERROR (gRT->GetVariable (L"UsbDebug", &UsbDebugGuid, NULL, &Size, &mEhcUsbDebug)) ||
++        (Size != sizeof (mEhcUsbDebug)))
++    {
++      mEhcUsbDebug = 0;
++    }
++
++    DEBUG ((
++      DEBUG_WARN,
++      "USBDBG %u ms: ehci: UsbDebug 0x%x, periodic placement: %a\n",
++      EHC_DBG_MS (),
++      mEhcUsbDebug,
++      ((mEhcUsbDebug & EHC_USB_DEBUG_PHASE0) != 0) ? "stock (all in frame 0)" : "0026 (least loaded frame)"
++      ));
++  }
++
++  DEBUG_CODE_END ();
++
+   //
+   // Open the PciIo Protocol, then enable the USB host controller
+   //
+diff --git a/MdeModulePkg/Bus/Pci/EhciDxe/EhciDxe.inf b/MdeModulePkg/Bus/Pci/EhciDxe/EhciDxe.inf
+--- a/MdeModulePkg/Bus/Pci/EhciDxe/EhciDxe.inf
++++ b/MdeModulePkg/Bus/Pci/EhciDxe/EhciDxe.inf
+@@ -57,6 +57,8 @@
+   BaseMemoryLib
+   DebugLib
+   PcdLib
++  TimerLib
++  UefiRuntimeServicesTableLib
+   ReportStatusCodeLib
+ 
+ [Guids]
+diff --git a/MdeModulePkg/Bus/Pci/EhciDxe/Ehci.h b/MdeModulePkg/Bus/Pci/EhciDxe/Ehci.h
+--- a/MdeModulePkg/Bus/Pci/EhciDxe/Ehci.h
++++ b/MdeModulePkg/Bus/Pci/EhciDxe/Ehci.h
+@@ -26,6 +26,8 @@
+ #include <Library/MemoryAllocationLib.h>
+ #include <Library/PcdLib.h>
+ #include <Library/ReportStatusCodeLib.h>
++#include <Library/TimerLib.h>
++#include <Library/UefiRuntimeServicesTableLib.h>
+ 
+ #include <IndustryStandard/Pci.h>
+ 
+@@ -158,6 +160,18 @@
+ };
+ 
+ extern EFI_DRIVER_BINDING_PROTOCOL   gEhciDriverBinding;
++
++//
++// USBDBG (DEBUG builds, edk2-ui-patches 0027): the RK3588 boards' "UsbDebug"
++// UINT32 mask (edk2-rockchip Silicon/Rockchip/RK3588/Include/UsbDebug.h)
++// under the RK3588 platform setup GUID, read at the first Start.  Bit 4:
++// the stock periodic placement (every interrupt QH in frame 0, 0 + Interval,
++// ...), not patch 0026's.  0 where the variable does not exist.
++//
++#define EHC_USB_DEBUG_PHASE0  BIT4
++extern UINT32  mEhcUsbDebug;
++#define EHC_DBG_NS()  GetTimeInNanoSecond (GetPerformanceCounter ())
++#define EHC_DBG_MS()  ((UINT32)DivU64x32 (EHC_DBG_NS (), 1000000))
+ extern EFI_COMPONENT_NAME_PROTOCOL   gEhciComponentName;
+ extern EFI_COMPONENT_NAME2_PROTOCOL  gEhciComponentName2;
+ 
+diff --git a/MdeModulePkg/Bus/Pci/EhciDxe/EhciSched.c b/MdeModulePkg/Bus/Pci/EhciDxe/EhciSched.c
+--- a/MdeModulePkg/Bus/Pci/EhciDxe/EhciSched.c
++++ b/MdeModulePkg/Bus/Pci/EhciDxe/EhciSched.c
+@@ -10,6 +10,179 @@
+ 
+ #include "Ehci.h"
+ 
++UINT32  mEhcUsbDebug;
++
++#if !defined (MDEPKG_NDEBUG)
++STATIC UINT64  mEhcDbgWindowNs;
++
++/**
++  USBDBG: count what a split (full/low speed behind a TT) interrupt
++  transfer does, from the qTD and the QH overlay, before the URB is
++  re-armed.
++
++  @param  Urb                   The interrupt URB.
++  @param  Finished              What EhcCheckUrbResult returned.
++
++**/
++STATIC
++VOID
++EhcDbgSplitInt (
++  IN URB      *Urb,
++  IN BOOLEAN  Finished
++  )
++{
++  QH_HW    *QhHw;
++  EHC_QTD  *Qtd;
++  QTD_HW   *QtdHw;
++  UINT64   Now;
++  UINT64   Gap;
++
++  QhHw = &Urb->Qh->QhHw;
++
++  if (!Finished) {
++    if ((QhHw->Status & QTD_STAT_ACTIVE) != 0) {
++      if (QhHw->ErrCnt < QTD_MAX_ERR) {
++        Urb->DbgCerrPolls++;
++        if ((Urb->DbgMinCerr == 0) || (QhHw->ErrCnt + 1 < Urb->DbgMinCerr)) {
++          Urb->DbgMinCerr = QhHw->ErrCnt + 1;   // stored + 1, 0 = none seen
++        }
++      }
++
++      if ((QhHw->Status & 0x04) != 0) {
++        Urb->DbgMmfPolls++;
++      }
++    }
++
++    return;
++  }
++
++  Now = EHC_DBG_NS ();
++  if (Urb->DbgLastDoneNs != 0) {
++    Gap = Now - Urb->DbgLastDoneNs;
++    if ((Urb->DbgMinGapNs == 0) || (Gap < Urb->DbgMinGapNs)) {
++      Urb->DbgMinGapNs = Gap;
++    }
++
++    if (Gap > Urb->DbgMaxGapNs) {
++      Urb->DbgMaxGapNs = Gap;
++    }
++  }
++
++  Urb->DbgLastDoneNs = Now;
++  Urb->DbgDone++;
++
++  Qtd   = EFI_LIST_CONTAINER (Urb->Qh->Qtds.ForwardLink, EHC_QTD, QtdList);
++  QtdHw = &Qtd->QtdHw;
++
++  if (Urb->Result != EFI_USB_NOERROR) {
++    Urb->DbgErrors++;
++    if ((QhHw->Status & QTD_STAT_HALTED) != 0) {
++      Urb->DbgHalted++;
++    }
++
++    if (Urb->DbgErrorLines < 20) {
++      Urb->DbgErrorLines++;
++      DEBUG ((
++        DEBUG_WARN,
++        "USBDBG %u ms: ehci split int dev %d ep %d: error 0x%x, qTD token 0x%08x, QH overlay token 0x%08x\n",
++        EHC_DBG_MS (),
++        Urb->Ep.DevAddr,
++        Urb->Ep.EpAddr,
++        Urb->Result,
++        ((UINT32 *)QtdHw)[2],
++        ((UINT32 *)QhHw)[6]
++        ));
++    }
++  } else if (Urb->Completed == 0) {
++    Urb->DbgEmpty++;
++  }
++
++  if ((QtdHw->ErrCnt < QTD_MAX_ERR) || ((QtdHw->Status & QTD_STAT_TRANS_ERR) != 0)) {
++    Urb->DbgXactDone++;
++  }
++
++  if (((QtdHw->Page[1] | QtdHw->Page[2]) & 0xFFF) != 0) {
++    Urb->DbgSplitLeft++;
++  }
++}
++
++/**
++  USBDBG: every 5 s, a line for each split interrupt transfer that did
++  anything, then the counters start again.
++
++  @param  Ehc                   The EHCI device.
++
++**/
++STATIC
++VOID
++EhcDbgSplitIntSummary (
++  IN USB2_HC_DEV  *Ehc
++  )
++{
++  LIST_ENTRY  *Entry;
++  URB         *Urb;
++  UINT64      Now;
++
++  Now = EHC_DBG_NS ();
++  if (mEhcDbgWindowNs == 0) {
++    mEhcDbgWindowNs = Now;
++    return;
++  }
++
++  if (Now - mEhcDbgWindowNs < 5000000000ULL) {
++    return;
++  }
++
++  mEhcDbgWindowNs = Now;
++
++  BASE_LIST_FOR_EACH (Entry, &Ehc->AsyncIntTransfers) {
++    Urb = EFI_LIST_CONTAINER (Entry, URB, UrbList);
++    if (Urb->Ep.DevSpeed == EFI_USB_SPEED_HIGH) {
++      continue;
++    }
++
++    if ((Urb->DbgDone != 0) || (Urb->DbgCerrPolls != 0) || (Urb->DbgMmfPolls != 0)) {
++      DEBUG ((
++        DEBUG_WARN,
++        "USBDBG %u ms: ehci split int dev %d ep %d tt %d/%d interval %d phase %d: %u done (%u empty), gap min %u max %u ms, "
++        "%u errors (%u halted), %u after xact errors, %u split state left in qTD; active polls: %u Cerr<3 (min %d), %u MMF\n",
++        (UINT32)DivU64x32 (Now, 1000000),
++        Urb->Ep.DevAddr,
++        Urb->Ep.EpAddr,
++        Urb->Ep.HubAddr,
++        Urb->Ep.HubPort,
++        (UINT32)Urb->Qh->Interval,
++        (UINT32)Urb->Qh->Phase,
++        Urb->DbgDone,
++        Urb->DbgEmpty,
++        (UINT32)DivU64x32 (Urb->DbgMinGapNs, 1000000),
++        (UINT32)DivU64x32 (Urb->DbgMaxGapNs, 1000000),
++        Urb->DbgErrors,
++        Urb->DbgHalted,
++        Urb->DbgXactDone,
++        Urb->DbgSplitLeft,
++        Urb->DbgCerrPolls,
++        (Urb->DbgMinCerr == 0) ? -1 : (INT32)Urb->DbgMinCerr - 1,
++        Urb->DbgMmfPolls
++        ));
++    }
++
++    Urb->DbgDone      = 0;
++    Urb->DbgEmpty     = 0;
++    Urb->DbgErrors    = 0;
++    Urb->DbgHalted    = 0;
++    Urb->DbgXactDone  = 0;
++    Urb->DbgSplitLeft = 0;
++    Urb->DbgCerrPolls = 0;
++    Urb->DbgMmfPolls  = 0;
++    Urb->DbgMinCerr   = 0;
++    Urb->DbgMinGapNs  = 0;
++    Urb->DbgMaxGapNs  = 0;
++  }
++}
++
++#endif
++
+ /**
+   Create helper QTD/QH for the EHCI device.
+ 
+@@ -414,6 +587,10 @@
+     return 0;
+   }
+ 
++  if ((mEhcUsbDebug & EHC_USB_DEBUG_PHASE0) != 0) {
++    return 0;   // USBDBG bit 4: the stock placement, for an A/B test of 0026
++  }
++
+   BestPhase = 0;
+   BestLoad  = MAX_UINTN;
+ 
+@@ -826,6 +1003,16 @@
+       EhcCheckUrbResult (Ehc, Urb);
+       *DataToggle = Urb->DataToggle;
+ 
++      DEBUG ((
++        DEBUG_WARN,
++        "USBDBG %u ms: ehci int dev %d ep %d removed, result 0x%x, next toggle %d\n",
++        EHC_DBG_MS (),
++        DevAddr,
++        EpNum,
++        Urb->Result,
++        *DataToggle
++        ));
++
+       EhcUnlinkQhFromPeriod (Ehc, Urb->Qh);
+       RemoveEntryList (&Urb->UrbList);
+ 
+@@ -938,6 +1125,25 @@
+   EhcLinkQhToPeriod (Ehc, Urb->Qh);
+   InsertHeadList (&Ehc->AsyncIntTransfers, &Urb->UrbList);
+ 
++  DEBUG ((
++    DEBUG_WARN,
++    "USBDBG %u ms: ehci %p int dev %d ep %d speed %d maxp %d interval %d -> frames %d+%dn, S-mask 0x%02x C-mask 0x%02x, tt %d/%d, toggle %d\n",
++    EHC_DBG_MS (),
++    Ehc,
++    DevAddr,
++    EpAddr,
++    DevSpeed,
++    (UINT32)MaxPacket,
++    (UINT32)Interval,
++    (UINT32)Urb->Qh->Phase,
++    (UINT32)Urb->Qh->Interval,
++    Urb->Qh->QhHw.SMask,
++    Urb->Qh->QhHw.CMask,
++    Urb->Qh->QhHw.HubAddr,
++    Urb->Qh->QhHw.PortNum,
++    Toggle
++    ));
++
+   return Urb;
+ }
+ 
+@@ -1112,6 +1318,13 @@
+     //
+     Finished = EhcCheckUrbResult (Ehc, Urb);
+ 
++ #if !defined (MDEPKG_NDEBUG)
++    if (Urb->Ep.DevSpeed != EFI_USB_SPEED_HIGH) {
++      EhcDbgSplitInt (Urb, Finished);
++    }
++
++ #endif
++
+     if (!Finished) {
+       continue;
+     }
+@@ -1175,5 +1388,9 @@
+     }
+   }
+ 
++ #if !defined (MDEPKG_NDEBUG)
++  EhcDbgSplitIntSummary (Ehc);
++ #endif
++
+   gBS->RestoreTPL (OldTpl);
+ }
+diff --git a/MdeModulePkg/Bus/Pci/EhciDxe/EhciUrb.h b/MdeModulePkg/Bus/Pci/EhciDxe/EhciUrb.h
+--- a/MdeModulePkg/Bus/Pci/EhciDxe/EhciUrb.h
++++ b/MdeModulePkg/Bus/Pci/EhciDxe/EhciUrb.h
+@@ -229,6 +229,24 @@
+   UINT32                             Result;
+   UINTN                              Completed; // completed data length
+   UINT8                              DataToggle;
++
++  //
++  // USBDBG (DEBUG builds, edk2-ui-patches 0027): split interrupt
++  // transfers, counted by EhcMonitorAsyncRequests and summed up every 5 s.
++  //
++  UINT64                             DbgLastDoneNs;
++  UINT64                             DbgMinGapNs;
++  UINT64                             DbgMaxGapNs;
++  UINT32                             DbgDone;       // qTD retired, any result
++  UINT32                             DbgEmpty;      // retired OK with 0 bytes
++  UINT32                             DbgErrors;     // retired with an error
++  UINT32                             DbgHalted;     // ... and the QH halted
++  UINT32                             DbgXactDone;   // retired after transaction errors (Cerr < 3)
++  UINT32                             DbgSplitLeft;  // retired qTD with C-prog-mask/S-bytes/FrameTag bits
++  UINT32                             DbgCerrPolls;  // polls of an active QH with Cerr < 3
++  UINT32                             DbgMmfPolls;   // polls of an active QH with Missed Micro-Frame
++  UINT32                             DbgMinCerr;
++  UINT32                             DbgErrorLines;
+ };
+ 
+ /**

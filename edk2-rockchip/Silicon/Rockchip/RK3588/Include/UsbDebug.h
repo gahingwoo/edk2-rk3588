@@ -9,7 +9,8 @@
  *    GUID  gRK3588DxeFormSetGuid {10f41c33-a468-42cd-85ee-7043213f73a3}
  *    Type  UINT32, attributes NV+BS+RT (so Windows can set it too)
  *
- *  OnScreenKeyboardDxe (edk2-extras) and XhciDxe (edk2-ui-patches 0025)
+ *  OnScreenKeyboardDxe (edk2-extras), XhciDxe (edk2-ui-patches 0025) and
+ *  EhciDxe (edk2-ui-patches 0027)
  *  read the same variable with their own copy of the name and the GUID.
  *  An absent or wrongly sized variable is 0: everything as built.
  *
@@ -30,6 +31,7 @@
 #define USB_DEBUG_NO_OSK         BIT1  // OnScreenKeyboardDxe: gone at EndOfDxe
 #define USB_DEBUG_NO_SS_EP0_FIX  BIT2  // XhciDxe: stock EP0 path (bcdUSB, Evaluate Context)
 #define USB_DEBUG_NO_LATENCY     BIT3  // RK3588Dxe: no TPL latency monitor timers
+#define USB_DEBUG_EHCI_PHASE0    BIT4  // EhciDxe: stock periodic placement (all interrupt QHs in frame 0)
 
 STATIC
 inline
