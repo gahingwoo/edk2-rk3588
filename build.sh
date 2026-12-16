@@ -155,6 +155,13 @@ function _build_fit() {
     ATF_LOADABLES=""
     ATF_INDEX=0
 
+    #
+    # A mainline SPL enters BL31 at the "firmware" image's entry, and when
+    # that has none, at the first loadable that has one: EDK2's.  Give
+    # atf-1 BL31's ELF entry point so that cannot happen.
+    #
+    BL31_ENTRY=$(python3 -c 'import struct,sys; d=open(sys.argv[1],"rb").read(32); print(hex(struct.unpack("<Q",d[24:32])[0]))' "${BL31}")
+
     for ATF_SEG in $(ls bl31_0x*.bin 2>/dev/null | sort); do
         ATF_ADDR="${ATF_SEG#bl31_}"
         ATF_ADDR="${ATF_ADDR%.bin}"
@@ -169,6 +176,11 @@ function _build_fit() {
 			os = "arm-trusted-firmware";
 			compression = "none";
 			load = <${ATF_ADDR}>;
+EOF
+        if [ ${ATF_INDEX} -eq 1 ] && [ -n "${IDBLOADER}" ]; then
+            printf '\t\t\tentry = <%s>;\n' "${BL31_ENTRY}" >> "${ATF_NODES}"
+        fi
+        cat >> "${ATF_NODES}" <<EOF
 			hash {
 				algo = "sha256";
 			};
@@ -197,7 +209,7 @@ EOF
     #
     EDK2_OS_SED="s,@EDK2_OS@,os = \"EDK2\";,"
     if [ -n "${IDBLOADER}" ]; then
-        EDK2_OS_SED="s,@EDK2_OS@,os = \"u-boot\";\n\t\t\tentry = <0x00200000>;,"
+        EDK2_OS_SED="s,@EDK2_OS@,os = \"u-boot\";,"
     fi
 
     sed -e "s,@DEVICE@,${DEVICE},g" \
@@ -253,10 +265,17 @@ function _pack_image() {
 
     #
     # A mainline SPL drops an image whose hash does not match and boots
-    # nothing.  Check the FIT in the final image the way it reads it.
+    # nothing.  Check the FIT in the final image the way it reads it, the
+    # entry points it hands to BL31 and BL33, and that nothing it loads
+    # lands on the SPL itself: its code at 0 (SPL_TEXT_BASE, SPL_MAX_SIZE)
+    # or its malloc, stack and BSS at 0x3c00000..0x3f88000
+    # (SPL_STACK_R_ADDR - SPL_STACK_R_MALLOC_SIMPLE_LEN up to
+    # SPL_BSS_START_ADDR + SPL_BSS_MAX_SIZE in the rk3588 defconfigs).
     #
     if [ -n "${IDBLOADER}" ]; then
         python3 ${ROOTDIR}/misc/check-fit.py ${WORKSPACE}/RK3588_NOR_FLASH.img 0x100000 \
+            --bl31 "${BL31_ENTRY}" --bl33 0x200000 \
+            --reserve 0x0:0x40000 --reserve 0x3c00000:0x3f88000 \
             || _error "FIT image hashes do not match the way a mainline SPL reads them"
     fi
 
