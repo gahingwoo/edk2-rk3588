@@ -598,18 +598,26 @@ I2cStartEnable (
 
   I2cWrite (I2cMasterContext, I2C_IPD, I2C_IPD_ALL_CLEAN);
   I2cWrite (I2cMasterContext, I2C_IEN, I2C_STARTIEN);
-  I2cWrite (I2cMasterContext, I2C_CON, I2C_CON_EN | I2C_CON_START | Con |I2cMasterContext->Config);
+  //
+  // ACTACK: stop the transfer when the target NAKs, which is what raises
+  // NAKRCV; without it the transfer to an absent address never finished
+  // and timed out instead (Linux's i2c-rk3x.c rk3x_i2c_start() sets it).
+  //
+  I2cWrite (I2cMasterContext, I2C_CON, I2C_CON_EN | I2C_CON_START | I2C_CON_ACTACK | Con | I2cMasterContext->Config);
 
   while (Timeout--) {
     if (I2cRead (I2cMasterContext, I2C_IPD) & I2C_STARTIPD) {
       I2cWrite (I2cMasterContext, I2C_IPD, I2C_STARTIPD);
+      // The START is out; take the bit back (rk3x_i2c_handle_start()).
+      I2cWrite (I2cMasterContext, I2C_CON, I2cRead (I2cMasterContext, I2C_CON) & ~I2C_CON_START);
       break;
     }
 
     MicroSecondDelay (1);
   }
 
-  if (Timeout <= 0) {
+  // Timeout is unsigned: it wraps to MAX_UINTN when the loop runs out.
+  if (Timeout == MAX_UINTN) {
     DEBUG ((DEBUG_ERROR, "I2C Send Start Bit Timeout\n"));
     I2cShowRegs (I2cMasterContext);
     return EFI_TIMEOUT;
@@ -630,7 +638,7 @@ I2cStop (
 
   I2cWrite (I2cMasterContext, I2C_IPD, I2C_IPD_ALL_CLEAN);
   I2cWrite (I2cMasterContext, I2C_CON, I2C_CON_EN | I2C_CON_STOP |I2cMasterContext->Config);
-  I2cWrite (I2cMasterContext, I2C_IEN, I2C_CON_STOP);
+  I2cWrite (I2cMasterContext, I2C_IEN, I2C_STOPIEN);
 
   while (TimeOut--) {
     if (I2cRead (I2cMasterContext, I2C_IPD) & I2C_STOPIPD) {
@@ -720,7 +728,7 @@ I2cReadOperation (
       * and first rx read need to send start bit.
       */
     if (SndChunk) {
-      Con |= I2C_CON_MOD (I2C_MODE_RX);
+      Con |= I2C_CON_MOD (I2C_MODE_RX) | I2C_CON_ACTACK;
       I2cWrite (I2cMasterContext, I2C_CON, Con | I2cMasterContext->Config);
     } else {
       Con   |= I2C_CON_MOD (I2C_MODE_TRX);
@@ -854,7 +862,7 @@ I2cWriteOperation (
       I2cWrite (
         I2cMasterContext,
         I2C_CON,
-        I2C_CON_EN |
+        I2C_CON_EN | I2C_CON_ACTACK |
         I2C_CON_MOD (I2C_MODE_TX) | I2cMasterContext->Config
         );
     }
@@ -929,6 +937,12 @@ I2cStartRequest (
 
   DEBUG ((DEBUG_VERBOSE, "I2cStartRequest.\n"));
 
+  // Before RaiseTPL: this return used to leave the TPL at TPL_HIGH_LEVEL.
+  if ((Count > 2) || ((Count == 2) && (RequestPacket->Operation->Flags & I2C_FLAG_READ))) {
+    DEBUG ((DEBUG_VERBOSE, "Not support more messages now, split them\n"));
+    return EFI_INVALID_PARAMETER;
+  }
+
   if (!AtRuntime) {
     // Disable (timer) interrupts.
     Tpl = gBS->RaiseTPL (TPL_HIGH_LEVEL);
@@ -940,11 +954,6 @@ I2cStartRequest (
     //
     // See: https://github.com/edk2-porting/edk2-rk3588/issues/70
     //
-  }
-
-  if ((Count > 2) || ((Count == 2) && (RequestPacket->Operation->Flags & I2C_FLAG_READ))) {
-    DEBUG ((DEBUG_VERBOSE, "Not support more messages now, split them\n"));
-    return EFI_INVALID_PARAMETER;
   }
 
   for (i = 0; i < Count; i++) {
@@ -981,6 +990,10 @@ I2cStartRequest (
     }
   }
 
+  //
+  // A STOP that does not show up is logged by I2cStop but not returned:
+  // the data went through, and every consumer has run without it so far.
+  //
   I2cStop (I2cMasterContext);
   I2cDisable (I2cMasterContext);
 
@@ -990,15 +1003,21 @@ I2cStartRequest (
     // TO-DO: See above.
   }
 
+  //
+  // A NAK (EFI_NO_RESPONSE) or a timeout is the caller's to see.  This
+  // used to return EFI_SUCCESS for both, and the caller took its untouched
+  // buffer for data.
+  //
   if (I2cStatus != NULL) {
-    *I2cStatus = EFI_SUCCESS;
+    *I2cStatus = Status;
   }
 
   if (Event != NULL) {
     gBS->SignalEvent (Event);
+    return EFI_SUCCESS;
   }
 
-  return EFI_SUCCESS;
+  return Status;
 }
 
 STATIC CONST EFI_GUID  DevGuid = I2C_GUID;
