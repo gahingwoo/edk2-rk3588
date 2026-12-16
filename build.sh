@@ -207,7 +207,31 @@ EOF
         -e "/@ATF_IMAGES@/d" \
         ${ROOTDIR}/misc/uefi_${SOC_L}.its > ${SOC_L}_${DEVICE}_EFI.its
     rm -f "${ATF_NODES}"
-    ${ROOTDIR}/misc/tools/${MACHINE_TYPE}/mkimage -f ${SOC_L}_${DEVICE}_EFI.its -E ${DEVICE}_EFI.itb
+    #
+    # Rockchip's mkimage puts external data 512-byte aligned after the tree
+    # but writes data-offset from its 4-byte aligned end, which only
+    # Rockchip's SPL accepts.  A mainline SPL reads it 0x7C bytes off and
+    # every hash fails, so its FIT is made by a mainline mkimage
+    # (MAINLINE_MKIMAGE, default the host's mkimage) and checked below.
+    #
+    FIT_MKIMAGE="${ROOTDIR}/misc/tools/${MACHINE_TYPE}/mkimage"
+    if [ -n "${IDBLOADER}" ]; then
+        FIT_MKIMAGE="${MAINLINE_MKIMAGE:-$(command -v mkimage)}"
+        [ -x "${FIT_MKIMAGE}" ] || _error "No mainline mkimage for the FIT (install u-boot-tools or set MAINLINE_MKIMAGE)"
+    fi
+    if [ -n "${IDBLOADER}" ]; then
+        #
+        # Mainline mkimage refuses nvdata, an image without data.  Build
+        # without it, 512-byte aligned (-B also pads the tree, and the SPL
+        # takes data-offset from the tree's end), then put nvdata back
+        # into that padding (misc/fit-nvdata.py).
+        #
+        python3 ${ROOTDIR}/misc/fit-nvdata.py strip ${SOC_L}_${DEVICE}_EFI.its ${SOC_L}_${DEVICE}_EFI_mainline.its || _error "fit-nvdata.py strip failed"
+        "${FIT_MKIMAGE}" -E -B 0x200 -f ${SOC_L}_${DEVICE}_EFI_mainline.its ${DEVICE}_EFI.itb || _error "mkimage failed"
+        python3 ${ROOTDIR}/misc/fit-nvdata.py add ${SOC_L}_${DEVICE}_EFI.its ${DEVICE}_EFI.itb || _error "fit-nvdata.py add failed"
+    else
+        "${FIT_MKIMAGE}" -f ${SOC_L}_${DEVICE}_EFI.its -E ${DEVICE}_EFI.itb || _error "mkimage failed"
+    fi
 
     popd
     echo " => FIT build done"
@@ -226,6 +250,16 @@ function _pack_image() {
     dd if=${WORKSPACE}/idblock.bin of=${WORKSPACE}/RK3588_NOR_FLASH.img bs=1K seek=32
     # FIT Image at 0x100000
     dd if=${WORKSPACE}/${DEVICE}_EFI.itb of=${WORKSPACE}/RK3588_NOR_FLASH.img bs=1K seek=1024
+
+    #
+    # A mainline SPL drops an image whose hash does not match and boots
+    # nothing.  Check the FIT in the final image the way it reads it.
+    #
+    if [ -n "${IDBLOADER}" ]; then
+        python3 ${ROOTDIR}/misc/check-fit.py ${WORKSPACE}/RK3588_NOR_FLASH.img 0x100000 \
+            || _error "FIT image hashes do not match the way a mainline SPL reads them"
+    fi
+
     cp ${WORKSPACE}/RK3588_NOR_FLASH.img ${ROOTDIR}/
 }
 
