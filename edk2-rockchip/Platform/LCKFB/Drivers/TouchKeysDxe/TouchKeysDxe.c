@@ -37,6 +37,11 @@
  *  and 0x814E has to be written back to 0 after every report.  Coordinates
  *  are the panel's native ones (800 x 1280 for the 10.1 inch screen).
  *
+ *  Windows gets the controller too, through the DSDT's \_SB.I2C5.TCH0 or
+ *  \_SB.I2C6.TCH0 (RKCP9271, woa-rockchip's gt9271 driver): the one on the
+ *  bus the controller answered on is made visible at ReadyToBoot, with the
+ *  address it answered at.  With no screen, Windows sees no touch device.
+ *
  *  Copyright (c) 2026, Ga Hing Woo <gahing@gahingwoo.com>
  *
  *  SPDX-License-Identifier: BSD-2-Clause-Patent
@@ -46,15 +51,20 @@
 #include <Uefi.h>
 #include <Guid/ConsoleInDevice.h>
 #include <Guid/EventGroup.h>
+#include <IndustryStandard/Acpi.h>
+#include <IndustryStandard/AcpiAml.h>
+#include <Library/AcpiLib.h>
 #include <Library/BaseMemoryLib.h>
 #include <Library/DebugLib.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/PcdLib.h>
+#include <Library/PrintLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiLib.h>
 #include <Library/DevicePathLib.h>
 #include <Library/UefiBootManagerLib.h>
 #include <Protocol/AbsolutePointer.h>
+#include <Protocol/AcpiSystemDescriptionTable.h>
 #include <Protocol/DevicePath.h>
 #include <Protocol/GraphicsOutput.h>
 #include <Protocol/LoadedImage.h>
@@ -823,6 +833,130 @@ TouchFindMaster (
   return Master;
 }
 
+//
+// The DSDT's touch device for bus N (TaishanPi4M/AcpiTables/Dsdt.asl,
+// \_SB.I2CN.TCH0) is hidden by "Name (TCNP, 0)" and addressed through
+// "Name (TCNA, 0x5D)".  At ReadyToBoot (the DSDT is installed at EndOfDxe,
+// and the order of two such callbacks is not fixed) the flag's ZeroOp is
+// turned into a OneOp and, if the controller answered elsewhere, the
+// address byte is replaced; then the checksum.  Nothing else in the table is
+// touched, and a name that is not found as expected leaves it alone.
+//
+STATIC
+BOOLEAN
+TouchAcpiPatch (
+  IN OUT EFI_ACPI_DESCRIPTION_HEADER  *Dsdt,
+  IN     CONST CHAR8                  *Name,
+  IN     UINT8                        ExpectedOp,
+  IN     UINT8                        ExpectedValue,
+  IN     UINT8                        NewValue
+  )
+{
+  UINT8  *Aml;
+  UINTN  Index;
+  UINTN  At;
+
+  Aml = (UINT8 *)Dsdt;
+  for (Index = sizeof (EFI_ACPI_DESCRIPTION_HEADER);
+       Index + 3 + AML_NAME_SEG_SIZE < Dsdt->Length;
+       Index++)
+  {
+    if ((Aml[Index] != AML_NAME_OP) ||
+        (CompareMem (&Aml[Index + 1], Name, AML_NAME_SEG_SIZE) != 0))
+    {
+      continue;
+    }
+
+    At = Index + 1 + AML_NAME_SEG_SIZE;
+    if (ExpectedOp == AML_BYTE_PREFIX) {
+      //
+      // "Name (TCNA, 0x5D)": BytePrefix and the value.
+      //
+      if ((Aml[At] != AML_BYTE_PREFIX) || (Aml[At + 1] != ExpectedValue)) {
+        continue;
+      }
+
+      Aml[At + 1] = NewValue;
+    } else {
+      //
+      // "Name (TCNP, 0)": a single ZeroOp, turned into a OneOp.
+      //
+      if (Aml[At] != ExpectedOp) {
+        continue;
+      }
+
+      Aml[At] = NewValue;
+    }
+
+    return TRUE;
+  }
+
+  return FALSE;
+}
+
+STATIC
+VOID
+EFIAPI
+TouchReadyToBoot (
+  IN EFI_EVENT  Event,
+  IN VOID       *Context
+  )
+{
+  EFI_STATUS                   Status;
+  EFI_ACPI_SDT_PROTOCOL        *AcpiSdt;
+  EFI_ACPI_DESCRIPTION_HEADER  *Dsdt;
+  UINTN                        TableIndex;
+  UINTN                        TableKey;
+  CHAR8                        Flag[AML_NAME_SEG_SIZE + 1];
+  CHAR8                        Addr[AML_NAME_SEG_SIZE + 1];
+  BOOLEAN                      Shown;
+  BOOLEAN                      Moved;
+
+  gBS->CloseEvent (Event);
+
+  Status = gBS->LocateProtocol (&gEfiAcpiSdtProtocolGuid, NULL, (VOID **)&AcpiSdt);
+  if (EFI_ERROR (Status)) {
+    DEBUG ((DEBUG_INFO, "TouchKeys: no ACPI, nothing to tell the OS\n"));
+    return;
+  }
+
+  TableIndex = 0;
+  Status     = AcpiLocateTableBySignature (
+                 AcpiSdt,
+                 EFI_ACPI_6_3_DIFFERENTIATED_SYSTEM_DESCRIPTION_TABLE_SIGNATURE,
+                 &TableIndex,
+                 &Dsdt,
+                 &TableKey
+                 );
+  if (EFI_ERROR (Status)) {
+    DEBUG ((DEBUG_INFO, "TouchKeys: no DSDT (%r)\n", Status));
+    return;
+  }
+
+  AsciiSPrint (Flag, sizeof (Flag), "TC%uP", mBus % 10);
+  AsciiSPrint (Addr, sizeof (Addr), "TC%uA", mBus % 10);
+
+  Moved = TRUE;
+  if (mAddress != 0x5D) {
+    Moved = TouchAcpiPatch (Dsdt, Addr, AML_BYTE_PREFIX, 0x5D, mAddress);
+  }
+
+  Shown = Moved && TouchAcpiPatch (Dsdt, Flag, AML_ZERO_OP, 0, AML_ONE_OP);
+  if (Shown || (mAddress != 0x5D)) {
+    AcpiUpdateChecksum ((UINT8 *)Dsdt, Dsdt->Length);
+  }
+
+  DEBUG ((
+    DEBUG_INFO,
+    "TouchKeys: DSDT %a %a, touch screen at I2C%u 0x%02x %a the OS\n",
+    Flag,
+    Shown ? "= 1" : "not found",
+    mBus,
+    mAddress,
+    Shown ? "shown to" : "NOT shown to"
+    ));
+}
+
 /**
   The OS takes over: no more I2C traffic, no more keys.
 **/
@@ -893,6 +1027,7 @@ TouchGopInstalled (
   UINT16                       Setting;
   ROCKCHIP_DSI_PANEL_PROTOCOL  *Panel;
   EFI_EVENT                    ExitEvent;
+  EFI_EVENT                    ReadyToBootEvent;
   EFI_HANDLE                   GopHandle;
   UINTN                        Size;
 
@@ -932,6 +1067,18 @@ TouchGopInstalled (
     DEBUG ((DEBUG_INFO, "TouchKeys: no Goodix controller at I2C%u 0x%02x (%r)\n", mBus, mAddress, Status));
     mMaster = NULL;
     return;
+  }
+
+  Status = gBS->CreateEventEx (
+                  EVT_NOTIFY_SIGNAL,
+                  TPL_CALLBACK,
+                  TouchReadyToBoot,
+                  NULL,
+                  &gEfiEventReadyToBootGuid,
+                  &ReadyToBootEvent
+                  );
+  if (EFI_ERROR (Status)) {
+    DEBUG ((DEBUG_ERROR, "TouchKeys: no ReadyToBoot event, the OS will not see the touch screen: %r\n", Status));
   }
 
   //

@@ -78,5 +78,77 @@ DefinitionBlock ("Dsdt.aml", "DSDT", 2, "RKCP  ", "RK3588  ", 2)
     Scope (I2C4) {
       include ("Es8388.asl")
     }
+
+    //
+    // Goodix GT9271/GT911, the touch controller of LCKFB's 800x1280 MIPI DSI
+    // screen, one per DSI connector: DSI1 on I2C5 (INT GPIO4_B4, RST
+    // GPIO4_A2), DSI0 on I2C6 (INT GPIO3_C0, RST GPIO1_A7).  For
+    // woa-rockchip's gt9271 driver (RKCP9271), as on the TaishanPi 3M.
+    //
+    // Only the firmware knows whether a screen is attached, so each device
+    // is hidden until TouchKeysDxe, having found the controller of the
+    // screen the GOP draws on, patches its flag (TC5P or TC6P, "Name (x,
+    // 0)", one ZeroOp turned into a OneOp) in the installed DSDT at
+    // ReadyToBoot, and the address byte (TC5A or TC6A, 0x5D) if the
+    // controller answered elsewhere.  Keep both as plain Names.
+    //
+    // The firmware's panel detection (Tspi4mDsiPanel.c) resets the chip so
+    // that it latches 0x5d, leaves RST released and INT an input with the
+    // SoC pull-up; nothing resets it after that.  Reset is not declared:
+    // the GT9xx reset sequence also picks the address from the INT level,
+    // and the Windows driver does not reset the chip.  Coordinates are the
+    // panel's native portrait ones.
+    //
+    Scope (I2C5) {
+      Device (TCH0) {
+        Name (_HID, "RKCP9271")
+        Name (_UID, 0)
+        Name (TC5P, 0)
+        Name (TC5A, 0x5D)
+        Method (_CRS, 0, Serialized) {
+          Name (RBUF, ResourceTemplate () {
+            I2cSerialBusV2 (0x005d, ControllerInitiated, 400000,
+                            AddressingMode7Bit, "\\_SB.I2C5",
+                            0x00, ResourceConsumer, TI2C, Exclusive,)
+            GpioInt (Edge, ActiveLow, Exclusive, PullUp, 0, "\\_SB.GPI4") { GPIO_PIN_PB4 }
+          })
+          CreateWordField (RBUF, TI2C._ADR, TADR)
+          Store (TC5A, TADR)
+          Return (RBUF)
+        }
+        Method (_STA) {
+          If (TC5P) {
+            Return (0xf)
+          }
+          Return (0x0)
+        }
+      }
+    }
+
+    Scope (I2C6) {
+      Device (TCH0) {
+        Name (_HID, "RKCP9271")
+        Name (_UID, 1)
+        Name (TC6P, 0)
+        Name (TC6A, 0x5D)
+        Method (_CRS, 0, Serialized) {
+          Name (RBUF, ResourceTemplate () {
+            I2cSerialBusV2 (0x005d, ControllerInitiated, 400000,
+                            AddressingMode7Bit, "\\_SB.I2C6",
+                            0x00, ResourceConsumer, TI2C, Exclusive,)
+            GpioInt (Edge, ActiveLow, Exclusive, PullUp, 0, "\\_SB.GPI3") { GPIO_PIN_PC0 }
+          })
+          CreateWordField (RBUF, TI2C._ADR, TADR)
+          Store (TC6A, TADR)
+          Return (RBUF)
+        }
+        Method (_STA) {
+          If (TC6P) {
+            Return (0xf)
+          }
+          Return (0x0)
+        }
+      }
+    }
   }
 }

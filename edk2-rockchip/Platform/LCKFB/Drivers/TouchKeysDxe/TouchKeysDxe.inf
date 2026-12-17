@@ -22,12 +22,14 @@
   TouchKeys.h
 
 [Packages]
+  EmbeddedPkg/EmbeddedPkg.dec
   MdePkg/MdePkg.dec
   MdeModulePkg/MdeModulePkg.dec
   Silicon/Rockchip/RockchipPkg.dec
   Silicon/Rockchip/RK3588/RK3588.dec
 
 [LibraryClasses]
+  AcpiLib
   BaseLib
   BaseMemoryLib
   DebugLib
@@ -38,9 +40,11 @@
   UefiBootServicesTableLib
   UefiDriverEntryPoint
   UefiLib
+  PrintLib
 
 [Protocols]
   gEfiAbsolutePointerProtocolGuid       ## PRODUCES
+  gEfiAcpiSdtProtocolGuid               ## SOMETIMES_CONSUMES
   gEfiDevicePathProtocolGuid            ## PRODUCES
   gEfiGraphicsOutputProtocolGuid        ## NOTIFY
   gEfiLoadedImageProtocolGuid           ## CONSUMES
@@ -53,6 +57,7 @@
 [Guids]
   gEfiConsoleInDeviceGuid               ## PRODUCES
   gEfiEventExitBootServicesGuid
+  gEfiEventReadyToBootGuid
 
 [Pcd]
   gRK3588TokenSpaceGuid.PcdDisplayRotation
