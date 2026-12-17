@@ -217,14 +217,6 @@
   #
   gRockchipTokenSpaceGuid.PcdDsiRegisterDump|TRUE
 
-  #
-  # First board test: DSI1 (where the screen is) counts as attached even if
-  # its touch probe fails, so the link and the panel are tested on their
-  # own; the probe still runs and logs. HDMI is then never chosen while
-  # this is set: back to 0 once detection is verified.
-  #
-  gRockchipTokenSpaceGuid.PcdDsiPanelForcePresent|0x2
-
 ################################################################################
 #
 # Components Section - list of all EDK II Modules needed by this Platform.

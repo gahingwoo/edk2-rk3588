@@ -622,6 +622,8 @@ Tspi4mDsiPanelProbe (
     },                                                                \
     .Prepare     = Tspi4mDsiPanelPrepare,                             \
     .Detect      = Tspi4mDsiPanelDetect,                              \
+    /* overlay: rotation = <270>, landscape is the panel's left side up */ \
+    .Rotation    = 270,                                               \
   }
 
 STATIC TSPI4M_DSI_SCREEN  mTspi4mDsiScreens[] = {
