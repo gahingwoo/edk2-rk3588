@@ -57,6 +57,79 @@ OhciGetCapability (
   return EFI_SUCCESS;
 }
 
+//
+// HcControl, HcCommandStatus and HcFmInterval bits (OHCI 7.1.2, 7.1.3, 7.3.1).
+//
+#define OHCI_CTRL_CBSR_4_1          0x3
+#define OHCI_CTRL_PLE               BIT2
+#define OHCI_CTRL_IE                BIT3
+#define OHCI_CTRL_CLE               BIT4
+#define OHCI_CTRL_BLE               BIT5
+#define OHCI_CTRL_HCFS_MASK         (BIT6 | BIT7)
+#define OHCI_CTRL_HCFS_RESET        0
+#define OHCI_CTRL_HCFS_OPERATIONAL  BIT7
+#define OHCI_CTRL_RWC               BIT9
+#define OHCI_CS_HCR                 BIT0
+#define OHCI_FI                     0x2EDF
+#define OHCI_FSMPS                  0x2778
+#define OHCI_FI_FIT                 BIT31
+#define OHCI_LS_THRESHOLD           0x628
+
+/**
+  Stop the controller walking any list and put it in UsbReset, with every
+  interrupt disabled and acknowledged. A controller that was Operational
+  is given one frame with the lists off first, so that it lets go of the
+  ED and TD it was working on before they may be freed (OHCI 5.2.7.1.2).
+
+  @param  Ohc   OHCI private data
+**/
+STATIC
+VOID
+OhciHalt (
+  IN USB_OHCI_HC_DEV  *Ohc
+  )
+{
+  UINT32  Control;
+
+  Control = OhciGetOperationalReg (Ohc, HC_CONTROL);
+  OhciSetOperationalReg (Ohc, HC_INTERRUPT_DISABLE, 0xFFFFFFFF);
+  if ((Control & OHCI_CTRL_HCFS_MASK) == OHCI_CTRL_HCFS_OPERATIONAL) {
+    OhciSetOperationalReg (
+      Ohc,
+      HC_CONTROL,
+      Control & ~(OHCI_CTRL_PLE | OHCI_CTRL_IE | OHCI_CTRL_CLE | OHCI_CTRL_BLE)
+      );
+    gBS->Stall (2000);
+  }
+
+  OhciSetOperationalReg (Ohc, HC_CONTROL, (Control & OHCI_CTRL_RWC) | OHCI_CTRL_HCFS_RESET);
+  OhciSetOperationalReg (Ohc, HC_INTERRUPT_STATUS, 0xFFFFFFFF);
+}
+
+/**
+  Clear the HCCA: the controller writes the frame number and the done head
+  there and reads the interrupt table, and freshly allocated pages hold
+  whatever was there before (0xAF free-pool fill in DEBUG builds).
+
+  @param  Ohc   OHCI private data
+**/
+STATIC
+VOID
+OhciZeroHcca (
+  IN USB_OHCI_HC_DEV  *Ohc
+  )
+{
+  volatile UINT32  *Word;
+  UINTN            Index;
+
+  Word = (volatile UINT32 *)Ohc->HccaMemoryBlock;
+  for (Index = 0; Index < sizeof (HCCA_MEMORY_BLOCK) / sizeof (UINT32); Index++) {
+    Word[Index] = 0;
+  }
+
+  MemoryFence ();
+}
+
 /**
   Provides software reset for the USB host controller.
 
@@ -86,8 +159,7 @@ OhciReset (
   USB_OHCI_HC_DEV  *Ohc;
   UINT8            Index;
   UINT8            NumOfPorts;
-  UINT32           PowerOnGoodTime;
-  UINT32           Data32;
+  UINT32           FmInterval;
   BOOLEAN          Flag = FALSE;
 
   if ((Attributes & ~(EFI_USB_HC_RESET_GLOBAL | EFI_USB_HC_RESET_HOST_CONTROLLER)) != 0) {
@@ -97,59 +169,82 @@ OhciReset (
   Status = EFI_SUCCESS;
   Ohc    = USB_OHCI_HC_DEV_FROM_THIS (This);
 
+  //
+  // OHCI 5.1.1: take the controller to UsbReset with every list off and
+  // every interrupt off and acknowledged before anything it walks changes.
+  // A controller left Operational (by an earlier owner, or before this
+  // function used to rebuild the schedule under a running controller)
+  // would otherwise go on reading EDs and TDs while they are freed.
+  //
+  OhciHalt (Ohc);
+
+  OhciFreeIntTransferMemory (Ohc);
+  OhciZeroHcca (Ohc);
+  Status = OhciInitializeInterruptList (Ohc);
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+
+  if ((Attributes & EFI_USB_HC_RESET_GLOBAL) != 0) {
+    //
+    // USB reset signalling on the bus for 50 ms (OHCI 7.1.2, TDRSTR).
+    //
+    gBS->Stall (50 * 1000);
+  }
+
   if ((Attributes & EFI_USB_HC_RESET_HOST_CONTROLLER) != 0) {
-    Status = OhciSetHcCommandStatus (Ohc, HC_RESET, HC_RESET);
-    if (EFI_ERROR (Status)) {
-      return EFI_DEVICE_ERROR;
-    }
-
-    //
-    // Wait for host controller reset.
-    //
-    PowerOnGoodTime = 50;
-    do {
-      gBS->Stall (1 * 1000);
-      Data32 = OhciGetOperationalReg (Ohc, HC_COMMAND_STATUS);
-      if (EFI_ERROR (Status)) {
-        return EFI_DEVICE_ERROR;
-      }
-
-      if ((Data32 & HC_RESET) == 0) {
+    OhciSetOperationalReg (Ohc, HC_COMMAND_STATUS, OHCI_CS_HCR);
+    for (Index = 0; Index < 100; Index++) {
+      if ((OhciGetOperationalReg (Ohc, HC_COMMAND_STATUS) & OHCI_CS_HCR) == 0) {
         Flag = TRUE;
         break;
       }
-    } while (PowerOnGoodTime--);
+
+      gBS->Stall (1);
+    }
 
     if (!Flag) {
       return EFI_DEVICE_ERROR;
     }
+
+    //
+    // The controller is in UsbSuspend now and must be Operational within
+    // 2 ms: only register writes from here to the HcControl write below.
+    //
   }
 
-  OhciFreeIntTransferMemory (Ohc);
-  Status = OhciInitializeInterruptList (Ohc);
-  OhciSetFrameInterval (Ohc, FRAME_INTERVAL, 0x2edf);
-  if ((Attributes &  EFI_USB_HC_RESET_GLOBAL) != 0) {
-    Status = OhciSetHcControl (Ohc, HC_FUNCTIONAL_STATE, HC_STATE_RESET);
-    if (EFI_ERROR (Status)) {
-      return EFI_DEVICE_ERROR;
-    }
-
-    gBS->Stall (50 * 1000);
+  FmInterval = OhciGetOperationalReg (Ohc, HC_FRM_INTERVAL);
+  OhciSetOperationalReg (Ohc, HC_HCCA, (UINT32)(UINTN)Ohc->HccaMemoryBlock);
+  OhciSetOperationalReg (Ohc, HC_CONTROL_HEAD, 0);
+  OhciSetOperationalReg (Ohc, HC_CONTROL_CURRENT_PTR, 0);
+  OhciSetOperationalReg (Ohc, HC_BULK_HEAD, 0);
+  OhciSetOperationalReg (Ohc, HC_BULK_CURRENT_PTR, 0);
+  OhciSetOperationalReg (
+    Ohc,
+    HC_FRM_INTERVAL,
+    ((FmInterval & OHCI_FI_FIT) ^ OHCI_FI_FIT) | (OHCI_FSMPS << 16) | OHCI_FI
+    );
+  OhciSetOperationalReg (Ohc, HC_PERIODIC_START, OHCI_FI * 9 / 10);
+  OhciSetOperationalReg (Ohc, HC_LS_THREASHOLD, OHCI_LS_THRESHOLD);
+  OhciSetOperationalReg (Ohc, HC_INTERRUPT_STATUS, 0xFFFFFFFF);
+  OhciSetOperationalReg (
+    Ohc,
+    HC_CONTROL,
+    (OhciGetOperationalReg (Ohc, HC_CONTROL) & OHCI_CTRL_RWC) | OHCI_CTRL_CBSR_4_1 |
+    OHCI_CTRL_PLE | OHCI_CTRL_CLE | OHCI_CTRL_BLE | OHCI_CTRL_HCFS_OPERATIONAL
+    );
+  //
+  // Some controllers take the frame interval only once operational.
+  //
+  if ((OhciGetOperationalReg (Ohc, HC_FRM_INTERVAL) & 0x3FFF) != OHCI_FI) {
+    OhciSetOperationalReg (Ohc, HC_FRM_INTERVAL, (OHCI_FSMPS << 16) | OHCI_FI);
   }
 
   //
-  // Initialize host controller operational registers
+  // Root hub
   //
-  OhciSetFrameInterval (Ohc, FS_LARGEST_DATA_PACKET, 0x2778);
-  OhciSetFrameInterval (Ohc, FRAME_INTERVAL, 0x2edf);
-  OhciSetPeriodicStart (Ohc, 0x2a2f);
-  OhciSetHcControl (Ohc, CONTROL_BULK_RATIO, 0x3);
-  OhciSetHcCommandStatus (Ohc, CONTROL_LIST_FILLED | BULK_LIST_FILLED, 0);
   OhciSetRootHubDescriptor (Ohc, RH_PSWITCH_MODE, 0);
   OhciSetRootHubDescriptor (Ohc, RH_NO_PSWITCH | RH_NOC_PROT, 1);
-  // OhciSetRootHubDescriptor (Hc, RH_PSWITCH_MODE | RH_NO_PSWITCH, 0);
-  // OhciSetRootHubDescriptor (Hc, RH_PSWITCH_MODE | RH_NOC_PROT, 1);
-
   OhciSetRootHubDescriptor (Ohc, RH_DEV_REMOVABLE, 0);
   OhciSetRootHubDescriptor (Ohc, RH_PORT_PWR_CTRL_MASK, 0xffff);
   OhciSetRootHubStatus (Ohc, RH_LOCAL_PSTAT_CHANGE);
@@ -162,22 +257,32 @@ OhciReset (
     }
   }
 
-  OhciSetMemoryPointer (Ohc, HC_HCCA, Ohc->HccaMemoryBlock);
-  OhciSetMemoryPointer (Ohc, HC_CONTROL_HEAD, NULL);
-  OhciSetMemoryPointer (Ohc, HC_BULK_HEAD, NULL);
-  OhciSetHcControl (Ohc, PERIODIC_ENABLE | CONTROL_ENABLE | BULK_ENABLE, 1); /*ISOCHRONOUS_ENABLE*/
-  OhciSetHcControl (Ohc, HC_FUNCTIONAL_STATE, HC_STATE_OPERATIONAL);
-
   //
   // Wait till first SOF occurs, and then clear it
   //
-  while (OhciGetHcInterruptStatus (Ohc, START_OF_FRAME) == 0) {
+  for (Index = 0; Index < 100; Index++) {
+    if (OhciGetHcInterruptStatus (Ohc, START_OF_FRAME) != 0) {
+      break;
+    }
+
+    gBS->Stall (100);
   }
 
   OhciClearInterruptStatus (Ohc, START_OF_FRAME);
   gBS->Stall (1000);
 
-  return Status;
+  DEBUG ((
+    DEBUG_INFO,
+    "OhciReset: 0x%x (attributes 0x%x): HcControl 0x%x FmInterval 0x%x PeriodicStart 0x%x HCCA 0x%x\n",
+    Ohc->UsbHcBaseAddress,
+    Attributes,
+    OhciGetOperationalReg (Ohc, HC_CONTROL),
+    OhciGetOperationalReg (Ohc, HC_FRM_INTERVAL),
+    OhciGetOperationalReg (Ohc, HC_PERIODIC_START),
+    OhciGetOperationalReg (Ohc, HC_HCCA)
+    ));
+
+  return EFI_SUCCESS;
 }
 
 /**
@@ -2112,9 +2217,7 @@ OhciCleanDevUp (
   //
   // Stop the host controller
   //
-  OhciSetHcControl (Ohc, PERIODIC_ENABLE | CONTROL_ENABLE | ISOCHRONOUS_ENABLE | BULK_ENABLE, 0);
-  This->Reset (This, EFI_USB_HC_RESET_GLOBAL);
-  This->SetState (This, EfiUsbHcStateHalt);
+  OhciHalt (Ohc);
 
   //
   // Free resources
@@ -2141,19 +2244,15 @@ OhcExitBootService (
   VOID       *Context
   )
 {
-  USB_OHCI_HC_DEV       *Ohc;
-  EFI_USB2_HC_PROTOCOL  *Usb2Hc;
+  USB_OHCI_HC_DEV  *Ohc;
 
   Ohc = (USB_OHCI_HC_DEV *)Context;
 
-  Usb2Hc = &Ohc->Usb2Hc;
   //
-  // Stop the Host Controller
+  // Stop the Host Controller.
+  // Halt only: no memory may be allocated or freed here.
   //
-  // OhciStopHc (Ohc, OHC_GENERIC_TIMEOUT);
-  OhciSetHcControl (Ohc, PERIODIC_ENABLE | CONTROL_ENABLE | ISOCHRONOUS_ENABLE | BULK_ENABLE, 0);
-  Usb2Hc->Reset (Usb2Hc, EFI_USB_HC_RESET_GLOBAL);
-  Usb2Hc->SetState (Usb2Hc, EfiUsbHcStateHalt);
+  OhciHalt (Ohc);
 
   return;
 }
