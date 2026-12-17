@@ -1,6 +1,6 @@
 ## @file
-#  "Restart into UEFI firmware settings" from an OS on boards whose variable
-#  store is on the boot disk.
+#  Creates OsIndications, so that an OS can ask for the firmware settings
+#  (Windows: shutdown /r /fw), and logs what the OS will find.
 #
 #  Copyright (c) 2026, Ga Hing Woo <gahing@gahingwoo.com>
 #
@@ -11,7 +11,7 @@
   INF_VERSION                    = 0x0001001A
   BASE_NAME                      = BootToFwUiDxe
   FILE_GUID                      = 3b7e0f5c-6a2d-4c8e-9f41-d2a85b16c7e3
-  MODULE_TYPE                    = DXE_RUNTIME_DRIVER
+  MODULE_TYPE                    = DXE_DRIVER
   VERSION_STRING                 = 1.0
   ENTRY_POINT                    = BootToFwUiDxeInitialize
 
@@ -20,30 +20,17 @@
 
 [Packages]
   MdePkg/MdePkg.dec
-  MdeModulePkg/MdeModulePkg.dec
-  Silicon/Rockchip/RockchipPkg.dec
 
 [LibraryClasses]
-  BaseLib
-  BaseMemoryLib
   DebugLib
-  DxeServicesTableLib
-  IoLib
-  PcdLib
   UefiBootServicesTableLib
   UefiDriverEntryPoint
   UefiLib
-  UefiRuntimeLib
   UefiRuntimeServicesTableLib
 
 [Guids]
   gEfiGlobalVariableGuid
   gEfiEventReadyToBootGuid
-  gEfiEventVirtualAddressChangeGuid
-
-[Pcd]
-  gRockchipTokenSpaceGuid.PcdBootToFwUiFlagRegister
-  gRockchipTokenSpaceGuid.PcdBootToFwUiResetStatusRegister
 
 [Depex]
   gEfiVariableArchProtocolGuid AND gEfiVariableWriteArchProtocolGuid

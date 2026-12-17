@@ -184,25 +184,6 @@
 ################################################################################
 
 [PcdsFixedAtBuild.common]
-  #
-  # BootToFwUiDxe: PMU1_GRF_OS_REG6. The reset an OS does (PSCI
-  # SYSTEM_RESET, TF-A's first global reset, CRU_GLB_SRST_FST) clears
-  # PMU0 GRF, as the board showed with PMU0_GRF_OS_REG8/9; TF-A's
-  # system_reset_init holds PMU1 GRF over it (PMU1GRF_SOC_CON(7) =
-  # 0x30003000, "pmu1_grf pmu1_ioc hold").  Of the PMU1 GRF OS registers
-  # (0x200 + 4n, n = 0..7), 2 to 5 carry the DRAM size (U-Boot
-  # sdram_rk3588.c os_reg[2] and [4], SdramLib 0x208..0x214); neither the
-  # open TF-A built here, the mainline SPL, SdramLib nor the vendor kernel
-  # uses 6.  (Rockchip's binary BL31 mentions 0xfd58a218 once and
-  # 0xfd58a21c seven times: do not use these with that BL31.)
-  #
-  gRockchipTokenSpaceGuid.PcdBootToFwUiFlagRegister|0xFD58A218
-
-  #
-  # BootToFwUiDxe logs it at boot: PMU1_GRF_RST_STS, what the last reset was.
-  #
-  gRockchipTokenSpaceGuid.PcdBootToFwUiResetStatusRegister|0xFD58A230
-
   # System Memory (1GB)
   gArmTokenSpaceGuid.PcdSystemMemoryBase|0x00000000
   gArmTokenSpaceGuid.PcdSystemMemorySize|0x40000000
