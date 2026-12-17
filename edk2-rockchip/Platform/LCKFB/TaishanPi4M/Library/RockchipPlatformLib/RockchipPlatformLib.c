@@ -240,6 +240,16 @@ I2cIomux (
       GpioPinSetFunction (1, GPIO_PIN_PA3, 9); // i2c4_scl_m3
       GpioPinSetFunction (1, GPIO_PIN_PA2, 9); // i2c4_sda_m3
       break;
+    case 5:
+      /* touch controller of a screen on DSI1 */
+      GpioPinSetFunction (4, GPIO_PIN_PA6, 9); // i2c5_scl_m2
+      GpioPinSetFunction (4, GPIO_PIN_PA7, 9); // i2c5_sda_m2
+      break;
+    case 6:
+      /* touch controller of a screen on DSI0 */
+      GpioPinSetFunction (4, GPIO_PIN_PB1, 9); // i2c6_scl_m3
+      GpioPinSetFunction (4, GPIO_PIN_PB0, 9); // i2c6_sda_m3
+      break;
     default:
       break;
   }
@@ -496,6 +506,13 @@ AudioAmpInit (
   }
 }
 
+/* Tspi4mDsiPanel.c */
+VOID
+EFIAPI
+AttachTspi4mDsiPanels (
+  VOID
+  );
+
 VOID
 EFIAPI
 PlatformEarlyInit (
@@ -504,4 +521,5 @@ PlatformEarlyInit (
 {
   GpioPinSetFunction (0, GPIO_PIN_PB2, 0); // jdet
   AudioAmpInit ();
+  AttachTspi4mDsiPanels ();
 }

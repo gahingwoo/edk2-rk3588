@@ -85,9 +85,11 @@
   #  i2c0 0x42, 0x43: RK8602/RK8603 vdd_cpu_big0/1_s0
   #  i2c1 0x42: RK8602 vdd_npu_s0 (NPU option, RK3588Dxe Npu.c)
   #  i2c4 0x11: ES8388 codec
-  gRockchipTokenSpaceGuid.PcdI2cSlaveAddresses|{ 0x42, 0x43, 0x42, 0x11 }
-  gRockchipTokenSpaceGuid.PcdI2cSlaveBuses|{ 0x0, 0x0, 0x1, 0x4 }
-  gRockchipTokenSpaceGuid.PcdI2cSlaveBusesRuntimeSupport|{ FALSE, FALSE, FALSE, FALSE }
+  #  i2c6 0x5d, i2c5 0x5d: GT911 touch of a screen on DSI0, DSI1; the
+  #    firmware asks it whether the screen is there (Tspi4mDsiPanel.c)
+  gRockchipTokenSpaceGuid.PcdI2cSlaveAddresses|{ 0x42, 0x43, 0x42, 0x11, 0x5d, 0x5d }
+  gRockchipTokenSpaceGuid.PcdI2cSlaveBuses|{ 0x0, 0x0, 0x1, 0x4, 0x6, 0x5 }
+  gRockchipTokenSpaceGuid.PcdI2cSlaveBusesRuntimeSupport|{ FALSE, FALSE, FALSE, FALSE, FALSE, FALSE }
   gRockchipTokenSpaceGuid.PcdRk860xRegulatorAddresses|{ 0x42, 0x43, 0x42 }
   gRockchipTokenSpaceGuid.PcdRk860xRegulatorBuses|{ 0x0, 0x0, 0x1 }
   gRockchipTokenSpaceGuid.PcdRk860xRegulatorTags|{ $(SCMI_CLK_CPUB01), $(SCMI_CLK_CPUB23), $(SCMI_CLK_NPU) }
@@ -192,11 +194,28 @@
   #
   # Display support flags and default values
   #
+  # The 10.1 inch LCKFB MIPI DSI screen on either DSI connector
+  # (Library/RockchipPlatformLib/Tspi4mDsiPanel.c) comes first: a screen
+  # whose touch controller answers is the display, and HDMI/DP is used
+  # when there is none. The firmware drives one connector at a time on
+  # one video port (VP2), so with a screen attached HDMI stays dark;
+  # putting HDMI first in setup's order makes a connected monitor win.
+  # ("Duplicate Output" would send the panel's 800x1280 timing to HDMI.)
+  #
   gRK3588TokenSpaceGuid.PcdDisplayConnectors|{CODE({
+    VOP_OUTPUT_IF_MIPI0,
+    VOP_OUTPUT_IF_MIPI1,
     VOP_OUTPUT_IF_HDMI0,
     VOP_OUTPUT_IF_HDMI1,
     VOP_OUTPUT_IF_DP0
   })}
+
+  #
+  # DSI bring-up: print the DSI host, DCPHY, GRF and CRU registers after
+  # the link is enabled (DwMipiDsi2Lib). Turn off once the screen is
+  # verified on the board.
+  #
+  gRockchipTokenSpaceGuid.PcdDsiRegisterDump|TRUE
 
 ################################################################################
 #

@@ -32,9 +32,16 @@
   GpioLib
   PWMLib
   TimerLib
+  UefiBootServicesTableLib
+
+[Protocols]
+  gRockchipDsiPanelProtocolGuid
+  gEfiI2cMasterProtocolGuid
+  gEfiDevicePathProtocolGuid
 
 [Sources.common]
   RockchipPlatformLib.c
+  Tspi4mDsiPanel.c
 
 [FixedPcd]
   gRK3588TokenSpaceGuid.PcdAudioAmpEnableMask
