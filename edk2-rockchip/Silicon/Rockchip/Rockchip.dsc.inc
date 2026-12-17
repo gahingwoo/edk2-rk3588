@@ -574,6 +574,11 @@ FspiLib|Silicon/Rockchip/Library/FspiLib/FspiLib.inf
   Silicon/Rockchip/Drivers/RuntimeServicesManagerDxe/RuntimeServicesManagerDxe.inf
 
   #
+  # "Restart into UEFI firmware settings" from an OS
+  #
+  Silicon/Rockchip/Drivers/BootToFwUiDxe/BootToFwUiDxe.inf
+
+  #
   # Status LED support
   #
 !if $(RK_STATUS_LED_ENABLE) == TRUE

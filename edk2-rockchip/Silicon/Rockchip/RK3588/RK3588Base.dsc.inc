@@ -184,6 +184,14 @@
 ################################################################################
 
 [PcdsFixedAtBuild.common]
+  #
+  # BootToFwUiDxe: PMU0_GRF_OS_REG8, the Rockchip boot mode register. It
+  # keeps its value across the PSCI reset an OS does (ResetSystemLib puts
+  # the MaskROM request there too); the driver only ever clears its own
+  # magic value.
+  #
+  gRockchipTokenSpaceGuid.PcdBootToFwUiFlagRegister|0xFD588080
+
   # System Memory (1GB)
   gArmTokenSpaceGuid.PcdSystemMemoryBase|0x00000000
   gArmTokenSpaceGuid.PcdSystemMemorySize|0x40000000

@@ -160,6 +160,15 @@
   #
   gRockchipTokenSpaceGuid.PcdDsiPanelForcePresent|0|UINT8|0x06000002
 
+  #
+  # BootToFwUiDxe: a register that keeps its contents across a warm reset,
+  # where an OS's "restart into firmware settings" (OsIndications with
+  # EFI_OS_INDICATIONS_BOOT_TO_FW_UI, written at runtime) is kept until the
+  # next boot.  0: none, the request is kept only if the variable store
+  # reaches flash at runtime.
+  #
+  gRockchipTokenSpaceGuid.PcdBootToFwUiFlagRegister|0|UINT64|0x06000003
+
 [PcdsDynamic, PcdsDynamicEx]
   # The variables DefaultBootOs and OsPickerTimeout (RK3588Dxe formset GUID)
   gRockchipTokenSpaceGuid.PcdDefaultBootOs|0|UINT8|0x05000013
