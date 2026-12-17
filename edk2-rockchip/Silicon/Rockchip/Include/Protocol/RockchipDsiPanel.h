@@ -70,6 +70,14 @@ struct _ROCKCHIP_DSI_PANEL_PROTOCOL {
   // touch controller.
   //
   BOOLEAN                       GopPrimary;
+  //
+  // Set by LcdGraphicsOutputDxe on the primary panel every time it changes
+  // the GOP's geometry: the clockwise rotation (0, 90, 180, 270) of the
+  // picture on the panel right now.  0 while an OS loader or an
+  // application from a disk runs.  A touch driver maps its coordinates
+  // with it, from the same state the GOP draws with.
+  //
+  UINT16                        CurrentRotation;
 };
 
 extern EFI_GUID  gRockchipDsiPanelProtocolGuid;

@@ -52,7 +52,8 @@ STATIC LCD_INSTANCE  *mInstance;
 // Shell) draw through Blt and stay rotated.  Same as edk2-rk3576 does for
 // the TaishanPi 3M.
 //
-STATIC UINT32           mPrimaryOutputIf;
+STATIC UINT32                        mPrimaryOutputIf;
+STATIC ROCKCHIP_DSI_PANEL_PROTOCOL   *mPrimaryPanel;
 STATIC BOOLEAN          mRotationEnded;
 STATIC EFI_IMAGE_START  mOriginalStartImage;
 
@@ -773,6 +774,7 @@ LcdGraphicsOutputInit (
       Panel = LcdGraphicsPrimaryPanel ();
       if (Panel != NULL) {
         Panel->GopPrimary = TRUE;
+        mPrimaryPanel     = Panel;
       }
     }
   } else if (ForceOutput) {
@@ -1219,6 +1221,12 @@ LcdGraphicsSetModeInfo (
   Info->PixelsPerScanLine = Info->HorizontalResolution;
 
   if (Update) {
+    if (mPrimaryPanel != NULL) {
+      mPrimaryPanel->CurrentRotation = Rotation;
+    }
+
+    DEBUG ((DEBUG_INFO, "%a: picture rotation now %u\n", __func__, Rotation));
+
     switch (Rotation) {
       case 90:
       case 180:

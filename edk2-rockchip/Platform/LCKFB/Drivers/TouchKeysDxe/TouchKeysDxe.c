@@ -154,6 +154,7 @@ STATIC EFI_I2C_MASTER_PROTOCOL  *mMaster;
 STATIC UINT8                    mBus;
 STATIC UINT8                    mAddress;
 STATIC EFI_GRAPHICS_OUTPUT_PROTOCOL  *mGop;
+STATIC ROCKCHIP_DSI_PANEL_PROTOCOL   *mPanel;
 STATIC VOID                     *mGopRegistration;
 STATIC EFI_HANDLE               mHandle;
 STATIC EFI_EVENT                mPollEvent;
@@ -177,6 +178,7 @@ STATIC BOOLEAN  mTwoFingers;
 STATIC INT32    mStartX, mStartY;
 STATIC INT32    mAnchorX, mAnchorY;
 STATIC UINTN    mDownPolls;
+STATIC INT32    mLastX, mLastY;           // last raw report, for the log
 
 //
 // The same touches as an absolute pointer, for TouchTest and for whatever
@@ -421,6 +423,23 @@ TouchPoll (
       mOskOwned   = FALSE;
     }
 
+    if (First) {
+      DEBUG ((
+        DEBUG_INFO,
+        "TouchKeys: down raw %d,%d -> %Lu,%Lu (rotation %u, max %Lu,%Lu)\n",
+        X,
+        Y,
+        mAbsState.CurrentX,
+        mAbsState.CurrentY,
+        mTouchRotation,
+        mAbsMode.AbsoluteMaxX,
+        mAbsMode.AbsoluteMaxY
+        ));
+    }
+
+    mLastX = X;
+    mLastY = Y;
+
     mDownPolls++;
     if (Fingers >= 2) {
       mTwoFingers = TRUE;
@@ -459,6 +478,18 @@ TouchPoll (
   } else if (mDown) {
     // released
     mDown = FALSE;
+
+    DEBUG ((
+      DEBUG_INFO,
+      "TouchKeys: up raw %d,%d -> %Lu,%Lu (rotation %u), %a\n",
+      mLastX,
+      mLastY,
+      mAbsState.CurrentX,
+      mAbsState.CurrentY,
+      mTouchRotation,
+      mOskOwned ? "keyboard's" : (mTwoFingers ? "two fingers: Esc" :
+                                  (mMoved ? "drag" : ((mDownPolls >= LONG_PRESS_POLLS) ? "long press: Esc" : "tap: Enter")))
+      ));
 
     mAbsState.CurrentZ      = 0;
     mAbsState.ActiveButtons = 0;
@@ -770,10 +801,16 @@ TouchAddTestOption (
 }
 
 /**
-  Is the firmware's picture turned right now?  LcdGraphicsOutputDxe takes
-  the rotation off while an application from a disk or an OS loader runs
-  and puts it back afterwards; a rotated GOP is the one that offers Blt
-  only (an unrotated one has a linear framebuffer).  Asked between touches.
+  How the picture on the panel is turned right now: the CurrentRotation
+  LcdGraphicsOutputDxe keeps in the panel protocol every time it changes
+  the GOP's geometry, the same state its rotated Blt draws with (it takes
+  the rotation off while an OS loader or an application from a disk runs,
+  and puts it back afterwards).  Asked between touches.
+
+  (The first port looked at the PixelFormat of the GOP it was handed by
+  the protocol notification, which can be the console splitter's rather
+  than LcdGraphicsOutputDxe's, so touches stayed in native portrait while
+  the menus were drawn at 270.)
 **/
 STATIC
 UINT16
@@ -781,13 +818,18 @@ TouchCurrentRotation (
   VOID
   )
 {
-  if ((mRotation == 0) || (mGop == NULL) ||
-      (mGop->Mode == NULL) || (mGop->Mode->Info == NULL))
-  {
-    return mRotation;
+  if (mPanel == NULL) {
+    return 0;
   }
 
-  return (mGop->Mode->Info->PixelFormat == PixelBltOnly) ? mRotation : 0;
+  switch (mPanel->CurrentRotation) {
+    case 90:
+    case 180:
+    case 270:
+      return mPanel->CurrentRotation;
+    default:
+      return 0;
+  }
 }
 
 /**
@@ -1050,6 +1092,7 @@ TouchGopInstalled (
     return;
   }
 
+  mPanel   = Panel;
   mBus     = Panel->TouchI2cBus;
   mAddress = Panel->TouchI2cAddress;
 
