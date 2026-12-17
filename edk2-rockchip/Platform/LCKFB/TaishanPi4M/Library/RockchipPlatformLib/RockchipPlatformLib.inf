@@ -36,8 +36,8 @@
 
 [Protocols]
   gRockchipDsiPanelProtocolGuid
+  gRockchipI2cMasterProtocolGuid
   gEfiI2cMasterProtocolGuid
-  gEfiDevicePathProtocolGuid
 
 [Sources.common]
   RockchipPlatformLib.c
@@ -45,3 +45,4 @@
 
 [FixedPcd]
   gRK3588TokenSpaceGuid.PcdAudioAmpEnableMask
+  gRockchipTokenSpaceGuid.PcdDsiPanelForcePresent

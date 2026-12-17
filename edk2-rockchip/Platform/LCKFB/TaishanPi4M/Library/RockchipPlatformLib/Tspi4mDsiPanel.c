@@ -31,12 +31,13 @@
 
 #include <Uefi.h>
 #include <Protocol/RockchipDsiPanel.h>
-#include <Protocol/DevicePath.h>
 #include <Protocol/I2cMaster.h>
+#include <Protocol/RockchipI2cMasterProtocol.h>
 #include <Library/BaseLib.h>
 #include <Library/DebugLib.h>
 #include <Library/GpioLib.h>
 #include <Library/IoLib.h>
+#include <Library/PcdLib.h>
 #include <Library/PWMLib.h>
 #include <Library/TimerLib.h>
 #include <Library/UefiBootServicesTableLib.h>
@@ -365,8 +366,12 @@ Tspi4mDsiPanelPrepare (
  * that answers says the screen is there, not that its DSI cable is seated.
  *
  * I2cDxe installs one EFI_I2C_MASTER_PROTOCOL per bus listed in
- * PcdI2cSlaveBuses, on a vendor device path whose node ends in the bus
- * number (I2C_DEVICE_PATH: VENDOR_DEVICE_PATH followed by a UINTN).
+ * PcdI2cSlaveBuses, from its entry point, long before EndOfDxe when this
+ * runs.  The same handle carries ROCKCHIP_I2C_MASTER_PROTOCOL with the bus
+ * number.  (The bus number is also in the handle's vendor device path, but
+ * after the 20-byte VENDOR_DEVICE_PATH comes an 8-byte aligned UINTN, at
+ * offset 24 of an unpacked I2C_DEVICE_PATH: reading it at offset 20, as the
+ * first version of this file did, never matched, and no screen was found.)
  */
 typedef struct {
   UINTN                OperationCount;
@@ -379,25 +384,23 @@ Tspi4mI2cMaster (
   IN UINT8  Bus
   )
 {
-  EFI_STATUS                Status;
-  EFI_HANDLE                *Handles;
-  UINTN                     Count;
-  UINTN                     Index;
-  EFI_DEVICE_PATH_PROTOCOL  *Path;
-  EFI_I2C_MASTER_PROTOCOL   *Master;
+  EFI_STATUS                    Status;
+  EFI_HANDLE                    *Handles;
+  UINTN                         Count;
+  UINTN                         Index;
+  ROCKCHIP_I2C_MASTER_PROTOCOL  *RkMaster;
+  EFI_I2C_MASTER_PROTOCOL       *Master;
 
-  Status = gBS->LocateHandleBuffer (ByProtocol, &gEfiI2cMasterProtocolGuid, NULL, &Count, &Handles);
+  Status = gBS->LocateHandleBuffer (ByProtocol, &gRockchipI2cMasterProtocolGuid, NULL, &Count, &Handles);
   if (EFI_ERROR (Status)) {
+    DEBUG ((DEBUG_WARN, "Tspi4mDsiPanel: no Rockchip I2C masters at all: %r\n", Status));
     return NULL;
   }
 
   Master = NULL;
   for (Index = 0; Index < Count; Index++) {
-    Status = gBS->HandleProtocol (Handles[Index], &gEfiDevicePathProtocolGuid, (VOID **)&Path);
-    if (EFI_ERROR (Status) ||
-        (Path->Type != HARDWARE_DEVICE_PATH) || (Path->SubType != HW_VENDOR_DP) ||
-        (ReadUnaligned64 ((UINT64 *)((UINT8 *)Path + sizeof (VENDOR_DEVICE_PATH))) != Bus))
-    {
+    Status = gBS->HandleProtocol (Handles[Index], &gRockchipI2cMasterProtocolGuid, (VOID **)&RkMaster);
+    if (EFI_ERROR (Status) || (RkMaster->Bus != Bus)) {
       continue;
     }
 
@@ -470,26 +473,65 @@ Tspi4mTouchReset (
 
 STATIC
 EFI_STATUS
+Tspi4mDsiPanelProbe (
+  IN ROCKCHIP_DSI_PANEL_PROTOCOL  *This,
+  IN TSPI4M_DSI_SCREEN            *Screen
+  );
+
+/*
+ * PcdDsiPanelForcePresent (bit 0 DSI0, bit 1 DSI1) makes a connector count
+ * as having a screen whatever the probe says, so the DSI link and the panel
+ * can be tested on their own.  The probe still runs and logs its answer.
+ */
+STATIC
+EFI_STATUS
 EFIAPI
 Tspi4mDsiPanelDetect (
   IN ROCKCHIP_DSI_PANEL_PROTOCOL  *This
   )
 {
+  TSPI4M_DSI_SCREEN  *Screen;
+  EFI_STATUS         Status;
+
+  Screen = BASE_CR (This, TSPI4M_DSI_SCREEN, Panel);
+
+  Status = Tspi4mDsiPanelProbe (This, Screen);
+  if (EFI_ERROR (Status) && ((FixedPcdGet8 (PcdDsiPanelForcePresent) & (1U << This->DsiId)) != 0)) {
+    DEBUG ((
+      DEBUG_WARN,
+      "Tspi4mDsiPanel: DSI%u screen not detected (%r), but PcdDsiPanelForcePresent says it is there\n",
+      This->DsiId,
+      Status
+      ));
+    return EFI_SUCCESS;
+  }
+
+  return Status;
+}
+
+/*
+ * The touch probe itself: EFI_SUCCESS when a Goodix controller answered on
+ * the connector's touch bus.
+ */
+STATIC
+EFI_STATUS
+Tspi4mDsiPanelProbe (
+  IN ROCKCHIP_DSI_PANEL_PROTOCOL  *This,
+  IN TSPI4M_DSI_SCREEN            *Screen
+  )
+{
   STATIC CONST UINT8       Addresses[] = { 0x5d, 0x14 };
-  TSPI4M_DSI_SCREEN        *Screen;
   EFI_I2C_MASTER_PROTOCOL  *Master;
   EFI_STATUS               Status;
   UINTN                    Frequency;
   UINTN                    Index;
   UINT8                    Id[4];
 
-  Screen = BASE_CR (This, TSPI4M_DSI_SCREEN, Panel);
-
   Master = Tspi4mI2cMaster (Screen->TouchBus);
   if (Master == NULL) {
     DEBUG ((
       DEBUG_WARN,
-      "Tspi4mDsiPanel: no I2C%u master, cannot look for a screen on DSI%u: none assumed\n",
+      "Tspi4mDsiPanel: no I2C%u master, cannot look for a screen on DSI%u\n",
       Screen->TouchBus,
       This->DsiId
       ));

@@ -153,6 +153,13 @@
   #
   gRockchipTokenSpaceGuid.PcdDsiRegisterDump|FALSE|BOOLEAN|0x06000001
 
+  #
+  # DSI panels a board's panel Detect reports as attached whatever its
+  # probe says (bit 0 DSI0, bit 1 DSI1), to test the link and the panel
+  # apart from the detection.  0: the probe decides.
+  #
+  gRockchipTokenSpaceGuid.PcdDsiPanelForcePresent|0|UINT8|0x06000002
+
 [PcdsDynamic, PcdsDynamicEx]
   # The variables DefaultBootOs and OsPickerTimeout (RK3588Dxe formset GUID)
   gRockchipTokenSpaceGuid.PcdDefaultBootOs|0|UINT8|0x05000013
