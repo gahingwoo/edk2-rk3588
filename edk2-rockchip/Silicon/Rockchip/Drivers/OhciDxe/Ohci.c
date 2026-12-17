@@ -445,9 +445,8 @@ OhciControlTransfer (
 
   DMA_MAP_OPERATION  MapOp;
 
-  UINTN  ActualSendLength;
-  UINTN  LeftLength;
-  UINT8  DataToggle;
+  TD_DESCRIPTOR  *DataStageTd;
+  UINTN          ActualLength;
 
   VOID                  *ReqMapping   = NULL;
   UINTN                 ReqMapLength  = 0;
@@ -457,8 +456,12 @@ OhciControlTransfer (
   UINTN                 DataMapLength  = 0;
   EFI_PHYSICAL_ADDRESS  DataMapPhyAddr = 0;
 
-  HeadTd = NULL;
-  DataTd = NULL;
+  HeadTd          = NULL;
+  DataTd          = NULL;
+  SetupTd         = NULL;
+  StatusTd        = NULL;
+  DataStageTd     = NULL;
+  ActualLength    = 0;
 
   IsSlowDevice = (DeviceSpeed == EFI_USB_SPEED_LOW);
 
@@ -575,17 +578,16 @@ OhciControlTransfer (
   }
 
   //
-  // Data Stage
+  // Data Stage: one TD for the whole buffer (at most MAX_BYTES_PER_TD, so
+  // at most one page crossing, which a TD allows), DATA1, buffer rounding
+  // on. The controller splits it into packets itself and toggles the PID;
+  // a short packet retires the TD without an error and the controller goes
+  // on with the status TD, as OHCI 4.3.1.3.5 and Linux ohci-hcd
+  // td_submit_urb do it. One TD per packet, as before, sent an IN or OUT
+  // into the status stage after a short packet and could not say how much
+  // had arrived.
   //
-  LeftLength       = DataMapLength;
-  ActualSendLength = DataMapLength;
-  DataToggle       = 1;
-  while (LeftLength > 0) {
-    ActualSendLength = LeftLength;
-    if (LeftLength > MaximumPacketLength) {
-      ActualSendLength = MaximumPacketLength;
-    }
-
+  if (DataMapLength > 0) {
     DataTd = OhciCreateTD (Ohc);
     if (DataTd == NULL) {
       DEBUG ((DEBUG_INFO, "OhciControlTransfer: Fail to allocate buffer for Data Stage TD\r\n"));
@@ -597,19 +599,17 @@ OhciControlTransfer (
     OhciSetTDField (DataTd, TD_BUFFER_ROUND, 1);
     OhciSetTDField (DataTd, TD_DIR_PID, DataPidDir);
     OhciSetTDField (DataTd, TD_DELAY_INT, TD_NO_DELAY);
-    OhciSetTDField (DataTd, TD_DT_TOGGLE, DataToggle);
+    OhciSetTDField (DataTd, TD_DT_TOGGLE, 1);
     OhciSetTDField (DataTd, TD_ERROR_CNT, 0);
     OhciSetTDField (DataTd, TD_COND_CODE, TD_TOBE_PROCESSED);
     OhciSetTDField (DataTd, TD_CURR_BUFFER_PTR, (UINT32)DataMapPhyAddr);
-    OhciSetTDField (DataTd, TD_BUFFER_END_PTR, (UINT32)(DataMapPhyAddr + ActualSendLength - 1));
+    OhciSetTDField (DataTd, TD_BUFFER_END_PTR, (UINT32)(DataMapPhyAddr + DataMapLength - 1));
     OhciSetTDField (DataTd, TD_NEXT_PTR, 0);
-    DataTd->ActualSendLength = (UINT32)ActualSendLength;
+    DataTd->ActualSendLength = (UINT32)DataMapLength;
     DataTd->DataBuffer       = (UINT32)DataMapPhyAddr;
     DataTd->NextTDPointer    = 0;
     OhciLinkTD (HeadTd, DataTd);
-    DataToggle     ^= 1;
-    DataMapPhyAddr += ActualSendLength;
-    LeftLength     -= ActualSendLength;
+    DataStageTd = DataTd;
   }
 
   //
@@ -701,15 +701,37 @@ OhciControlTransfer (
   //
   *TransferResult = ConvertErrorCode (EdResult.ErrorCode);
 
-  if (EdResult.ErrorCode != TD_NO_ERROR) {
-    if (EdResult.ErrorCode == TD_TOBE_PROCESSED) {
-      DEBUG ((DEBUG_ERROR, "Control pipe timeout, > %d mS\r\n", TimeOut));
+  //
+  // Bytes moved in the data stage: a retired TD has CurrentBufferPointer 0
+  // when all of it went, else it points at the first byte that did not.
+  //
+  if ((DataStageTd != NULL) && (DataStageTd->Word0.ConditionCode == TD_NO_ERROR)) {
+    if (DataStageTd->CurrBufferPointer == 0) {
+      ActualLength = DataStageTd->ActualSendLength;
     } else {
-      DEBUG ((DEBUG_ERROR, "Control pipe broken\r\n"));
+      ActualLength = DataStageTd->CurrBufferPointer - DataStageTd->DataBuffer;
     }
+  }
+
+  if (EdResult.ErrorCode != TD_NO_ERROR) {
+    DEBUG ((
+      DEBUG_ERROR,
+      "OhciControlTransfer: dev %u request %02x %02x %04x %04x %04x: %a, condition code setup %x data %x status %x\r\n",
+      DeviceAddress,
+      Request->RequestType,
+      Request->Request,
+      Request->Value,
+      Request->Index,
+      Request->Length,
+      (EdResult.ErrorCode == TD_TOBE_PROCESSED) ? "timeout" : "failed",
+      SetupTd->Word0.ConditionCode,
+      (DataStageTd != NULL) ? DataStageTd->Word0.ConditionCode : 0,
+      StatusTd->Word0.ConditionCode
+      ));
 
     *DataLength = 0;
   } else {
+    *DataLength = ActualLength;
     DEBUG ((DEBUG_VERBOSE, "Control transfer successed\r\n"));
   }
 
@@ -810,6 +832,8 @@ OhciBulkTransfer (
   UINTN                 LeftLength;
   UINTN                 ActualSendLength;
   BOOLEAN               FirstTD;
+  UINTN                 Moved;
+  TD_DESCRIPTOR         *Td;
 
   Mapping    = NULL;
   MapLength  = 0;
@@ -871,7 +895,8 @@ OhciBulkTransfer (
   OhciSetEDField (Ed, ED_ENDPT_NUM, EndPointNum);
   OhciSetEDField (Ed, ED_DIR, ED_FROM_TD_DIR);
   OhciSetEDField (Ed, ED_SPEED, HI_SPEED);
-  OhciSetEDField (Ed, ED_FORMAT | ED_HALTED | ED_DTTOGGLE, 0);
+  OhciSetEDField (Ed, ED_FORMAT | ED_HALTED, 0);
+  OhciSetEDField (Ed, ED_DTTOGGLE, *DataToggle & 1);
   OhciSetEDField (Ed, ED_MAX_PACKET, MaximumPacketLength);
   OhciSetEDField (Ed, ED_PDATA, 0);
   OhciSetEDField (Ed, ED_ZERO, 0);
@@ -890,7 +915,14 @@ OhciBulkTransfer (
   }
 
   //
-  // Data Stage
+  // Data Stage: TDs of up to MAX_BYTES_PER_TD (4 KiB, so each crosses at
+  // most one page, which a TD allows); the controller packetizes them and
+  // keeps the data toggle in the ED's ToggleCarry from one TD to the next.
+  // Only the last TD has buffer rounding: a short packet in an earlier one
+  // ends with DataUnderrun and halts the ED, which ends the transfer there,
+  // as Linux ohci-hcd does. One TD per packet with rounding on everywhere,
+  // as before, went on reading after a short packet and reported the full
+  // length.
   //
   LeftLength       = MapLength;
   ActualSendLength = MapLength;
@@ -898,8 +930,8 @@ OhciBulkTransfer (
   FirstTD          = TRUE;
   while (LeftLength > 0) {
     ActualSendLength = LeftLength;
-    if (LeftLength > MaximumPacketLength) {
-      ActualSendLength = MaximumPacketLength;
+    if (LeftLength > MAX_BYTES_PER_TD) {
+      ActualSendLength = MAX_BYTES_PER_TD;
     }
 
     DataTd = OhciCreateTD (Ohc);
@@ -910,10 +942,13 @@ OhciBulkTransfer (
     }
 
     OhciSetTDField (DataTd, TD_PDATA, 0);
-    OhciSetTDField (DataTd, TD_BUFFER_ROUND, 1);
+    OhciSetTDField (DataTd, TD_BUFFER_ROUND, (LeftLength == ActualSendLength) ? 1 : 0);
     OhciSetTDField (DataTd, TD_DIR_PID, DataPidDir);
     OhciSetTDField (DataTd, TD_DELAY_INT, TD_NO_DELAY);
-    OhciSetTDField (DataTd, TD_DT_TOGGLE, *DataToggle);
+    //
+    // DataToggle 0b00: the toggle comes from the ED's ToggleCarry.
+    //
+    DataTd->Word0.DataToggle = 0;
     OhciSetTDField (DataTd, TD_ERROR_CNT, 0);
     OhciSetTDField (DataTd, TD_COND_CODE, TD_TOBE_PROCESSED);
     OhciSetTDField (DataTd, TD_CURR_BUFFER_PTR, (UINT32)MapPyhAddr);
@@ -929,9 +964,8 @@ OhciBulkTransfer (
       OhciLinkTD (HeadTd, DataTd);
     }
 
-    *DataToggle ^= 1;
-    MapPyhAddr  += ActualSendLength;
-    LeftLength  -= ActualSendLength;
+    MapPyhAddr += ActualSendLength;
+    LeftLength -= ActualSendLength;
   }
 
   //
@@ -962,6 +996,7 @@ OhciBulkTransfer (
   Ed->TdTailPointer = (UINT32)(UINTN)EmptyTd;
   OhciAttachTDListToED (Ed, HeadTd);
 
+  MemoryFence ();
   OhciSetEDField (Ed, ED_SKIP, 0);
   Status = OhciSetHcCommandStatus (Ohc, BULK_LIST_FILLED, 1);
   if (EFI_ERROR (Status)) {
@@ -987,22 +1022,49 @@ OhciBulkTransfer (
     Status = CheckIfDone (Ohc, BULK_LIST, Ed, HeadTd, &EdResult);
   }
 
+  //
+  // Bytes moved: every retired TD up to the first one that did not move
+  // all of its bytes. A DataUnderrun there is a short packet, not an error.
+  //
+  Moved = 0;
+  for (Td = HeadTd; (Td != NULL) && (Td->NextTDPointer != 0); Td = (TD_DESCRIPTOR *)(UINTN)Td->NextTDPointer) {
+    if ((Td->Word0.ConditionCode != TD_NO_ERROR) && (Td->Word0.ConditionCode != TD_DATA_UNDERRUN)) {
+      break;
+    }
+
+    if (Td->CurrBufferPointer == 0) {
+      Moved += Td->ActualSendLength;
+    } else {
+      Moved += Td->CurrBufferPointer - Td->DataBuffer;
+      break;
+    }
+
+    if (Td->Word0.ConditionCode == TD_DATA_UNDERRUN) {
+      break;
+    }
+  }
+
+  if (EdResult.ErrorCode == TD_DATA_UNDERRUN) {
+    EdResult.ErrorCode = TD_NO_ERROR;
+  }
+
+  //
+  // The controller writes the toggle of the next packet into ToggleCarry
+  // as each TD retires.
+  //
+  *DataToggle     = (UINT8)OhciGetEDField (Ed, ED_DTTOGGLE);
   *TransferResult = ConvertErrorCode (EdResult.ErrorCode);
+  *DataLength     = Moved;
 
   if (EdResult.ErrorCode != TD_NO_ERROR) {
     if (EdResult.ErrorCode == TD_TOBE_PROCESSED) {
       DEBUG ((DEBUG_ERROR, "Bulk pipe timeout, > %d mS\r\n", TimeOut));
     } else {
-      DEBUG ((DEBUG_ERROR, "Bulk pipe broken\r\n"));
-      *DataToggle = EdResult.NextToggle;
+      DEBUG ((DEBUG_ERROR, "Bulk pipe broken, condition code %u\r\n", EdResult.ErrorCode));
     }
-
-    *DataLength = 0;
   } else {
     DEBUG ((DEBUG_VERBOSE, "Bulk transfer successed\r\n"));
   }
-
-  // *DataToggle = (UINT8) OhciGetEDField (Ed, ED_DTTOGGLE);
 
 FREE_OHCI_TDBUFF:
   OhciSetEDField (Ed, ED_SKIP, 1);
@@ -1175,6 +1237,14 @@ OhciInterruptTransfer (
   HeadEd = OhciFindMinInterruptEDList (Ohc, (UINT32)Depth);
   if ((Ed = OhciFindWorkingEd (HeadEd, DeviceAddress, EndPointNum, EdDir)) != NULL) {
     OhciSetEDField (Ed, ED_SKIP, 1);
+    //
+    // A reused ED keeps whatever the last transfer left in Halted and
+    // ToggleCarry. The new transfer starts with the caller's toggle (0
+    // after SET_CONFIGURATION or a cleared halt, else what UsbBusDxe got
+    // back when the previous transfer was cancelled): carry that one.
+    //
+    OhciSetEDField (Ed, ED_HALTED, 0);
+    OhciSetEDField (Ed, ED_DTTOGGLE, *DataToggle & 1);
   } else {
     Ed = OhciCreateED (Ohc);
     if (Ed == NULL) {
@@ -1190,7 +1260,8 @@ OhciInterruptTransfer (
     OhciSetEDField (Ed, ED_SPEED, IsSlowDevice);
     OhciSetEDField (Ed, ED_FORMAT, 0);
     OhciSetEDField (Ed, ED_MAX_PACKET, MaximumPacketLength);
-    OhciSetEDField (Ed, ED_PDATA | ED_ZERO | ED_HALTED | ED_DTTOGGLE, 0);
+    OhciSetEDField (Ed, ED_PDATA | ED_ZERO | ED_HALTED, 0);
+    OhciSetEDField (Ed, ED_DTTOGGLE, *DataToggle & 1);
     OhciSetEDField (Ed, ED_TDHEAD_PTR, 0);
     OhciSetEDField (Ed, ED_TDTAIL_PTR, 0);
     OhciSetEDField (Ed, ED_NEXT_EDPTR, 0);
