@@ -105,6 +105,25 @@ DefinitionBlock ("Dsdt.aml", "DSDT", 2, "RKCP  ", "RK3588  ", 2)
         Name (_UID, 0)
         Name (TC5P, 0)
         Name (TC5A, 0x5D)
+        //
+        // How raw points map onto the panel's native portrait 800 x 1280,
+        // with Linux's touchscreen property names and order (invert raw X
+        // and/or Y, then exchange): the screen's GT9271 is configured
+        // 1280 x 800 (LCKFB config 0x60, X2Y set) and, measured on the
+        // board, picture-at-270 = (1279 - rawX, 799 - rawY), i.e. native =
+        // (799 - rawY, rawX).  The gt9271 driver reads these (woa-rockchip
+        // drivers/input/gt9271, dsd.c); TouchKeysDxe maps the same way.
+        //
+        Name (_DSD, Package () {
+          ToUUID ("daffd814-6eba-4d8c-8a91-bc9bbf4aa301"),
+          Package () {
+            Package (2) { "touchscreen-size-x", 1280 },
+            Package (2) { "touchscreen-size-y", 800 },
+            Package (2) { "touchscreen-inverted-x", 0 },
+            Package (2) { "touchscreen-inverted-y", 1 },
+            Package (2) { "touchscreen-swapped-x-y", 1 },
+          }
+        })
         Method (_CRS, 0, Serialized) {
           Name (RBUF, ResourceTemplate () {
             I2cSerialBusV2 (0x005d, ControllerInitiated, 400000,
@@ -131,6 +150,25 @@ DefinitionBlock ("Dsdt.aml", "DSDT", 2, "RKCP  ", "RK3588  ", 2)
         Name (_UID, 1)
         Name (TC6P, 0)
         Name (TC6A, 0x5D)
+        //
+        // How raw points map onto the panel's native portrait 800 x 1280,
+        // with Linux's touchscreen property names and order (invert raw X
+        // and/or Y, then exchange): the screen's GT9271 is configured
+        // 1280 x 800 (LCKFB config 0x60, X2Y set) and, measured on the
+        // board, picture-at-270 = (1279 - rawX, 799 - rawY), i.e. native =
+        // (799 - rawY, rawX).  The gt9271 driver reads these (woa-rockchip
+        // drivers/input/gt9271, dsd.c); TouchKeysDxe maps the same way.
+        //
+        Name (_DSD, Package () {
+          ToUUID ("daffd814-6eba-4d8c-8a91-bc9bbf4aa301"),
+          Package () {
+            Package (2) { "touchscreen-size-x", 1280 },
+            Package (2) { "touchscreen-size-y", 800 },
+            Package (2) { "touchscreen-inverted-x", 0 },
+            Package (2) { "touchscreen-inverted-y", 1 },
+            Package (2) { "touchscreen-swapped-x-y", 1 },
+          }
+        })
         Method (_CRS, 0, Serialized) {
           Name (RBUF, ResourceTemplate () {
             I2cSerialBusV2 (0x005d, ControllerInitiated, 400000,

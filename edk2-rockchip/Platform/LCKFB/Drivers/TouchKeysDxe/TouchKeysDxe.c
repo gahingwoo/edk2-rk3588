@@ -191,7 +191,9 @@ STATIC INT32    mLastNX, mLastNY;         // the same in the panel's native coor
 //
 STATIC UINT32   mCfgMaxX;
 STATIC UINT32   mCfgMaxY;
-STATIC BOOLEAN  mCfgAcross;
+STATIC BOOLEAN  mInvertX;                 // raw X, within the configured range
+STATIC BOOLEAN  mInvertY;                 // raw Y, within the configured range
+STATIC BOOLEAN  mSwapXY;                  // after inverting
 
 //
 // The same touches as an absolute pointer, for TouchTest and for whatever
@@ -300,18 +302,25 @@ TouchQueueKey (
 }
 
 /**
-  A raw report in the controller's configured output range, as a point in
-  the panel's native coordinates (0 .. mNativeMaxX across a scan line,
-  0 .. mNativeMaxY down the lines).
+  A raw report, in the controller's configured output range, as a point in
+  the panel's native portrait coordinates (0 .. mNativeMaxX across a scan
+  line, 0 .. mNativeMaxY down the lines).
 
-  The 3M's controller (LCKFB config 0x5F) reports exactly 800 x 1280, the
-  panel's own range; the 4M's GT9271 reported X up to 799 and Y only up to
-  about 790, so its configuration is read (TouchReadConfig) and each axis
-  is scaled from its configured maximum.  When the configured range lies
-  across the panel (X max larger than Y max on a portrait panel), the
-  controller's X runs down the panel and its Y across it, and the two are
-  exchanged before scaling.  Whether an axis also runs backwards cannot be
-  read from the chip; the log of raw and native points shows it.
+  Done the way Linux's touchscreen properties are applied, so that the same
+  three numbers can be handed to an OS driver (Dsdt.asl, TCH0 _DSD): invert
+  raw X and/or Y within the configured range, then exchange X and Y, then
+  scale each axis to the panel's.
+
+  Which of them a controller needs depends on its configuration, which
+  TouchReadConfig reads:
+
+    800 x 1280, X2Y 0   LCKFB config 0x5F (TaishanPi 3M): as is.
+    1280 x 800, X2Y 1   LCKFB config 0x60 (the TaishanPi 4M's 10.1 inch
+                        screen): raw is landscape and turned 180 degrees
+                        against the picture at 270, i.e. measured on the
+                        board, picture = (1279 - rawX, 799 - rawY), which
+                        in the native frame is (799 - rawY, rawX): invert
+                        Y, exchange.
 **/
 STATIC
 VOID
@@ -322,33 +331,44 @@ TouchRawToNative (
   OUT INT32  *Y
   )
 {
-  INT32   AlongX;
-  INT32   AlongY;
+  INT32   Ax;
+  INT32   Ay;
   UINT32  RangeX;
   UINT32  RangeY;
 
-  if (mCfgAcross) {
-    AlongX = RawY;
-    AlongY = RawX;
-    RangeX = mCfgMaxY;
-    RangeY = mCfgMaxX;
-  } else {
-    AlongX = RawX;
-    AlongY = RawY;
-    RangeX = mCfgMaxX;
-    RangeY = mCfgMaxY;
+  Ax     = MAX (RawX, 0);
+  Ay     = MAX (RawY, 0);
+  RangeX = (mCfgMaxX != 0) ? mCfgMaxX : (mNativeMaxX + 1);
+  RangeY = (mCfgMaxY != 0) ? mCfgMaxY : (mNativeMaxY + 1);
+
+  Ax = MIN (Ax, (INT32)RangeX - 1);
+  Ay = MIN (Ay, (INT32)RangeY - 1);
+
+  if (mInvertX) {
+    Ax = (INT32)RangeX - 1 - Ax;
   }
 
-  if (RangeX != 0) {
-    AlongX = (INT32)(((UINT64)MAX (AlongX, 0) * (mNativeMaxX + 1)) / RangeX);
+  if (mInvertY) {
+    Ay = (INT32)RangeY - 1 - Ay;
   }
 
-  if (RangeY != 0) {
-    AlongY = (INT32)(((UINT64)MAX (AlongY, 0) * (mNativeMaxY + 1)) / RangeY);
+  if (mSwapXY) {
+    INT32   T;
+    UINT32  R;
+
+    T      = Ax;
+    Ax     = Ay;
+    Ay     = T;
+    R      = RangeX;
+    RangeX = RangeY;
+    RangeY = R;
   }
 
-  *X = MIN (MAX (AlongX, 0), (INT32)mNativeMaxX);
-  *Y = MIN (MAX (AlongY, 0), (INT32)mNativeMaxY);
+  Ax = (INT32)(((UINT64)Ax * (mNativeMaxX + 1)) / RangeX);
+  Ay = (INT32)(((UINT64)Ay * (mNativeMaxY + 1)) / RangeY);
+
+  *X = MIN (Ax, (INT32)mNativeMaxX);
+  *Y = MIN (Ay, (INT32)mNativeMaxY);
 }
 
 /**
@@ -410,16 +430,35 @@ TouchReadConfig (
     return;
   }
 
-  mCfgAcross = ((mCfgMaxX > mCfgMaxY) != (mNativeMaxX > mNativeMaxY)) && (mCfgMaxX != mCfgMaxY);
+  //
+  // A range that lies across the panel (landscape on this portrait panel)
+  // is the LCKFB 0x60 configuration measured on the TaishanPi 4M: invert
+  // raw Y, then exchange.  One that matches the panel is used as is (the
+  // 3M's 0x5F).  Any other combination has not been seen; it is used as is
+  // and the per-touch log shows what it needs.
+  //
+  if ((mCfgMaxX != mCfgMaxY) &&
+      ((mCfgMaxX > mCfgMaxY) != (mNativeMaxX > mNativeMaxY)))
+  {
+    mInvertX = FALSE;
+    mInvertY = TRUE;
+    mSwapXY  = TRUE;
+  } else {
+    mInvertX = FALSE;
+    mInvertY = FALSE;
+    mSwapXY  = FALSE;
+  }
 
   DEBUG ((
     DEBUG_INFO,
-    "TouchKeys: raw %ux%u mapped to the panel's %ux%u%a\n",
+    "TouchKeys: raw %ux%u -> panel %ux%u: inverted-x %u, inverted-y %u, swapped-x-y %u\n",
     mCfgMaxX,
     mCfgMaxY,
     mNativeMaxX + 1,
     mNativeMaxY + 1,
-    mCfgAcross ? ", axes exchanged (configured range lies across the panel)" : ""
+    mInvertX,
+    mInvertY,
+    mSwapXY
     ));
 }
 
