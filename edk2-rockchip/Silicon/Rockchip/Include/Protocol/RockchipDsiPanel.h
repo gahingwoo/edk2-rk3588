@@ -43,6 +43,13 @@ struct _ROCKCHIP_DSI_PANEL_PROTOCOL {
   DISPLAY_MODE                  NativeMode;
 
   ROCKCHIP_DSI_PANEL_PREPARE    Prepare;
+  //
+  // Optional.  Says whether the panel is attached: EFI_SUCCESS if it is,
+  // EFI_NOT_FOUND if it is not.  Without it the panel counts as attached.
+  // A DSI link cannot answer this itself; a board that can tell some other
+  // way (the touch controller on the screen's other ribbon) supplies it.
+  //
+  ROCKCHIP_DSI_PANEL_PREPARE    Detect;
 };
 
 extern EFI_GUID  gRockchipDsiPanelProtocolGuid;

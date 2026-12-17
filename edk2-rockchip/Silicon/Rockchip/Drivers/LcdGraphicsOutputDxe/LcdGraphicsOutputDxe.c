@@ -260,11 +260,20 @@ DetectDisplays (
       Status
       ));
 
+    //
+    // "Force Output" lights connectors without a sink, for monitors whose
+    // hot-plug cannot be trusted.  A DSI connector that said "not found"
+    // has a panel detection behind it that can (Detect in the panel
+    // protocol): forcing it would only send a panel's init sequence into
+    // an empty connector, so it is dropped like any other.
+    //
     if (!EFI_ERROR (Status)) {
       if (*PrimaryDisplayState == NULL) {
         *PrimaryDisplayState = DisplayState;
       }
-    } else if (!ForceDetect) {
+    } else if (!ForceDetect ||
+               (ConnectorState->Type == DRM_MODE_CONNECTOR_DSI))
+    {
       FreePool (DisplayState);
       Instance->DisplayStates[Index] = NULL;
       continue;
@@ -482,7 +491,17 @@ GetSupportedDisplayModes (
   ModePreset = PcdGetPtr (PcdDisplayModePreset);
   ASSERT (ModePreset != NULL);
 
-  if (ModePreset != NULL) {
+  //
+  // A DSI panel has the one mode its panel description gives; a preset
+  // chosen for HDMI monitors would only garble it.
+  //
+  if ((PrimaryDisplayState != NULL) &&
+      (PrimaryDisplayState->ConnectorState.Type == DRM_MODE_CONNECTOR_DSI) &&
+      (PrimaryDisplayState->ConnectorState.SinkInfo.PreferredMode.OscFreq != 0))
+  {
+    DEBUG ((DEBUG_INFO, "%a: DSI panel, native mode\n", __func__));
+    Mode = &PrimaryDisplayState->ConnectorState.SinkInfo.PreferredMode;
+  } else if (ModePreset != NULL) {
     if (ModePreset->Preset == DISPLAY_MODE_NATIVE) {
       DEBUG ((DEBUG_INFO, "%a: Native\n", __func__));
       if (PrimaryDisplayState != NULL) {

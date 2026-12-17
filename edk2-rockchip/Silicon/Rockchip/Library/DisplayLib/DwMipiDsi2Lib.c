@@ -1467,12 +1467,37 @@ DwMipiDsi2ConnectorDisable (
 	return EFI_SUCCESS;
 }
 
+/*
+ * A DSI panel cannot be asked over the link whether it is there.  A board
+ * that can tell some other way supplies Detect in the panel protocol; its
+ * answer decides.  With the panel absent the connector reports
+ * EFI_NOT_FOUND and the display driver moves on to the next connector.
+ */
+EFI_STATUS
+DwMipiDsi2ConnectorDetect (
+	OUT ROCKCHIP_CONNECTOR_PROTOCOL          *This,
+	OUT DISPLAY_STATE                        *DisplayState
+	)
+{
+	struct dw_mipi_dsi2 *dsi2 = DW_MIPI_DSI2_FROM_CONNECTOR_PROTOCOL(This);
+	ROCKCHIP_DSI_PANEL_PROTOCOL *Panel = dsi2->RockchipDsiPanel;
+	EFI_STATUS Status;
+
+	if (Panel == NULL || Panel->Detect == NULL)
+		return EFI_SUCCESS;
+
+	Status = Panel->Detect(Panel);
+	DEBUG((DEBUG_INFO, "DwMipiDsi2: DSI%d panel detection says %r\n", dsi2->id, Status));
+
+	return Status;
+}
+
 ROCKCHIP_CONNECTOR_PROTOCOL mDwMipiDsi2ConnectorOps = {
   NULL,
   DwMipiDsi2ConnectorPreInit,
   DwMipiDsi2ConnectorInit,
   NULL,
-  NULL,
+  DwMipiDsi2ConnectorDetect,
   DwMipiDsi2ConnectorGetTiming,
   NULL,
   NULL,
@@ -1594,6 +1619,11 @@ DsiPanelRegistrationEventHandler (
 	struct dw_mipi_dsi2 	  		*dsi2;
 	UINTN					Index;
 
+	/*
+	 * One pass per panel handle: a board may install a panel for each DSI
+	 * host, and a panel installed before this driver started is only
+	 * announced by the one signal EfiCreateProtocolNotifyEvent() gives.
+	 */
 	while (TRUE) {
 		BufferSize = sizeof (EFI_HANDLE);
 		Status = gBS->LocateHandle (ByRegisterNotify,
@@ -1633,7 +1663,6 @@ DsiPanelRegistrationEventHandler (
 		}
 
 		ASSERT_EFI_ERROR (Status);
-		break;
 	}
 }
 
