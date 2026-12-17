@@ -211,11 +211,11 @@
   })}
 
   #
-  # DSI bring-up: print the DSI host, DCPHY, GRF and CRU registers after
-  # the link is enabled (DwMipiDsi2Lib). Turn off once the screen is
-  # verified on the board.
+  # DSI bring-up aid: print the DSI host, DCPHY, GRF and CRU registers
+  # after the link is enabled (DwMipiDsi2Lib). Off: the screen works on
+  # DSI1 since f3639a4. Turn on to compare with a Linux register dump.
   #
-  gRockchipTokenSpaceGuid.PcdDsiRegisterDump|TRUE
+  gRockchipTokenSpaceGuid.PcdDsiRegisterDump|FALSE
 
 ################################################################################
 #
