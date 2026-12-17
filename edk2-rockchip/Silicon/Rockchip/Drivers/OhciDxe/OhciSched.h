@@ -192,13 +192,17 @@ OhciTDConditionCodeToStatus (
   Invoke callbacks hooked on done TDs
 
   @Param  Entry                 Interrupt transfer transaction information data structure
-  @Param  Context               Ohc private data
+  @Param  Data                  Data received, NULL on error
+  @Param  DataLength            Bytes in Data
+  @Param  Result                Transfer result
 
 **/
 
 VOID
 OhciInvokeInterruptCallBack (
   IN  INTERRUPT_CONTEXT_ENTRY  *Entry,
+  IN  VOID                     *Data,
+  IN  UINTN                    DataLength,
   IN  UINT32                   Result
   );
 

@@ -1032,6 +1032,11 @@ OhciInterruptTransfer (
   if (!IsNewTransfer) {
     OldTpl = gBS->RaiseTPL (TPL_NOTIFY);
     OhciSetHcControl (Ohc, PERIODIC_ENABLE, 0);
+    //
+    // The controller stops walking the periodic list at the next frame;
+    // until then it may still hold the ED and TDs about to be freed.
+    //
+    gBS->Stall (1000);
     OhciFreeInterruptContext (Ohc, DeviceAddress, EndPointAddress, DataToggle);
     Status = OhciFreeInterruptEdByAddr (Ohc, DeviceAddress, EndPointNum);
     OhciSetHcControl (Ohc, PERIODIC_ENABLE, 1);
@@ -1189,6 +1194,12 @@ OhciInterruptTransfer (
     OhciAddInterruptContextEntry (Ohc, Entry);
   }
 
+  //
+  // The descriptors are in uncached (Normal non-cacheable) memory, where
+  // stores may reach the controller out of order: finish them before the
+  // ED is unskipped.
+  //
+  MemoryFence ();
   OhciSetEDField (Ed, ED_SKIP, 0);
 
   if (OhciGetHcControl (Ohc, PERIODIC_ENABLE) == 0) {
