@@ -49,6 +49,9 @@
   gEfiGraphicsOutputProtocolGuid
   gRockchipCrtcProtocolGuid
   gRockchipConnectorProtocolGuid
+  gRockchipDsiPanelProtocolGuid
+  gEfiLoadedImageProtocolGuid
+  gEfiFirmwareVolume2ProtocolGuid
 
 [Guids]
   gEfiEndOfDxeEventGroupGuid

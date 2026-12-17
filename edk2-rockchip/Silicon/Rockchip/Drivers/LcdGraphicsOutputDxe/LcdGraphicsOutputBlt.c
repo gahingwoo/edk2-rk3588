@@ -206,9 +206,70 @@ LcdGraphicsBltWork (
   return EFI_SUCCESS;
 }
 
+/**
+  Where the pixel that is (X, Y) in the rotated picture lies in the
+  framebuffer, which keeps the panel's native scan, NativeWidth pixels a
+  line.  An affine map, worked out once per Blt call:
+
+    Address = FrameBuffer + Origin + X * StepX + Y * StepY
+
+  90:  the picture's top edge is the panel's right edge,
+  180: the picture is upside down,
+  270: the picture's top edge is the panel's left edge
+  (clockwise rotation of the picture on the panel).
+**/
+typedef struct {
+  UINT32    *FrameBuffer;
+  INTN      Origin;
+  INTN      StepX;
+  INTN      StepY;
+} LCD_ROTATION;
+
+STATIC
+VOID
+LcdRotationInit (
+  IN  EFI_GRAPHICS_OUTPUT_PROTOCOL  *This,
+  OUT LCD_ROTATION                  *Rot
+  )
+{
+  INTN  NativeWidth;
+  INTN  NativeHeight;
+
+  Rot->FrameBuffer = (UINT32 *)(UINTN)This->Mode->FrameBufferBase;
+
+  switch (LcdGraphicsEffectiveRotation ()) {
+    case 180:
+      NativeWidth  = This->Mode->Info->HorizontalResolution;
+      NativeHeight = This->Mode->Info->VerticalResolution;
+      Rot->Origin  = (NativeHeight - 1) * NativeWidth + NativeWidth - 1;
+      Rot->StepX   = -1;
+      Rot->StepY   = -NativeWidth;
+      break;
+
+    case 270:
+      NativeWidth  = This->Mode->Info->VerticalResolution;
+      NativeHeight = This->Mode->Info->HorizontalResolution;
+      Rot->Origin  = (NativeHeight - 1) * NativeWidth;
+      Rot->StepX   = -NativeWidth;
+      Rot->StepY   = 1;
+      break;
+
+    case 90:
+    default:
+      NativeWidth = This->Mode->Info->VerticalResolution;
+      Rot->Origin = NativeWidth - 1;
+      Rot->StepX  = NativeWidth;
+      Rot->StepY  = -1;
+      break;
+  }
+}
+
+#define LcdRotatedPixel(Rot, X, Y) \
+  ((Rot).FrameBuffer + (Rot).Origin + (INTN)(X) * (Rot).StepX + (INTN)(Y) * (Rot).StepY)
+
 STATIC
 EFI_STATUS
-LcdGraphicsBlt90Work (
+LcdGraphicsBltRotatedWork (
   IN EFI_GRAPHICS_OUTPUT_PROTOCOL       *This,
   IN OUT EFI_GRAPHICS_OUTPUT_BLT_PIXEL  *BltBuffer  OPTIONAL,
   IN EFI_GRAPHICS_OUTPUT_BLT_OPERATION  BltOperation,
@@ -221,18 +282,16 @@ LcdGraphicsBlt90Work (
   IN UINTN                              Delta       OPTIONAL
   )
 {
-  EFI_STATUS  Status;
-  UINT32      *FrameBuffer;
-  UINT32      HorizontalResolution;
-  UINTN       WidthInBytes;
-  UINT32      *SourceBuffer;
-  UINT32      *DestinationBuffer;
-  UINTN       Y;
-  UINTN       X;
+  EFI_STATUS    Status;
+  LCD_ROTATION  Rot;
+  UINTN         WidthInBytes;
+  UINT32        *SourceBuffer;
+  UINT32        *DestinationBuffer;
+  UINTN         Y;
+  UINTN         X;
 
-  FrameBuffer          = (UINT32 *)This->Mode->FrameBufferBase;
-  HorizontalResolution = This->Mode->Info->VerticalResolution;
-  WidthInBytes         = Width * RK_BYTES_PER_PIXEL;
+  WidthInBytes = Width * RK_BYTES_PER_PIXEL;
+  LcdRotationInit (This, &Rot);
 
   Status = LcdGraphicsBltCheckParameters (
              This,
@@ -256,10 +315,7 @@ LcdGraphicsBlt90Work (
 
       for (Y = 0; Y < Height; Y++) {
         for (X = 0; X < Width; X++) {
-          DestinationBuffer = FrameBuffer +
-                              (HorizontalResolution - 1 - (DestinationY + Y)) +
-                              (DestinationX + X) * HorizontalResolution;
-
+          DestinationBuffer  = LcdRotatedPixel (Rot, DestinationX + X, DestinationY + Y);
           *DestinationBuffer = *SourceBuffer;
         }
       }
@@ -273,10 +329,7 @@ LcdGraphicsBlt90Work (
 
       for (Y = 0; Y < Height; Y++) {
         for (X = 0; X < Width; X++) {
-          SourceBuffer = FrameBuffer +
-                         (HorizontalResolution - 1 - (SourceY + Y)) +
-                         (SourceX + X) * HorizontalResolution;
-
+          SourceBuffer      = LcdRotatedPixel (Rot, SourceX + X, SourceY + Y);
           DestinationBuffer = (UINT32 *)((UINTN)BltBuffer +
                                          (DestinationY + Y) * Delta +
                                          (DestinationX + X) * RK_BYTES_PER_PIXEL);
@@ -297,10 +350,7 @@ LcdGraphicsBlt90Work (
           SourceBuffer = (UINT32 *)((UINTN)BltBuffer +
                                     (SourceY + Y) * Delta +
                                     (SourceX + X) * RK_BYTES_PER_PIXEL);
-
-          DestinationBuffer = FrameBuffer +
-                              (HorizontalResolution - 1 - (DestinationY + Y)) +
-                              (DestinationX + X) * HorizontalResolution;
+          DestinationBuffer = LcdRotatedPixel (Rot, DestinationX + X, DestinationY + Y);
 
           *DestinationBuffer = *SourceBuffer;
         }
@@ -309,32 +359,30 @@ LcdGraphicsBlt90Work (
       break;
 
     case EfiBltVideoToVideo:
+      //
+      // In the picture's coordinates, as an unrotated copy would: rows from
+      // the bottom when moving down, columns from the right when moving
+      // right on the same rows, so overlapping areas copy correctly.
+      //
       if (SourceY < DestinationY) {
         for (Y = Height; Y-- > 0;) {
           for (X = 0; X < Width; X++) {
-            SourceBuffer = FrameBuffer +
-                           (HorizontalResolution - 1 - (SourceY + Y)) +
-                           (SourceX + X) * HorizontalResolution;
-
-            DestinationBuffer = FrameBuffer +
-                                (HorizontalResolution - 1 - (DestinationY + Y)) +
-                                (DestinationX + X) * HorizontalResolution;
-
-            *DestinationBuffer = *SourceBuffer;
+            *LcdRotatedPixel (Rot, DestinationX + X, DestinationY + Y) =
+              *LcdRotatedPixel (Rot, SourceX + X, SourceY + Y);
+          }
+        }
+      } else if ((SourceY == DestinationY) && (SourceX < DestinationX)) {
+        for (Y = 0; Y < Height; Y++) {
+          for (X = Width; X-- > 0;) {
+            *LcdRotatedPixel (Rot, DestinationX + X, DestinationY + Y) =
+              *LcdRotatedPixel (Rot, SourceX + X, SourceY + Y);
           }
         }
       } else {
         for (Y = 0; Y < Height; Y++) {
           for (X = 0; X < Width; X++) {
-            SourceBuffer = FrameBuffer +
-                           (HorizontalResolution - 1 - (SourceY + Y)) +
-                           (SourceX + X) * HorizontalResolution;
-
-            DestinationBuffer = FrameBuffer +
-                                (HorizontalResolution - 1 - (DestinationY + Y)) +
-                                (DestinationX + X) * HorizontalResolution;
-
-            *DestinationBuffer = *SourceBuffer;
+            *LcdRotatedPixel (Rot, DestinationX + X, DestinationY + Y) =
+              *LcdRotatedPixel (Rot, SourceX + X, SourceY + Y);
           }
         }
       }
@@ -459,7 +507,7 @@ LcdGraphicsBlt (
 
 EFI_STATUS
 EFIAPI
-LcdGraphicsBlt90 (
+LcdGraphicsBltRotated (
   IN EFI_GRAPHICS_OUTPUT_PROTOCOL       *This,
   IN OUT EFI_GRAPHICS_OUTPUT_BLT_PIXEL  *BltBuffer  OPTIONAL,
   IN EFI_GRAPHICS_OUTPUT_BLT_OPERATION  BltOperation,
@@ -479,7 +527,7 @@ LcdGraphicsBlt90 (
 
   StartNs = GetTimeInNanoSecond (GetPerformanceCounter ());
  #endif
-  Status = LcdGraphicsBlt90Work (This, BltBuffer, BltOperation, SourceX, SourceY, DestinationX, DestinationY, Width, Height, Delta);
+  Status = LcdGraphicsBltRotatedWork (This, BltBuffer, BltOperation, SourceX, SourceY, DestinationX, DestinationY, Width, Height, Delta);
  #if !defined (MDEPKG_NDEBUG)
   LcdGraphicsBltStats (This, StartNs, BltOperation, Width, Height);
  #endif

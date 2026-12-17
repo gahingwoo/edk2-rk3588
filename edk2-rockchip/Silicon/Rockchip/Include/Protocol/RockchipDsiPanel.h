@@ -50,6 +50,13 @@ struct _ROCKCHIP_DSI_PANEL_PROTOCOL {
   // way (the touch controller on the screen's other ribbon) supplies it.
   //
   ROCKCHIP_DSI_PANEL_PREPARE    Detect;
+  //
+  // How the panel is mounted: the clockwise rotation, in degrees, that the
+  // firmware applies to its own drawing when this panel is the primary
+  // display and "Screen Rotation" is Default (0, 90, 180 or 270).  An OS
+  // still gets the panel's native scan.
+  //
+  UINT16                        Rotation;
 };
 
 extern EFI_GUID  gRockchipDsiPanelProtocolGuid;

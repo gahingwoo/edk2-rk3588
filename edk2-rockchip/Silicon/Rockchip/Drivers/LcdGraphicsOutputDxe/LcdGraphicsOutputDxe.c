@@ -20,6 +20,10 @@
 
 #include <Guid/GlobalVariable.h>
 
+#include <Protocol/FirmwareVolume2.h>
+#include <Protocol/LoadedImage.h>
+#include <Protocol/RockchipDsiPanel.h>
+
 #include "LcdGraphicsOutputDxe.h"
 
 STATIC EFI_CPU_ARCH_PROTOCOL  *mCpu;
@@ -28,6 +32,107 @@ STATIC EFI_CPU_ARCH_PROTOCOL  *mCpu;
 // The GOP once it is installed, for the hot-plug handler.
 //
 STATIC LCD_INSTANCE  *mInstance;
+
+//
+// Rotation of the firmware's own drawing.
+//
+// The setting (PcdDisplayRotation, "Screen Rotation" in setup):
+//   0    Default: a DSI panel's own mounting rotation (the Rotation field of
+//        its panel protocol), nothing on HDMI or DP
+//   1    None
+//   90, 180, 270   clockwise
+//
+// A rotated GOP reports the picture's dimensions (swapped for 90 and 270)
+// and offers Blt only, because the framebuffer keeps the panel's native
+// scan.  That suits the firmware's menus and nothing that writes the
+// framebuffer itself: Windows, Linux's efifb, GRUB.  So the rotation is
+// taken off around every application that does not come from the firmware
+// volume (LcdGraphicsStartImage) and put back if it returns; the OS gets
+// the native framebuffer.  The firmware's own applications (the menus, the
+// Shell) draw through Blt and stay rotated.  Same as edk2-rk3576 does for
+// the TaishanPi 3M.
+//
+STATIC UINT32           mPrimaryOutputIf;
+STATIC BOOLEAN          mRotationEnded;
+STATIC EFI_IMAGE_START  mOriginalStartImage;
+
+STATIC
+UINT16
+LcdGraphicsPanelRotation (
+  VOID
+  )
+{
+  EFI_STATUS                   Status;
+  EFI_HANDLE                   *Handles;
+  UINTN                        Count;
+  UINTN                        Index;
+  ROCKCHIP_DSI_PANEL_PROTOCOL  *Panel;
+  UINT32                       DsiId;
+  UINT16                       Rotation;
+
+  if ((mPrimaryOutputIf & VOP_OUTPUT_IF_MIPI0) != 0) {
+    DsiId = 0;
+  } else if ((mPrimaryOutputIf & VOP_OUTPUT_IF_MIPI1) != 0) {
+    DsiId = 1;
+  } else {
+    return 0;
+  }
+
+  Status = gBS->LocateHandleBuffer (ByProtocol, &gRockchipDsiPanelProtocolGuid, NULL, &Count, &Handles);
+  if (EFI_ERROR (Status)) {
+    return 0;
+  }
+
+  Rotation = 0;
+  for (Index = 0; Index < Count; Index++) {
+    Status = gBS->HandleProtocol (Handles[Index], &gRockchipDsiPanelProtocolGuid, (VOID **)&Panel);
+    if (!EFI_ERROR (Status) && (Panel->DsiId == DsiId)) {
+      Rotation = Panel->Rotation;
+      break;
+    }
+  }
+
+  FreePool (Handles);
+  return Rotation;
+}
+
+UINT16
+LcdGraphicsEffectiveRotation (
+  VOID
+  )
+{
+  STATIC BOOLEAN  Known;
+  STATIC UINT16   Cached;
+  UINT16          Rotation;
+
+  if (mRotationEnded) {
+    return 0;
+  }
+
+  //
+  // Worked out once: the rotated Blt asks on every call, and neither the
+  // setting nor the primary display changes without a reset.  Not before
+  // the primary display is known, though.
+  //
+  if (Known) {
+    return Cached;
+  }
+
+  Rotation = PcdGet16 (PcdDisplayRotation);
+  if ((Rotation == 90) || (Rotation == 180) || (Rotation == 270)) {
+    Cached = Rotation;
+  } else if (Rotation == 0) {
+    Cached = LcdGraphicsPanelRotation ();
+    if ((Cached != 90) && (Cached != 180) && (Cached != 270)) {
+      Cached = 0;
+    }
+  } else {
+    Cached = 0;
+  }
+
+  Known = (mInstance != NULL) || (mPrimaryOutputIf != 0);
+  return Cached;
+}
 
 STATIC LCD_INSTANCE  mLcdTemplate = {
   LCD_INSTANCE_SIGNATURE,
@@ -639,6 +744,8 @@ LcdGraphicsOutputInit (
     DisplayState = PrimaryDisplayState;
 
     IdentifyDisplay (PrimaryDisplayState);
+
+    mPrimaryOutputIf = PrimaryDisplayState->ConnectorState.OutputInterface;
   } else if (ForceOutput) {
     DisplayState = Instance->DisplayStates[0];
 
@@ -875,6 +982,113 @@ LcdGraphicsOutputHotplug (
   FreePool (ConnectorHandles);
 }
 
+STATIC
+VOID
+LcdGraphicsSetModeInfo (
+  IN  EFI_GRAPHICS_OUTPUT_PROTOCOL          *This,
+  OUT EFI_GRAPHICS_OUTPUT_MODE_INFORMATION  *Info,
+  IN  CONST DISPLAY_MODE                    *DisplayMode,
+  IN  BOOLEAN                               Update
+  );
+
+/**
+  Make the GOP describe the screen for the rotation in force now, blank the
+  screen, and let the console drivers bind again so that they pick the new
+  geometry up.
+**/
+STATIC
+VOID
+LcdGraphicsApplyRotation (
+  VOID
+  )
+{
+  EFI_GRAPHICS_OUTPUT_PROTOCOL  *Gop = &mInstance->Gop;
+
+  LcdGraphicsSetModeInfo (Gop, Gop->Mode->Info, &mInstance->DisplayModes[Gop->Mode->Mode], TRUE);
+  ZeroMem ((VOID *)(UINTN)Gop->Mode->FrameBufferBase, Gop->Mode->FrameBufferSize);
+
+  gBS->DisconnectController (mInstance->Handle, NULL, NULL);
+  gBS->ConnectController (mInstance->Handle, NULL, NULL, TRUE);
+}
+
+/**
+  Whether the rotation has to come off for an image: an application (not a
+  driver) that was not loaded from a firmware volume, i.e. an OS loader or
+  something run from a disk, which may write the framebuffer directly.
+**/
+STATIC
+BOOLEAN
+LcdGraphicsImageWantsNativeScan (
+  IN EFI_HANDLE  ImageHandle
+  )
+{
+  EFI_LOADED_IMAGE_PROTOCOL  *Image;
+  VOID                       *Fv;
+
+  if (EFI_ERROR (gBS->HandleProtocol (ImageHandle, &gEfiLoadedImageProtocolGuid, (VOID **)&Image))) {
+    return FALSE;
+  }
+
+  if (Image->ImageCodeType != EfiLoaderCode) {
+    return FALSE;
+  }
+
+  if ((Image->DeviceHandle != NULL) &&
+      !EFI_ERROR (gBS->HandleProtocol (Image->DeviceHandle, &gEfiFirmwareVolume2ProtocolGuid, &Fv)))
+  {
+    return FALSE;
+  }
+
+  return TRUE;
+}
+
+/**
+  gBS->StartImage, wrapped.
+
+  The rotation is off while an OS loader or an application from a disk runs
+  and back on when it returns (an application exits, a boot option fails and
+  the boot manager comes up again).  There is no event for "the image came
+  back", so the image is bracketed here; an OS that boots never returns.
+
+  ReadyToBoot alone is not the test: the Shell is started as a boot option
+  and has to stay rotated, and a loader started from the Shell is not
+  announced at all and has to get the native framebuffer.
+**/
+STATIC
+EFI_STATUS
+EFIAPI
+LcdGraphicsStartImage (
+  IN  EFI_HANDLE  ImageHandle,
+  OUT UINTN       *ExitDataSize,
+  OUT CHAR16      **ExitData  OPTIONAL
+  )
+{
+  EFI_STATUS  Status;
+  BOOLEAN     Ended;
+
+  Ended = FALSE;
+  if ((mInstance != NULL) && !mRotationEnded &&
+      (mInstance->Gop.Mode->Mode < mInstance->Gop.Mode->MaxMode) &&
+      (LcdGraphicsEffectiveRotation () != 0) &&
+      LcdGraphicsImageWantsNativeScan (ImageHandle))
+  {
+    DEBUG ((DEBUG_INFO, "%a: rotation off for the image being started\n", __func__));
+    mRotationEnded = TRUE;
+    LcdGraphicsApplyRotation ();
+    Ended = TRUE;
+  }
+
+  Status = mOriginalStartImage (ImageHandle, ExitDataSize, ExitData);
+
+  if (Ended) {
+    DEBUG ((DEBUG_INFO, "%a: image returned (%r), rotation back on\n", __func__, Status));
+    mRotationEnded = FALSE;
+    LcdGraphicsApplyRotation ();
+  }
+
+  return Status;
+}
+
 VOID
 EFIAPI
 LcdGraphicsOutputEndOfDxeEventHandler (
@@ -928,6 +1142,21 @@ LcdGraphicsOutputDxeInitialize (
                   );
   ASSERT_EFI_ERROR (Status);
 
+  //
+  // Put the StartImage wrapper in the boot services table, and redo the
+  // table's CRC.
+  //
+  {
+    EFI_TPL  Tpl;
+
+    Tpl                 = gBS->RaiseTPL (TPL_HIGH_LEVEL);
+    mOriginalStartImage = gBS->StartImage;
+    gBS->StartImage     = LcdGraphicsStartImage;
+    gBS->Hdr.CRC32      = 0;
+    gBS->CalculateCrc32 (gBS, gBS->Hdr.HeaderSize, &gBS->Hdr.CRC32);
+    gBS->RestoreTPL (Tpl);
+  }
+
   return Status;
 }
 
@@ -940,11 +1169,11 @@ LcdGraphicsSetModeInfo (
   IN  BOOLEAN                               Update
   )
 {
-  UINT16  Rotation = PcdGet16 (PcdDisplayRotation);
+  UINT16  Rotation = LcdGraphicsEffectiveRotation ();
 
   This->Mode->Info->Version = 0;
 
-  if ((Rotation == 90)) {
+  if ((Rotation == 90) || (Rotation == 270)) {
     //
     // Swap the reported resolution and only allow Blt operations.
     //
@@ -954,7 +1183,8 @@ LcdGraphicsSetModeInfo (
   } else {
     Info->HorizontalResolution = DisplayMode->HActive;
     Info->VerticalResolution   = DisplayMode->VActive;
-    Info->PixelFormat          = PixelBlueGreenRedReserved8BitPerColor;
+    Info->PixelFormat          = (Rotation == 180) ? PixelBltOnly :
+                                 PixelBlueGreenRedReserved8BitPerColor;
   }
 
   Info->PixelsPerScanLine = Info->HorizontalResolution;
@@ -962,7 +1192,9 @@ LcdGraphicsSetModeInfo (
   if (Update) {
     switch (Rotation) {
       case 90:
-        This->Blt = LcdGraphicsBlt90;
+      case 180:
+      case 270:
+        This->Blt = LcdGraphicsBltRotated;
         break;
 
       default:
