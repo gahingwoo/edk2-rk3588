@@ -79,6 +79,9 @@
 #define GT_REG_STATUS      0x814E
 #define GT_REG_POINT0      0x814F
 #define GT_REG_ID          0x8140
+#define GT_REG_CONFIG      0x8047            // config version, then X max, Y max (LE), touch number, module_switch1
+#define GT_REG_FW_VERSION  0x8144            // LE, after the 4-byte product ID
+#define GT_X2Y             BIT3              // module_switch1: X and Y exchanged
 
 #define POLL_100NS         (20 * 10000)      // 20 ms
 #define STEP_PIXELS        70                // one arrow key per this much drag
@@ -179,6 +182,16 @@ STATIC INT32    mStartX, mStartY;
 STATIC INT32    mAnchorX, mAnchorY;
 STATIC UINTN    mDownPolls;
 STATIC INT32    mLastX, mLastY;           // last raw report, for the log
+STATIC INT32    mLastNX, mLastNY;         // the same in the panel's native coordinates
+
+//
+// From the controller's configuration (read only, never written): the
+// output range it reports in, and whether that range lies across the
+// panel (a landscape range on a portrait panel or the other way round).
+//
+STATIC UINT32   mCfgMaxX;
+STATIC UINT32   mCfgMaxY;
+STATIC BOOLEAN  mCfgAcross;
 
 //
 // The same touches as an absolute pointer, for TouchTest and for whatever
@@ -287,6 +300,130 @@ TouchQueueKey (
 }
 
 /**
+  A raw report in the controller's configured output range, as a point in
+  the panel's native coordinates (0 .. mNativeMaxX across a scan line,
+  0 .. mNativeMaxY down the lines).
+
+  The 3M's controller (LCKFB config 0x5F) reports exactly 800 x 1280, the
+  panel's own range; the 4M's GT9271 reported X up to 799 and Y only up to
+  about 790, so its configuration is read (TouchReadConfig) and each axis
+  is scaled from its configured maximum.  When the configured range lies
+  across the panel (X max larger than Y max on a portrait panel), the
+  controller's X runs down the panel and its Y across it, and the two are
+  exchanged before scaling.  Whether an axis also runs backwards cannot be
+  read from the chip; the log of raw and native points shows it.
+**/
+STATIC
+VOID
+TouchRawToNative (
+  IN  INT32  RawX,
+  IN  INT32  RawY,
+  OUT INT32  *X,
+  OUT INT32  *Y
+  )
+{
+  INT32   AlongX;
+  INT32   AlongY;
+  UINT32  RangeX;
+  UINT32  RangeY;
+
+  if (mCfgAcross) {
+    AlongX = RawY;
+    AlongY = RawX;
+    RangeX = mCfgMaxY;
+    RangeY = mCfgMaxX;
+  } else {
+    AlongX = RawX;
+    AlongY = RawY;
+    RangeX = mCfgMaxX;
+    RangeY = mCfgMaxY;
+  }
+
+  if (RangeX != 0) {
+    AlongX = (INT32)(((UINT64)MAX (AlongX, 0) * (mNativeMaxX + 1)) / RangeX);
+  }
+
+  if (RangeY != 0) {
+    AlongY = (INT32)(((UINT64)MAX (AlongY, 0) * (mNativeMaxY + 1)) / RangeY);
+  }
+
+  *X = MIN (MAX (AlongX, 0), (INT32)mNativeMaxX);
+  *Y = MIN (MAX (AlongY, 0), (INT32)mNativeMaxY);
+}
+
+/**
+  Read the controller's configuration and identity and log them.  Read only:
+  the configuration area is the factory's and is never written (on the 3M a
+  write replaced the factory configuration in the chip's flash).
+**/
+STATIC
+VOID
+TouchReadConfig (
+  VOID
+  )
+{
+  UINT8  Cfg[7];
+  UINT8  Id[6];
+  UINT8  Version;
+  UINT8  Points;
+  UINT8  Switch1;
+
+  ZeroMem (Cfg, sizeof (Cfg));
+  ZeroMem (Id, sizeof (Id));
+  if (EFI_ERROR (TouchTransfer (GT_REG_CONFIG, Cfg, sizeof (Cfg), FALSE)) ||
+      EFI_ERROR (TouchTransfer (GT_REG_ID, Id, sizeof (Id), FALSE)))
+  {
+    DEBUG ((DEBUG_WARN, "TouchKeys: could not read the controller's configuration; native range assumed\n"));
+    mCfgMaxX = 0;
+    mCfgMaxY = 0;
+    return;
+  }
+
+  Version  = Cfg[0];
+  mCfgMaxX = Cfg[1] | (Cfg[2] << 8);
+  mCfgMaxY = Cfg[3] | (Cfg[4] << 8);
+  Points   = Cfg[5];
+  Switch1  = Cfg[6];
+
+  DEBUG ((
+    DEBUG_INFO,
+    "TouchKeys: GT \"%c%c%c%c\" fw 0x%04x, config 0x%02x: X max %u, Y max %u, %u points, module_switch1 0x%02x (X2Y %u, INT trigger %u)\n",
+    Id[0], Id[1], Id[2] ? Id[2] : ' ', Id[3] ? Id[3] : ' ',
+    Id[4] | (Id[5] << 8),
+    Version,
+    mCfgMaxX,
+    mCfgMaxY,
+    Points,
+    Switch1,
+    (Switch1 & GT_X2Y) ? 1 : 0,
+    Switch1 & 0x03
+    ));
+
+  //
+  // A range of 0 or larger than any panel this driver serves is not a
+  // configuration to trust: report the panel's native range instead.
+  //
+  if ((mCfgMaxX == 0) || (mCfgMaxY == 0) || (mCfgMaxX > 4096) || (mCfgMaxY > 4096)) {
+    DEBUG ((DEBUG_WARN, "TouchKeys: configured range %ux%u not usable; native range assumed\n", mCfgMaxX, mCfgMaxY));
+    mCfgMaxX = 0;
+    mCfgMaxY = 0;
+    return;
+  }
+
+  mCfgAcross = ((mCfgMaxX > mCfgMaxY) != (mNativeMaxX > mNativeMaxY)) && (mCfgMaxX != mCfgMaxY);
+
+  DEBUG ((
+    DEBUG_INFO,
+    "TouchKeys: raw %ux%u mapped to the panel's %ux%u%a\n",
+    mCfgMaxX,
+    mCfgMaxY,
+    mNativeMaxX + 1,
+    mNativeMaxY + 1,
+    mCfgAcross ? ", axes exchanged (configured range lies across the panel)" : ""
+    ));
+}
+
+/**
   A drag of (Dx, Dy) in the panel's native coordinates, as seen on the
   picture the firmware draws.  Same mapping as LcdGraphicsOutputDxe's rotated
   Blt: 270 puts the picture's top at the panel's left edge, 90 at its right,
@@ -334,6 +471,7 @@ TouchPoll (
   UINT8  Zero = 0;
   UINTN  Fingers;
   INT32  X, Y, Dx, Dy;
+  INT32  RawX, RawY;
   BOOLEAN  First;
 
   if (mStopped) {
@@ -377,10 +515,9 @@ TouchPoll (
       return;
     }
 
-    X = Point[1] | (Point[2] << 8);
-    Y = Point[3] | (Point[4] << 8);
-    X = MIN (X, (INT32)mNativeMaxX);
-    Y = MIN (Y, (INT32)mNativeMaxY);
+    RawX = Point[1] | (Point[2] << 8);
+    RawY = Point[3] | (Point[4] << 8);
+    TouchRawToNative (RawX, RawY, &X, &Y);
 
     //
     // The inverse of LcdRotatedPixel(): at 270 the picture's top edge is
@@ -426,7 +563,9 @@ TouchPoll (
     if (First) {
       DEBUG ((
         DEBUG_INFO,
-        "TouchKeys: down raw %d,%d -> %Lu,%Lu (rotation %u, max %Lu,%Lu)\n",
+        "TouchKeys: down raw %d,%d -> native %d,%d -> %Lu,%Lu (rotation %u, max %Lu,%Lu)\n",
+        RawX,
+        RawY,
         X,
         Y,
         mAbsState.CurrentX,
@@ -437,8 +576,10 @@ TouchPoll (
         ));
     }
 
-    mLastX = X;
-    mLastY = Y;
+    mLastX  = RawX;
+    mLastY  = RawY;
+    mLastNX = X;
+    mLastNY = Y;
 
     mDownPolls++;
     if (Fingers >= 2) {
@@ -481,9 +622,11 @@ TouchPoll (
 
     DEBUG ((
       DEBUG_INFO,
-      "TouchKeys: up raw %d,%d -> %Lu,%Lu (rotation %u), %a\n",
+      "TouchKeys: up raw %d,%d -> native %d,%d -> %Lu,%Lu (rotation %u), %a\n",
       mLastX,
       mLastY,
+      mLastNX,
+      mLastNY,
       mAbsState.CurrentX,
       mAbsState.CurrentY,
       mTouchRotation,
@@ -1146,6 +1289,8 @@ TouchGopInstalled (
     mAbsMode.AbsoluteMaxX = mNativeMaxX;
     mAbsMode.AbsoluteMaxY = mNativeMaxY;
   }
+
+  TouchReadConfig ();
 
   Status = gBS->CreateEvent (EVT_NOTIFY_WAIT, TPL_NOTIFY, TouchWaitForKey, NULL, &mWaitEvent);
   if (EFI_ERROR (Status)) {
