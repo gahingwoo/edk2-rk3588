@@ -14,3 +14,7 @@
 
   # Splash screen logo
   INF $(VENDOR_DIRECTORY)/Drivers/LogoDxe/LogoDxe.inf
+
+  # Touch on the DSI screen: keys, an absolute pointer, and Touch Test
+  INF $(VENDOR_DIRECTORY)/Drivers/TouchKeysDxe/TouchKeysDxe.inf
+  INF $(VENDOR_DIRECTORY)/Drivers/TouchKeysDxe/TouchTest.inf

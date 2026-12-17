@@ -1,0 +1,61 @@
+## @file
+#  Turns touches on an LCKFB MIPI DSI screen into key strokes and an
+#  absolute pointer, so that the setup menus, the boot manager and an OS
+#  loader's menu can be used without a keyboard.  Ported from edk2-rk3576
+#  (TaishanPi 3M).
+#
+#  Copyright (c) 2026, Ga Hing Woo <gahing@gahingwoo.com>
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001A
+  BASE_NAME                      = TouchKeysDxe
+  FILE_GUID                      = 6f2a4b6e-2f0e-4d53-9d0b-5a1c6f1f3e71
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = TouchKeysEntry
+
+[Sources]
+  TouchKeysDxe.c
+  TouchKeys.h
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  Silicon/Rockchip/RockchipPkg.dec
+  Silicon/Rockchip/RK3588/RK3588.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  DevicePathLib
+  MemoryAllocationLib
+  PcdLib
+  UefiBootManagerLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+  UefiLib
+
+[Protocols]
+  gEfiAbsolutePointerProtocolGuid       ## PRODUCES
+  gEfiDevicePathProtocolGuid            ## PRODUCES
+  gEfiGraphicsOutputProtocolGuid        ## NOTIFY
+  gEfiLoadedImageProtocolGuid           ## CONSUMES
+  gEfiI2cMasterProtocolGuid             ## CONSUMES
+  gEfiSimpleTextInProtocolGuid          ## PRODUCES
+  gEfiSimpleTextInputExProtocolGuid     ## PRODUCES
+  gRockchipDsiPanelProtocolGuid         ## SOMETIMES_CONSUMES
+  gRockchipI2cMasterProtocolGuid        ## SOMETIMES_CONSUMES
+
+[Guids]
+  gEfiConsoleInDeviceGuid               ## PRODUCES
+  gEfiEventExitBootServicesGuid
+
+[Pcd]
+  gRK3588TokenSpaceGuid.PcdDisplayRotation
+
+[Depex]
+  gEfiVariableArchProtocolGuid AND gEfiVariableWriteArchProtocolGuid

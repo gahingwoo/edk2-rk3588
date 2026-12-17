@@ -56,9 +56,13 @@ STATIC UINT32           mPrimaryOutputIf;
 STATIC BOOLEAN          mRotationEnded;
 STATIC EFI_IMAGE_START  mOriginalStartImage;
 
+/**
+  The panel protocol of the DSI host the primary display is on, or NULL
+  when the primary display is not a DSI panel.
+**/
 STATIC
-UINT16
-LcdGraphicsPanelRotation (
+ROCKCHIP_DSI_PANEL_PROTOCOL *
+LcdGraphicsPrimaryPanel (
   VOID
   )
 {
@@ -67,33 +71,45 @@ LcdGraphicsPanelRotation (
   UINTN                        Count;
   UINTN                        Index;
   ROCKCHIP_DSI_PANEL_PROTOCOL  *Panel;
+  ROCKCHIP_DSI_PANEL_PROTOCOL  *Found;
   UINT32                       DsiId;
-  UINT16                       Rotation;
 
   if ((mPrimaryOutputIf & VOP_OUTPUT_IF_MIPI0) != 0) {
     DsiId = 0;
   } else if ((mPrimaryOutputIf & VOP_OUTPUT_IF_MIPI1) != 0) {
     DsiId = 1;
   } else {
-    return 0;
+    return NULL;
   }
 
   Status = gBS->LocateHandleBuffer (ByProtocol, &gRockchipDsiPanelProtocolGuid, NULL, &Count, &Handles);
   if (EFI_ERROR (Status)) {
-    return 0;
+    return NULL;
   }
 
-  Rotation = 0;
+  Found = NULL;
   for (Index = 0; Index < Count; Index++) {
     Status = gBS->HandleProtocol (Handles[Index], &gRockchipDsiPanelProtocolGuid, (VOID **)&Panel);
     if (!EFI_ERROR (Status) && (Panel->DsiId == DsiId)) {
-      Rotation = Panel->Rotation;
+      Found = Panel;
       break;
     }
   }
 
   FreePool (Handles);
-  return Rotation;
+  return Found;
+}
+
+STATIC
+UINT16
+LcdGraphicsPanelRotation (
+  VOID
+  )
+{
+  ROCKCHIP_DSI_PANEL_PROTOCOL  *Panel;
+
+  Panel = LcdGraphicsPrimaryPanel ();
+  return (Panel != NULL) ? Panel->Rotation : 0;
 }
 
 UINT16
@@ -746,6 +762,19 @@ LcdGraphicsOutputInit (
     IdentifyDisplay (PrimaryDisplayState);
 
     mPrimaryOutputIf = PrimaryDisplayState->ConnectorState.OutputInterface;
+
+    //
+    // Tell the panel it is the screen the GOP draws on, so that a touch
+    // driver knows which touch controller goes with the picture.
+    //
+    {
+      ROCKCHIP_DSI_PANEL_PROTOCOL  *Panel;
+
+      Panel = LcdGraphicsPrimaryPanel ();
+      if (Panel != NULL) {
+        Panel->GopPrimary = TRUE;
+      }
+    }
   } else if (ForceOutput) {
     DisplayState = Instance->DisplayStates[0];
 

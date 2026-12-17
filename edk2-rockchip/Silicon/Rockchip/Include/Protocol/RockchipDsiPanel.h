@@ -57,6 +57,19 @@ struct _ROCKCHIP_DSI_PANEL_PROTOCOL {
   // still gets the panel's native scan.
   //
   UINT16                        Rotation;
+  //
+  // Set by the panel's Detect when the screen's touch controller answered:
+  // the I2C bus and 7-bit address it answered on.  TouchI2cAddress is 0
+  // when there is none.
+  //
+  UINT8                         TouchI2cBus;
+  UINT8                         TouchI2cAddress;
+  //
+  // Set by LcdGraphicsOutputDxe: TRUE when this panel is the primary
+  // display, the one the GOP draws on.  A touch driver uses that panel's
+  // touch controller.
+  //
+  BOOLEAN                       GopPrimary;
 };
 
 extern EFI_GUID  gRockchipDsiPanelProtocolGuid;

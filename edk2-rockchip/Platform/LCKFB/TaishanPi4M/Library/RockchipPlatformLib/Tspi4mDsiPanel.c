@@ -577,6 +577,9 @@ Tspi4mDsiPanelProbe (
       continue;
     }
 
+    This->TouchI2cBus     = Screen->TouchBus;
+    This->TouchI2cAddress = Addresses[Index];
+
     DEBUG ((
       DEBUG_INFO,
       "Tspi4mDsiPanel: DSI%u touch I2C%u 0x%02x ID \"%c%c%c%c\": screen attached\n",
