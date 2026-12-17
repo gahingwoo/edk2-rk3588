@@ -20,10 +20,12 @@
  *     store is loaded from the disk again: the bit is lost.  So the
  *     runtime SetVariable is wrapped: when OsIndications is written with
  *     the bit set, a magic value is also put in a register that keeps its
- *     contents across a warm reset (PcdBootToFwUiFlagRegister; on RK3588
- *     PMU0_GRF_OS_REG8, the Rockchip boot mode register, whose own values
- *     are left alone).  At the next boot this driver finds the magic,
- *     clears it, and sets the bit in OsIndications before BDS looks.
+ *     contents across that reset (PcdBootToFwUiFlagRegister; on RK3588
+ *     PMU1_GRF_OS_REG6, which TF-A holds over its first global reset; the
+ *     PMU0 GRF registers tried first are cleared by it).  At the next boot
+ *     this driver finds the magic, clears it, and sets the bit in
+ *     OsIndications before BDS looks.  The OS picker steps aside when it
+ *     sees the bit, and BdsDxe clears it and starts the front page.
  *
  *  Copyright (c) 2026, Ga Hing Woo <gahing@gahingwoo.com>
  *
@@ -75,7 +77,13 @@ BootToFwUiSetVariable (
   // Only an OS's write needs the register: at boot time the store reaches
   // the disk before any reset (RkFvbDxe).
   //
-  if (EFI_ERROR (Status) || !EfiAtRuntime () || (mFlagRegister == 0) ||
+  //
+  // Even when the store refused the write (its disk is the OS's now): the
+  // OS asked, and the register is what carries the request over the reset.
+  // At runtime mFlagRegister is the address converted at
+  // SetVirtualAddressMap; nothing else touches it there.
+  //
+  if (!EfiAtRuntime () || (mFlagRegister == 0) ||
       (VariableName == NULL) || (VendorGuid == NULL) ||
       !CompareGuid (VendorGuid, &gEfiGlobalVariableGuid) ||
       (StrCmp (VariableName, EFI_OS_INDICATIONS_VARIABLE_NAME) != 0))
@@ -167,6 +175,16 @@ BootToFwUiAtBoot (
   UINT32      Attributes;
   UINTN       Size;
   BOOLEAN     Requested;
+  UINTN       ResetStatus;
+
+  ResetStatus = (UINTN)PcdGet64 (PcdBootToFwUiResetStatusRegister);
+  DEBUG ((
+    DEBUG_INFO,
+    "BootToFwUi: flag register 0x%08x%a, reset status 0x%08x\n",
+    (mFlagRegister != 0) ? MmioRead32 (mFlagRegister) : 0,
+    ((mFlagRegister != 0) && (MmioRead32 (mFlagRegister) == BOOT_TO_FW_UI_MAGIC)) ? " (request)" : "",
+    (ResetStatus != 0) ? MmioRead32 (ResetStatus) : 0
+    ));
 
   Requested = FALSE;
   if ((mFlagRegister != 0) && (MmioRead32 (mFlagRegister) == BOOT_TO_FW_UI_MAGIC)) {

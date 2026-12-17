@@ -43,6 +43,7 @@
 
 [Pcd]
   gRockchipTokenSpaceGuid.PcdBootToFwUiFlagRegister
+  gRockchipTokenSpaceGuid.PcdBootToFwUiResetStatusRegister
 
 [Depex]
   gEfiVariableArchProtocolGuid AND gEfiVariableWriteArchProtocolGuid

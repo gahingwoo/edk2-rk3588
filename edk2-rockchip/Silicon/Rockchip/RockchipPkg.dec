@@ -169,6 +169,12 @@
   #
   gRockchipTokenSpaceGuid.PcdBootToFwUiFlagRegister|0|UINT64|0x06000003
 
+  #
+  # BootToFwUiDxe: a reset status register to log at boot (raw), to tell
+  # which kind of reset the last one was.  0: none.
+  #
+  gRockchipTokenSpaceGuid.PcdBootToFwUiResetStatusRegister|0|UINT64|0x06000004
+
 [PcdsDynamic, PcdsDynamicEx]
   # The variables DefaultBootOs and OsPickerTimeout (RK3588Dxe formset GUID)
   gRockchipTokenSpaceGuid.PcdDefaultBootOs|0|UINT8|0x05000013
