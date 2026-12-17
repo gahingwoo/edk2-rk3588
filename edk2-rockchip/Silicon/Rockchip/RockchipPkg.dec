@@ -145,6 +145,14 @@
   #
   gRockchipTokenSpaceGuid.PcdOsPickerTimeoutDefault|3|UINT8|0x05000014
 
+  #
+  # DwMipiDsi2Lib: print the DSI host, MIPI DCPHY, their GRFs and the CRU
+  # registers that clock and reset them once the link is enabled, for
+  # comparison with a register dump taken under an OS that shows a picture.
+  # A bring-up aid: off unless a platform turns it on.
+  #
+  gRockchipTokenSpaceGuid.PcdDsiRegisterDump|FALSE|BOOLEAN|0x06000001
+
 [PcdsDynamic, PcdsDynamicEx]
   # The variables DefaultBootOs and OsPickerTimeout (RK3588Dxe formset GUID)
   gRockchipTokenSpaceGuid.PcdDefaultBootOs|0|UINT8|0x05000013

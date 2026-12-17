@@ -880,6 +880,9 @@ static void dw_mipi_dsi2_post_disable(struct dw_mipi_dsi2 *dsi2)
 		dw_mipi_dsi2_post_disable(dsi2->slave);
 }
 
+static void rk3588_dsi_clocks_on(struct dw_mipi_dsi2 *dsi2);
+static void dw_mipi_dsi2_dump_state(struct dw_mipi_dsi2 *dsi2);
+
 static int dw_mipi_dsi2_connector_pre_init(ROCKCHIP_CONNECTOR_PROTOCOL *conn,
 					   DISPLAY_STATE *state)
 {
@@ -889,6 +892,8 @@ static int dw_mipi_dsi2_connector_pre_init(ROCKCHIP_CONNECTOR_PROTOCOL *conn,
 	struct mipi_dsi_device *device;
 
 	conn_state->Type = DRM_MODE_CONNECTOR_DSI;
+
+	rk3588_dsi_clocks_on(dsi2);
 
 	device = dsi2->device;
 	if (!device)
@@ -1375,6 +1380,8 @@ static int dw_mipi_dsi2_connector_enable(ROCKCHIP_CONNECTOR_PROTOCOL *conn,
 
 	dw_mipi_dsi2_enable(dsi2);
 
+	dw_mipi_dsi2_dump_state(dsi2);
+
 	return 0;
 }
 
@@ -1530,6 +1537,113 @@ static const struct dw_mipi_dsi2_plat_data rk3588_mipi_dsi2_plat_data = {
 	.dphy_max_bit_rate_per_lane = 4500000000ULL,
 	.cphy_max_symbol_rate_per_lane = 2000000000ULL,
 };
+
+/*
+ * Clocks and resets of a DSI host and of the MIPI DCPHY it drives.  Linux
+ * turns these on through its clock and reset frameworks; in the firmware
+ * nothing else does.  Register and bit numbers from mainline clk-rk3588.c
+ * and rst-rk3588.c; all are hiword-mask registers.
+ *
+ *                     DSI0 / DCPHY0              DSI1 / DCPHY1
+ *   CLK_DSIHOST       CLKSEL_CON114, gate 53.6   CLKSEL_CON115, gate 53.7
+ *   PCLK_DSIHOST      gate 53.4                  gate 53.5
+ *   SRST_P_DSIHOST,
+ *   SRST_DSIHOST      SOFTRST_CON53 bits 4, 6    SOFTRST_CON53 bits 5, 7
+ *   PCLK_MIPI_DCPHY   gate 3.14                  gate 4.3
+ *   SRST_P_MIPI_DCPHY,
+ *   SRST_P_..._GRF    SOFTRST_CON3 bits 14, 15   SOFTRST_CON4 bits 3, 4
+ *   SRST_S_MIPI_DCPHY PMU1CRU SOFTRST_CON4 bit 4 PMU1CRU SOFTRST_CON4 bit 6
+ *
+ * (SRST_M_MIPI_DCPHY, PMU1CRU SOFTRST_CON4 bit 3 or 5, belongs to the PHY
+ * driver.)  CLK_DSIHOST is the host's sys clock: mux [8:7] over GPLL,
+ * CPLL, V0PLL and SPLL, divider [6:0].  SPLL (702 MHz) / 2 gives the
+ * 351 MHz SYS_CLK this driver computes its ratios with, instead of
+ * whatever the boot loader left there.  The ref clock of the PHY
+ * (CLK_USBDPPHY_MIPIDCPPHY_REF) is critical and always on.
+ */
+#define RK3588_CRU		0xfd7c0000UL
+#define RK3588_PMU1CRU		(RK3588_CRU + 0x30000)
+#define RK3588_CLKSEL_CON(x)	(0x300 + (x) * 4)
+#define RK3588_CLKGATE_CON(x)	(0x800 + (x) * 4)
+#define RK3588_SOFTRST_CON(x)	(0xa00 + (x) * 4)
+#define CLK_DSIHOST_SPLL_DIV2	((3 << 7) | 1)
+
+static void rk3588_dsi_clocks_on(struct dw_mipi_dsi2 *dsi2)
+{
+	u32 id = dsi2->id;
+
+	regmap_write(RK3588_CRU, RK3588_CLKSEL_CON(114 + id),
+		     (0x1ffU << 16) | CLK_DSIHOST_SPLL_DIV2);
+	regmap_write(RK3588_CRU, RK3588_CLKGATE_CON(53),
+		     (BIT(4 + id) | BIT(6 + id)) << 16);
+	regmap_write(RK3588_CRU, RK3588_SOFTRST_CON(53),
+		     (BIT(4 + id) | BIT(6 + id)) << 16);
+
+	if (id == 0) {
+		regmap_write(RK3588_CRU, RK3588_CLKGATE_CON(3), BIT(14) << 16);
+		regmap_write(RK3588_CRU, RK3588_SOFTRST_CON(3),
+			     (BIT(14) | BIT(15)) << 16);
+	} else {
+		regmap_write(RK3588_CRU, RK3588_CLKGATE_CON(4), BIT(3) << 16);
+		regmap_write(RK3588_CRU, RK3588_SOFTRST_CON(4),
+			     (BIT(3) | BIT(4)) << 16);
+	}
+
+	regmap_write(RK3588_PMU1CRU, RK3588_SOFTRST_CON(4), BIT(4 + 2 * id) << 16);
+	udelay(100);
+}
+
+/*
+ * Bring-up aid (PcdDsiRegisterDump): the state of the DSI host, its DCPHY,
+ * the GRF fields and the CRU registers above once the link is enabled, to
+ * compare with a dump taken under an OS that shows a picture.  Zero and the
+ * PHY's 0xfa11fa11 filler are skipped.  VOP2 is not read here; Vop2Dxe
+ * prints its own clock dividers.
+ */
+static void dw_mipi_dsi2_dump_range(const char *tag, UINTN base, u32 from, u32 to)
+{
+	u32 off, val, n = 0;
+
+	for (off = from; off <= to; off += 4) {
+		val = MmioRead32(base + off);
+		if (val == 0 || val == 0xfa11fa11)
+			continue;
+		DEBUG((DEBUG_INFO, "%a%a %03x=%08x", (n % 6) ? "" : "\n", (n % 6) ? "" : tag, off, val));
+		n++;
+	}
+	DEBUG((DEBUG_INFO, "\n"));
+}
+
+static void dw_mipi_dsi2_dump_state(struct dw_mipi_dsi2 *dsi2)
+{
+	struct samsung_dcphy_regs {
+		UINTN base;
+		UINTN grf;
+	};
+	static const struct samsung_dcphy_regs dcphy[] = {
+		{ 0xfeda0000, 0xfd5e8000 },
+		{ 0xfedb0000, 0xfd5ec000 },
+	};
+	u32 id = dsi2->id;
+
+	if (!FixedPcdGetBool(PcdDsiRegisterDump) || id > 1)
+		return;
+
+	DEBUG((DEBUG_INFO, "DwMipiDsi2: DSI%d register dump after enable", id));
+	dw_mipi_dsi2_dump_range(id ? "DSIHOST1" : "DSIHOST0", dsi2->base, 0x000, 0x468);
+	dw_mipi_dsi2_dump_range(id ? "DCPHY1" : "DCPHY0", dcphy[id].base, 0x000, 0x7fc);
+	dw_mipi_dsi2_dump_range(id ? "DCPHY1" : "DCPHY0", dcphy[id].base, 0xbe0, 0xbe8);
+	dw_mipi_dsi2_dump_range("VOPGRF", dsi2->grf, 0x000, 0x00c);
+	dw_mipi_dsi2_dump_range(id ? "DCPHY1GRF" : "DCPHY0GRF", dcphy[id].grf, 0x000, 0x004);
+	DEBUG((DEBUG_INFO,
+	       "DSICRU sel%d=%08x gate53=%08x rst53=%08x gate%d=%08x rst%d=%08x pmu1rst4=%08x\n",
+	       114 + id, MmioRead32(RK3588_CRU + RK3588_CLKSEL_CON(114 + id)),
+	       MmioRead32(RK3588_CRU + RK3588_CLKGATE_CON(53)),
+	       MmioRead32(RK3588_CRU + RK3588_SOFTRST_CON(53)),
+	       3 + id, MmioRead32(RK3588_CRU + RK3588_CLKGATE_CON(3 + id)),
+	       3 + id, MmioRead32(RK3588_CRU + RK3588_SOFTRST_CON(3 + id)),
+	       MmioRead32(RK3588_PMU1CRU + RK3588_SOFTRST_CON(4))));
+}
 
 static ssize_t dw_mipi_dsi2_host_transfer(struct mipi_dsi_host *host,
 					 const struct mipi_dsi_msg *msg)
