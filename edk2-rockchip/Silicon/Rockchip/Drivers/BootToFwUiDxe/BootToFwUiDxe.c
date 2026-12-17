@@ -50,6 +50,30 @@
 //
 #define BOOT_TO_FW_UI_MAGIC  0x49555746U
 
+//
+// One diagnostic register, the one after the flag register (on RK3588
+// PMU0_GRF_OS_REG9; TF-A and the SPL do not use it), to tell from the next
+// boot which step of an OS request failed:
+//
+//   written at boot (boot services, physical address)
+//     0xB0070000                    "the firmware was here"
+//   rewritten by the SetVariable wrapper, at runtime, through the address
+//   converted at SetVirtualAddressMap and never otherwise
+//     0xC0DE0000                    tag
+//     | bit 15                      OsIndications was written
+//     | bits 14:8                   low 7 bits of the status that write got
+//     | bits 7:0                    runtime SetVariable calls (saturating)
+//
+// Read back at the next boot: 0xC0DE... means the wrapper ran under the OS
+// and the register survived the reset; 0xB007... means it survived but no
+// runtime SetVariable went through the wrapper; anything else means the
+// register lost its value (its power-on contents are not 0).
+//
+#define DIAG_REGISTER        4
+#define DIAG_BOOT_TAG        0xB0070000U
+#define DIAG_RUNTIME_TAG     0xC0DE0000U
+#define DIAG_OSIND           BIT15
+
 STATIC EFI_SET_VARIABLE  mOriginalSetVariable;
 STATIC UINTN             mFlagRegister;
 STATIC EFI_EVENT         mVirtualAddressChangeEvent;
@@ -69,20 +93,40 @@ BootToFwUiSetVariable (
   EFI_STATUS  Status;
   UINT64      Value;
 
+  UINT32      Diag;
+
   Status = mOriginalSetVariable (VariableName, VendorGuid, Attributes, DataSize, Data);
 
   //
   // Only an OS's write needs the register: at boot time the store reaches
-  // the disk before any reset (RkFvbDxe).
+  // the disk before any reset (RkFvbDxe).  At runtime mFlagRegister is the
+  // address converted at SetVirtualAddressMap.
   //
-  if (EFI_ERROR (Status) || !EfiAtRuntime () || (mFlagRegister == 0) ||
-      (VariableName == NULL) || (VendorGuid == NULL) ||
+  if (!EfiAtRuntime () || (mFlagRegister == 0)) {
+    return Status;
+  }
+
+  Diag = MmioRead32 (mFlagRegister + DIAG_REGISTER);
+  if ((Diag & 0xFFFF0000U) != DIAG_RUNTIME_TAG) {
+    Diag = DIAG_RUNTIME_TAG;
+  }
+
+  Diag = (Diag & ~0xFFU) | MIN ((Diag & 0xFFU) + 1, 0xFFU);
+  MmioWrite32 (mFlagRegister + DIAG_REGISTER, Diag);
+
+  if ((VariableName == NULL) || (VendorGuid == NULL) ||
       !CompareGuid (VendorGuid, &gEfiGlobalVariableGuid) ||
       (StrCmp (VariableName, EFI_OS_INDICATIONS_VARIABLE_NAME) != 0))
   {
     return Status;
   }
 
+  Diag = (Diag & ~0xFF00U) | DIAG_OSIND | (((UINT32)Status & 0x7FU) << 8);
+  MmioWrite32 (mFlagRegister + DIAG_REGISTER, Diag);
+
+  //
+  // The request counts even when the store refused the write: the OS asked.
+  //
   Value = 0;
   if ((Data != NULL) && (DataSize >= sizeof (UINT64))) {
     CopyMem (&Value, Data, sizeof (UINT64));
@@ -169,9 +213,37 @@ BootToFwUiAtBoot (
   BOOLEAN     Requested;
 
   Requested = FALSE;
-  if ((mFlagRegister != 0) && (MmioRead32 (mFlagRegister) == BOOT_TO_FW_UI_MAGIC)) {
-    MmioWrite32 (mFlagRegister, 0);
-    Requested = TRUE;
+  if (mFlagRegister != 0) {
+    UINT32  Flag;
+    UINT32  Diag;
+
+    Flag = MmioRead32 (mFlagRegister);
+    Diag = MmioRead32 (mFlagRegister + DIAG_REGISTER);
+    DEBUG ((
+      DEBUG_INFO,
+      "BootToFwUi: at boot flag 0x%08x, diag 0x%08x: %a\n",
+      Flag,
+      Diag,
+      ((Diag & 0xFFFF0000U) == DIAG_RUNTIME_TAG) ? "the wrapper ran under the OS and the register kept its value" :
+      (((Diag & 0xFFFF0000U) == DIAG_BOOT_TAG) ? "the register kept its value, but no runtime SetVariable went through the wrapper" :
+       "the register lost its value (power-on, or a reset that clears it)")
+      ));
+    if ((Diag & 0xFFFF0000U) == DIAG_RUNTIME_TAG) {
+      DEBUG ((
+        DEBUG_INFO,
+        "BootToFwUi: last OS session: %u runtime SetVariable, OsIndications %a (status low bits 0x%x)\n",
+        Diag & 0xFF,
+        ((Diag & DIAG_OSIND) != 0) ? "written" : "not written",
+        (Diag >> 8) & 0x7F
+        ));
+    }
+
+    MmioWrite32 (mFlagRegister + DIAG_REGISTER, DIAG_BOOT_TAG);
+
+    if (Flag == BOOT_TO_FW_UI_MAGIC) {
+      MmioWrite32 (mFlagRegister, 0);
+      Requested = TRUE;
+    }
   }
 
   Indications = 0;
