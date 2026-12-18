@@ -137,6 +137,10 @@
 !if $(OSK_ENABLE) == TRUE
   INF ExtrasPkg/Drivers/OnScreenKeyboardDxe/OnScreenKeyboardDxe.inf
 !endif
+!if $(DEBUG_REPORT_ENABLE) == TRUE
+  INF ExtrasPkg/Drivers/ScreenshotDxe/ScreenshotDxe.inf
+  INF ExtrasPkg/Drivers/DebugReportDxe/DebugReportDxe.inf
+!endif
 
 !if $(RK_AMD_GOP_ENABLE) == TRUE
   INF Drivers/AMD/Gop/AmdGopOpRomOverrideDxe.inf

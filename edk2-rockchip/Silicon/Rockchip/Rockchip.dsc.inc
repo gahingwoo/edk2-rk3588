@@ -90,6 +90,22 @@
 !endif
 
   #
+  # Also from edk2-extras: DEBUG_REPORT_ENABLE adds ScreenshotDxe
+  # (Ctrl+Alt+F12) and DebugReportDxe (Device Manager > Debug Report,
+  # Ctrl+Alt+F11), which save to a USB stick; build.sh --extras turns it on.
+  # MEMLOG_ENABLE also keeps a copy of the DEBUG output in memory for the
+  # report's firmware-log.txt.  It changes the timing of every DEBUG print
+  # (on an RK3576 board it once made USB time out), so it stays off unless
+  # asked for: build.sh --edk2-flags "-D MEMLOG_ENABLE=TRUE".
+  #
+!ifndef DEBUG_REPORT_ENABLE
+  DEFINE DEBUG_REPORT_ENABLE            = FALSE
+!endif
+!ifndef MEMLOG_ENABLE
+  DEFINE MEMLOG_ENABLE                  = FALSE
+!endif
+
+  #
   # Without zh-Hans, leave its strings out of the HII string packages, so
   # the image is the same as one built from .uni files that have none.
   # The list names every other language the .uni files of this image use.
@@ -107,7 +123,10 @@
 !include MdePkg/MdeLibs.dsc.inc
 
 [LibraryClasses.common]
-!if $(TARGET) == RELEASE
+!if $(MEMLOG_ENABLE) == TRUE
+  DebugLib|ExtrasPkg/Library/MemLogDebugLib/MemLogDebugLib.inf
+  MemDebugLogLib|OvmfPkg/Library/MemDebugLogLib/MemDebugLogLibNull.inf
+!elseif $(TARGET) == RELEASE
   DebugLib|MdePkg/Library/BaseDebugLibSerialPort/BaseDebugLibSerialPort.inf
 !else
   DebugLib|MdePkg/Library/BaseDebugLibSerialPort/BaseDebugLibSerialPort.inf
@@ -280,7 +299,12 @@
   ExtractGuidedSectionLib|EmbeddedPkg/Library/PrePiExtractGuidedSectionLib/PrePiExtractGuidedSectionLib.inf
   HobLib|EmbeddedPkg/Library/PrePiHobLib/PrePiHobLib.inf
   MemoryAllocationLib|EmbeddedPkg/Library/PrePiMemoryAllocationLib/PrePiMemoryAllocationLib.inf
+!if $(MEMLOG_ENABLE) == TRUE
+  PlatformPeiLib|ExtrasPkg/Library/MemLogPlatformPeiLib/PlatformPeiLib.inf
+  MemDebugLogLib|OvmfPkg/Library/MemDebugLogLib/MemDebugLogSecLib.inf
+!else
   PlatformPeiLib|ArmPlatformPkg/PlatformPei/PlatformPeiLib.inf
+!endif
   PrePiHobListPointerLib|ArmPlatformPkg/Library/PrePiHobListPointerLib/PrePiHobListPointerLib.inf
 
 [LibraryClasses.common.PEI_CORE]
@@ -324,8 +348,14 @@
   ExtractGuidedSectionLib|MdePkg/Library/DxeExtractGuidedSectionLib/DxeExtractGuidedSectionLib.inf
   DxeServicesLib|MdePkg/Library/DxeServicesLib/DxeServicesLib.inf
   PerformanceLib|MdeModulePkg/Library/DxeCorePerformanceLib/DxeCorePerformanceLib.inf
+!if $(MEMLOG_ENABLE) == TRUE
+  MemDebugLogLib|OvmfPkg/Library/MemDebugLogLib/MemDebugLogDxeLib.inf
+!endif
 
 [LibraryClasses.common.DXE_DRIVER]
+!if $(MEMLOG_ENABLE) == TRUE
+  MemDebugLogLib|OvmfPkg/Library/MemDebugLogLib/MemDebugLogDxeLib.inf
+!endif
   ReportStatusCodeLib|MdeModulePkg/Library/DxeReportStatusCodeLib/DxeReportStatusCodeLib.inf
   DxeServicesLib|MdePkg/Library/DxeServicesLib/DxeServicesLib.inf
   SecurityManagementLib|MdeModulePkg/Library/DxeSecurityManagementLib/DxeSecurityManagementLib.inf
@@ -338,6 +368,9 @@
   HiiLib|MdeModulePkg/Library/UefiHiiLib/UefiHiiLib.inf
 
 [LibraryClasses.common.UEFI_DRIVER,LibraryClasses.common.UEFI_APPLICATION]
+!if $(MEMLOG_ENABLE) == TRUE
+  MemDebugLogLib|OvmfPkg/Library/MemDebugLogLib/MemDebugLogDxeLib.inf
+!endif
   DxeServicesLib|MdePkg/Library/DxeServicesLib/DxeServicesLib.inf
   ReportStatusCodeLib|MdeModulePkg/Library/DxeReportStatusCodeLib/DxeReportStatusCodeLib.inf
   UefiBootManagerLib|MdeModulePkg/Library/UefiBootManagerLib/UefiBootManagerLib.inf
@@ -410,6 +443,13 @@ FspiLib|Silicon/Rockchip/Library/FspiLib/FspiLib.inf
 
 [PcdsFixedAtBuild.common]
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString|L"$(FIRMWARE_VER)"
+!if $(MEMLOG_ENABLE) == TRUE
+  # the memory debug log: 2 MB, the most MemLogPlatformPeiLib allows
+  gUefiOvmfPkgTokenSpaceGuid.PcdMemDebugLogPages|0x200
+!endif
+!if $(DEBUG_REPORT_ENABLE) == TRUE
+  gExtrasPkgTokenSpaceGuid.PcdDebugReportTitle|"edk2-rk3588 debug report"
+!endif
 
   #
   # IO is mapped to memory space, so we use the same size of
@@ -673,6 +713,14 @@ FspiLib|Silicon/Rockchip/Library/FspiLib/FspiLib.inf
 !if $(OSK_ENABLE) == TRUE
   ExtrasPkg/Drivers/OnScreenKeyboardDxe/OnScreenKeyboardDxe.inf
 !endif
+!if $(DEBUG_REPORT_ENABLE) == TRUE
+  ExtrasPkg/Drivers/ScreenshotDxe/ScreenshotDxe.inf
+  ExtrasPkg/Drivers/DebugReportDxe/DebugReportDxe.inf {
+    <LibraryClasses>
+      # reads the memory debug log's HOB; finds none without MEMLOG_ENABLE
+      MemDebugLogLib|OvmfPkg/Library/MemDebugLogLib/MemDebugLogDxeLib.inf
+  }
+!endif
 
 !if $(RK_AMD_GOP_ENABLE) == TRUE
   Drivers/AMD/Gop/AmdGopOpRomOverrideDxe.inf
@@ -683,14 +731,33 @@ FspiLib|Silicon/Rockchip/Library/FspiLib/FspiLib.inf
   #
   # USB Support
   #
-  MdeModulePkg/Bus/Pci/EhciDxe/EhciDxe.inf
-  MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf
-  Silicon/Rockchip/Drivers/OhciDxe/OhciDxe.inf
+  # The USB host stack prints to the serial port only, never to the memory
+  # debug log of MEMLOG_ENABLE (the same library as everywhere else when
+  # that is off): with the log, an RK3576 board's xHCI timed out on
+  # Configure Endpoint at every boot.
+  #
+  MdeModulePkg/Bus/Pci/EhciDxe/EhciDxe.inf {
+    <LibraryClasses>
+      DebugLib|MdePkg/Library/BaseDebugLibSerialPort/BaseDebugLibSerialPort.inf
+  }
+  MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf {
+    <LibraryClasses>
+      DebugLib|MdePkg/Library/BaseDebugLibSerialPort/BaseDebugLibSerialPort.inf
+  }
+  Silicon/Rockchip/Drivers/OhciDxe/OhciDxe.inf {
+    <LibraryClasses>
+      DebugLib|MdePkg/Library/BaseDebugLibSerialPort/BaseDebugLibSerialPort.inf
+  }
 
   # USB controllers installer
-  Silicon/Rockchip/Drivers/UsbHcdInitDxe/UsbHcd.inf
+  Silicon/Rockchip/Drivers/UsbHcdInitDxe/UsbHcd.inf {
+    <LibraryClasses>
+      DebugLib|MdePkg/Library/BaseDebugLibSerialPort/BaseDebugLibSerialPort.inf
+  }
 
   MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf {
+    <LibraryClasses>
+      DebugLib|MdePkg/Library/BaseDebugLibSerialPort/BaseDebugLibSerialPort.inf
     <PcdsFixedAtBuild>
 !if $(DEBUG_PRINT_INFO_MODULE_EXCLUDE) & $(DEBUG_MODULE_USBBUSDXE)
       gEfiMdePkgTokenSpaceGuid.PcdDebugPrintErrorLevel|$(DEBUG_PRINT_ERROR_LEVEL_NO_INFO)
