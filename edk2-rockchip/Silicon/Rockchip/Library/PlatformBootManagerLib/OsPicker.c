@@ -34,9 +34,10 @@
  *  (TouchKeysDxe) is read here directly: the highlight follows the finger
  *  over the entries and the tap's Enter starts the entry under it; a tap
  *  that starts off the entries starts nothing.  Both report the picture's
- *  coordinates, so a rotated screen is no different.  Any click or touch
- *  stops the countdown.  Mouse movement alone does not: the keyboard does
- *  not tell where its cursor is.
+ *  coordinates, so a rotated screen is no different.  With a keyboard of
+ *  click protocol revision 2 the highlight also follows the mouse cursor
+ *  over the entries (GetPosition, WaitForMove); with revision 1 a mouse
+ *  only clicks.  Any click, touch or cursor movement stops the countdown.
  *
  *  It takes the place of the countdown: what it starts is started from
  *  here.  A choice does not change the default (BootOrder is not touched),
@@ -140,11 +141,26 @@ VOID
   IN BOOLEAN               Reading
   );
 
+typedef
+EFI_STATUS
+(EFIAPI *PICKER_POINTER_GET_POSITION)(
+  IN  PICKER_POINTER_CLICK  *This,
+  OUT UINTN                 *Column,
+  OUT UINTN                 *Row,
+  OUT UINT32                *Moves
+  );
+
+//
+// GetPosition and WaitForMove exist from revision 2 on; a revision 1
+// keyboard's structure ends after SetReading.
+//
 struct _PICKER_POINTER_CLICK {
-  UINT32                        Revision;
-  EFI_EVENT                     WaitForClick;
-  PICKER_POINTER_GET_CLICK      GetClick;
-  PICKER_POINTER_SET_READING    SetReading;
+  UINT32                         Revision;
+  EFI_EVENT                      WaitForClick;
+  PICKER_POINTER_GET_CLICK       GetClick;
+  PICKER_POINTER_SET_READING     SetReading;
+  PICKER_POINTER_GET_POSITION    GetPosition;    // revision 2
+  EFI_EVENT                      WaitForMove;    // revision 2
 };
 
 STATIC EFI_GUID  mPickerPointerClickGuid = PICKER_POINTER_CLICK_GUID;
@@ -158,6 +174,8 @@ STATIC EFI_GUID  mPickerPointerClickGuid = PICKER_POINTER_CLICK_GUID;
 
 typedef struct {
   PICKER_POINTER_CLICK             *Click;      // NULL: no on-screen keyboard
+  BOOLEAN                          Follow;      // revision 2: GetPosition, WaitForMove
+  UINT32                           Moves;       // cursor moves seen so far
   EFI_ABSOLUTE_POINTER_PROTOCOL    *Touch;      // NULL: no touch keys driver
   BOOLEAN                          TouchDown;   // a finger is on the screen
   BOOLEAN                          SwallowEnter; // that touch began off the entries
@@ -761,6 +779,12 @@ PickerPointersOpen (
     P->Click = NULL;
   } else {
     P->Click->SetReading (P->Click, TRUE);
+    if ((P->Click->Revision >= 2) && (P->Click->GetPosition != NULL) && (P->Click->WaitForMove != NULL)) {
+      UINTN  Column, Row;
+
+      P->Follow = TRUE;
+      P->Click->GetPosition (P->Click, &Column, &Row, &P->Moves);   // where moves count from
+    }
   }
 
   if (!EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiAbsolutePointerProtocolGuid, NULL, &Count, &Handles))) {
@@ -786,7 +810,8 @@ PickerPointersOpen (
     DEBUG_INFO,
     "%a: pointer clicks %a, touch screen %a\n",
     __func__,
-    (P->Click != NULL) ? "from the on-screen keyboard" : "not available",
+    (P->Click == NULL) ? "not available" :
+    (P->Follow ? "and the cursor from the on-screen keyboard" : "from the on-screen keyboard (revision 1, no cursor position)"),
     (P->Touch != NULL) ? "read directly" : "none"
     ));
 }
@@ -915,10 +940,15 @@ PlatformPickOs (
   UINT32                           Number;
   UINT32                           Action;
   EFI_EVENT                        Timer;
-  EFI_EVENT                        Events[4];
+  EFI_EVENT                        Events[5];
   UINTN                            EventCount;
   UINTN                            ClickEvent;
+  UINTN                            MoveEvent;
   UINTN                            TimerEvent;
+  UINT32                           Moves;
+  UINTN                            DrawnChoice;
+  UINTN                            DrawnSeconds;
+  BOOLEAN                          DrawnCounting;
   UINTN                            TouchEvent;
   PICKER_POINTERS                  Pointers;
   EFI_ABSOLUTE_POINTER_STATE       TouchState;
@@ -1003,6 +1033,7 @@ PlatformPickOs (
   //
   EventCount = 0;
   ClickEvent = MAX_UINTN;
+  MoveEvent  = MAX_UINTN;
   TouchEvent = MAX_UINTN;
   PickerPointersOpen (&Pointers);
   if (Pointers.Touch != NULL) {
@@ -1013,6 +1044,11 @@ PlatformPickOs (
   if (Pointers.Click != NULL) {
     ClickEvent           = EventCount;
     Events[EventCount++] = Pointers.Click->WaitForClick;
+  }
+
+  if (Pointers.Follow) {
+    MoveEvent            = EventCount;
+    Events[EventCount++] = Pointers.Click->WaitForMove;
   }
 
   Events[EventCount++] = gST->ConIn->WaitForKey;
@@ -1030,8 +1066,21 @@ PlatformPickOs (
   Start       = PICKER_NO_DEFAULT;
   DEBUG ((DEBUG_INFO, "%a: %u systems, default %d, %u s\n", __func__, (UINT32)SystemCount, (Default == PICKER_NO_DEFAULT) ? -1 : (INT32)Default, (UINT32)Timeout));
 
+  DrawnChoice   = MAX_UINTN;
+  DrawnSeconds  = MAX_UINTN;
+  DrawnCounting = FALSE;
   while (!Leave && (Start == PICKER_NO_DEFAULT)) {
-    PickerDraw (Systems, SystemCount, Default, Choice, Column, Row, Width, SecondsLeft, Counting);
+    //
+    // Drawn again only when something shown changed: the mouse cursor's
+    // moves come many times a second.
+    //
+    if ((Choice != DrawnChoice) || (SecondsLeft != DrawnSeconds) || (Counting != DrawnCounting)) {
+      PickerDraw (Systems, SystemCount, Default, Choice, Column, Row, Width, SecondsLeft, Counting);
+      DrawnChoice   = Choice;
+      DrawnSeconds  = SecondsLeft;
+      DrawnCounting = Counting;
+    }
+
     if (EFI_ERROR (gBS->WaitForEvent (EventCount, Events, &Which))) {
       Leave = TRUE;
       break;
@@ -1061,6 +1110,26 @@ PlatformPickOs (
         if (Item != PICKER_NO_DEFAULT) {
           Choice = Item;
           Start  = Item;
+        }
+      }
+
+      continue;
+    }
+
+    if (Which == MoveEvent) {
+      //
+      // The mouse cursor moved: the highlight follows it over the
+      // entries, and the countdown stops.
+      //
+      Status = Pointers.Click->GetPosition (Pointers.Click, &CellColumn, &CellRow, &Moves);
+      if (Moves != Pointers.Moves) {
+        Pointers.Moves = Moves;
+        Counting       = FALSE;
+        if (!EFI_ERROR (Status)) {
+          Item = PickerItemAtCell (CellColumn, CellRow, Row, Column, Width, SystemCount);
+          if (Item != PICKER_NO_DEFAULT) {
+            Choice = Item;
+          }
         }
       }
 
