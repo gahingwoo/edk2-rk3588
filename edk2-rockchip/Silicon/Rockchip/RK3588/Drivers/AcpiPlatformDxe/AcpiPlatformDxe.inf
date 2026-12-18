@@ -47,6 +47,7 @@
   gEdkiiNonDiscoverableDeviceProtocolGuid
   gEfiAcpiSdtProtocolGuid
   gEfiLoadedImageProtocolGuid
+  gRockchipDsiPanelProtocolGuid
   gExitBootServicesOsNotifyProtocolGuid
 
 [Pcd]

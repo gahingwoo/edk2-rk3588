@@ -254,6 +254,7 @@ typedef struct {
   UINT8                          BacklightFunction;
   UINT8                          PwmController;
   UINT8                          PwmChannel;
+  UINT32                         PwmRegisters;  // the channel's PERIOD/DUTY/CTRL, for the OS
   UINT8                          TouchBus;
   TSPI4M_GPIO                    TouchInt;
   TSPI4M_GPIO                    TouchReset;
@@ -335,6 +336,9 @@ Tspi4mDsiPanelPrepare (
   Pwm.Polarity     = FALSE;
   RkPwmSetConfig (&Pwm);
   RkPwmEnable (&Pwm);
+
+  This->BacklightPwm     = Screen->PwmRegisters;
+  This->BacklightPercent = BACKLIGHT_PERCENT;
 
   DEBUG ((
     DEBUG_INFO,
@@ -637,6 +641,7 @@ STATIC TSPI4M_DSI_SCREEN  mTspi4mDsiScreens[] = {
     .BacklightFunction = 11,
     .PwmController     = PWM_CONTROLLER1,         // pwm@febd0030 = PWM7
     .PwmChannel        = PWM_CHANNEL3,
+    .PwmRegisters      = 0xFEBD0030,
     .TouchBus          = 6,
     .TouchInt          = { 3, GPIO_PIN_PC0 },
     .TouchReset        = { 1, GPIO_PIN_PA7 },
@@ -648,6 +653,7 @@ STATIC TSPI4M_DSI_SCREEN  mTspi4mDsiScreens[] = {
     .BacklightFunction = 11,
     .PwmController     = PWM_CONTROLLER3,         // pwm@febf0030 = PWM15
     .PwmChannel        = PWM_CHANNEL3,
+    .PwmRegisters      = 0xFEBF0030,
     .TouchBus          = 5,
     .TouchInt          = { 4, GPIO_PIN_PB4 },
     .TouchReset        = { 4, GPIO_PIN_PA2 },

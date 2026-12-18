@@ -78,6 +78,16 @@ struct _ROCKCHIP_DSI_PANEL_PROTOCOL {
   // with it, from the same state the GOP draws with.
   //
   UINT16                        CurrentRotation;
+  //
+  // Set by the panel's Prepare once it lit the backlight: the physical
+  // address of the PWM channel's registers that drive it, and the level it
+  // was lit at, in percent.  0 while the backlight is off, and on a panel
+  // whose backlight the firmware does not drive.  The ACPI driver hands the
+  // channel to the OS's display driver (Gpu.asl, BLPR) when this panel is
+  // the GOP's primary output.
+  //
+  UINT32                        BacklightPwm;
+  UINT8                         BacklightPercent;
 };
 
 extern EFI_GUID  gRockchipDsiPanelProtocolGuid;

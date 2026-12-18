@@ -13,6 +13,7 @@
 #include <Protocol/ExitBootServicesOsNotify.h>
 #include <Protocol/LoadedImage.h>
 #include <Protocol/NonDiscoverableDevice.h>
+#include <Protocol/RockchipDsiPanel.h>
 #include <Library/AcpiLib.h>
 #include <AcpiHelperMacros.h>
 #include <Library/BaseLib.h>
@@ -527,6 +528,79 @@ AcpiFixupThermal (
   DEBUG ((DEBUG_INFO, "AcpiPlatform: thermal zones %a\n", Sampling ? "read the TSADC" : "off (TSADC not sampling)"));
 }
 
+//
+// The backlight of the DSI panel the OS is handed, found at ReadyToBoot
+// (it needs a handle buffer, which ExitBootServices does not allow) and
+// published at ExitBootServices with the other DSDT fixups.
+//
+STATIC UINT32  mBacklightPwm;
+STATIC UINT8   mBacklightPercent;
+
+STATIC
+VOID
+AcpiFindBacklight (
+  VOID
+  )
+{
+  EFI_STATUS                   Status;
+  EFI_HANDLE                   *Handles;
+  UINTN                        Count;
+  UINTN                        Index;
+  ROCKCHIP_DSI_PANEL_PROTOCOL  *Panel;
+
+  Status = gBS->LocateHandleBuffer (ByProtocol, &gRockchipDsiPanelProtocolGuid, NULL, &Count, &Handles);
+  if (EFI_ERROR (Status)) {
+    return;
+  }
+
+  for (Index = 0; Index < Count; Index++) {
+    Status = gBS->HandleProtocol (Handles[Index], &gRockchipDsiPanelProtocolGuid, (VOID **)&Panel);
+    if (EFI_ERROR (Status) || !Panel->GopPrimary) {
+      continue;
+    }
+
+    DEBUG ((
+      DEBUG_INFO,
+      "AcpiPlatform: DSI%u panel is the primary output, backlight PWM 0x%x at %u%%%a\n",
+      Panel->DsiId,
+      Panel->BacklightPwm,
+      Panel->BacklightPercent,
+      ((Panel->BacklightPwm != 0) && (Panel->BacklightPercent != 0)) ? ", handed to the OS" : ", not described to the OS"
+      ));
+    if ((Panel->BacklightPwm != 0) && (Panel->BacklightPercent != 0)) {
+      mBacklightPwm     = Panel->BacklightPwm;
+      mBacklightPercent = Panel->BacklightPercent;
+    }
+
+    break;
+  }
+
+  FreePool (Handles);
+}
+
+//
+// \_SB.GPU0.BLPA = the channel, BLPR = 1 (Gpu.asl): GPU0's _CRS then
+// carries the backlight PWM channel, and the display driver reports the
+// screen as an internal panel with brightness.  A DSDT without the names
+// is left alone.
+//
+STATIC
+VOID
+AcpiPublishBacklight (
+  VOID
+  )
+{
+  if (mBacklightPwm == 0) {
+    return;
+  }
+
+  if ((AcpiUpdateSdtNameInteger (mDsdtTable, "BLPA", mBacklightPwm) == EFI_SUCCESS) &&
+      (AcpiUpdateSdtNameInteger (mDsdtTable, "BLPR", 1) == EFI_SUCCESS))
+  {
+    DEBUG ((DEBUG_INFO, "AcpiPlatform: GPU0.BLPR = 1, backlight PWM 0x%x at %u%% handed to the OS\n", mBacklightPwm, mBacklightPercent));
+  }
+}
+
 STATIC
 VOID
 EFIAPI
@@ -560,6 +634,8 @@ AcpiPlatformExitBootServicesOsHandler (
   AcpiFixupPcieEcam (OsType);
 
   AcpiFixupThermal ();
+
+  AcpiPublishBacklight ();
 
   AcpiUpdateChecksum ((UINT8 *)mDsdtTable, mDsdtTable->Length);
 }
@@ -687,6 +763,8 @@ NotifyReadyToBoot (
   )
 {
   gBS->CloseEvent (Event);
+
+  AcpiFindBacklight ();
 
   EfiCreateProtocolNotifyEvent (
     &gEfiLoadedImageProtocolGuid,
