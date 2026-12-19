@@ -124,8 +124,8 @@
   # PcdAcpiVdecDefault). On, RK3588Dxe powers and clocks the decoder at
   # ReadyToBoot and AcpiPlatformDxe installs the SSDT with OEM table ID
   # "RKVDEC"; off or unsupported, neither happens.
-  gRK3588TokenSpaceGuid.PcdAcpiVdecSupported|FALSE|BOOLEAN|0x00010905
-  gRK3588TokenSpaceGuid.PcdAcpiVdecDefault|0|UINT8|0x00010906
+  gRK3588TokenSpaceGuid.PcdAcpiVdecSupported|FALSE|BOOLEAN|0x0001090A
+  gRK3588TokenSpaceGuid.PcdAcpiVdecDefault|0|UINT8|0x0001090B
 
   # Audio amplifier enables the board library drives high at boot, for an
   # OS whose audio driver does not drive them. Bits are board-defined;
