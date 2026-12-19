@@ -1,0 +1,905 @@
+From 0cd27b37726a48b896623008a48bad74cb0ce108 Mon Sep 17 00:00:00 2001
+From: gahingwoo <gahing@gahingwoo.com>
+Date: Sat, 19 Dec 2026 14:03:43 +1300
+Subject: [PATCH] feat(rk3588): save the UEFI variable store to eMMC at reset
+
+On a board that boots from eMMC and has no SPI NOR, the UEFI variable
+store is a DRAM copy of the FIT's nvdata image that the firmware writes
+back to the eMMC during boot only. After ExitBootServices the eMMC is the
+OS's, so a variable an OS sets (BootNext, BootOrder, OsIndications, the
+virtual RTC's time) only changes the DRAM copy and is gone after the
+PSCI reset.
+
+PSCI SYSTEM_RESET and SYSTEM_OFF are the one moment the controller is
+nobody's: the OS has quiesced its disks and handed over. Two SiP calls
+let the firmware arm a flush there:
+
+- RK_SIP_NVSTORE_ARM (0x82000030), from RkFvbDxe at ExitBootServices:
+  snapshot the variable area (a hash per sector), whether the store
+  already differs from the medium, and the virtual RTC's epoch;
+- RK_SIP_NVSTORE_SET_EPOCH (0x82000031), when the OS sets the time.
+
+At reset or power-off, if the variable area changed or a time floor is
+kept, a polled SDHCI driver brings the eMMC up from CMD0 (12 MHz, 1 bit,
+single block, PIO), drops the sectors the medium already holds, refuses
+anything that is not an in-place change (only bits going from 1 to 0,
+which is all the variable driver does at runtime), and writes the rest
+highest first, each read back. A marker in the last sector of the nvdata
+slot records the outcome and the wall-clock time of the flush, which the
+next boot uses as a floor for the clock on boards without an RTC battery.
+
+Nothing is touched unless the firmware armed it.
+
+Signed-off-by: gahingwoo <gahing@gahingwoo.com>
+---
+ .../common/include/rockchip_sip_svc.h         |   4 +
+ plat/rockchip/rk3588/drivers/pmu/pmu.c        |   6 +
+ plat/rockchip/rk3588/drivers/soc/soc.c        |   5 +
+ plat/rockchip/rk3588/plat_nvstore.c           | 662 ++++++++++++++++++
+ plat/rockchip/rk3588/plat_nvstore.h           |  79 +++
+ plat/rockchip/rk3588/plat_sip_calls.c         |   5 +
+ plat/rockchip/rk3588/platform.mk              |   1 +
+ 7 files changed, 762 insertions(+)
+ create mode 100644 plat/rockchip/rk3588/plat_nvstore.c
+ create mode 100644 plat/rockchip/rk3588/plat_nvstore.h
+
+diff --git a/plat/rockchip/common/include/rockchip_sip_svc.h b/plat/rockchip/common/include/rockchip_sip_svc.h
+index e2ba1a1..cde9b35 100644
+--- a/plat/rockchip/common/include/rockchip_sip_svc.h
++++ b/plat/rockchip/common/include/rockchip_sip_svc.h
+@@ -23,6 +23,10 @@
+ #define RK_SIP_SDMMC_REGULATOR_ENABLE_GET	0x82000026
+ #define RK_SIP_SDMMC_REGULATOR_ENABLE_SET	0x82000027
+ 
++/* UEFI variable store on eMMC, saved at PSCI reset and power-off (RK3588) */
++#define RK_SIP_NVSTORE_ARM			0x82000030
++#define RK_SIP_NVSTORE_SET_EPOCH		0x82000031
++
+ /* rockchip SiP Service Calls version numbers */
+ #define RK_SIP_SVC_VERSION_MAJOR	0x1
+ #define RK_SIP_SVC_VERSION_MINOR	0x0
+diff --git a/plat/rockchip/rk3588/drivers/pmu/pmu.c b/plat/rockchip/rk3588/drivers/pmu/pmu.c
+index 1a6394d..055a065 100644
+--- a/plat/rockchip/rk3588/drivers/pmu/pmu.c
++++ b/plat/rockchip/rk3588/drivers/pmu/pmu.c
+@@ -28,6 +28,8 @@
+ #include <secure.h>
+ #include <soc.h>
+ 
++#include <plat_nvstore.h>
++
+ #define PSRAM_SP_TOP	((PMUSRAM_BASE + PMUSRAM_RSIZE) & ~0xf)
+ #define NONBOOT_CPUS_OFF_LOOP (500000)
+ 
+@@ -1322,6 +1324,8 @@ void rockchip_soc_sys_pd_pwr_dn_wfi(void)
+ 
+ void __dead2 rockchip_soc_soft_reset(void)
+ {
++	rk3588_nvstore_flush(RK_NVSTORE_REASON_RESET);
++
+ 	/* pll slow mode */
+ 	mmio_write_32(CRU_BASE + 0x280, 0x03ff0000);
+ 	mmio_write_32(BIGCORE0CRU_BASE + 0x280, 0x00030000);
+@@ -1351,6 +1355,8 @@ void __dead2 rockchip_soc_soft_reset(void)
+ 
+ void __dead2 rockchip_soc_system_off(void)
+ {
++	rk3588_nvstore_flush(RK_NVSTORE_REASON_OFF);
++
+ 	/* set pmic_sleep pin(gpio0_a2) to gpio mode */
+ 	mmio_write_32(PMU0IOC_BASE + 0, BITS_WITH_WMASK(0, 0xf, 8));
+ 
+diff --git a/plat/rockchip/rk3588/drivers/soc/soc.c b/plat/rockchip/rk3588/drivers/soc/soc.c
+index 4cdacdf..0c7cf65 100644
+--- a/plat/rockchip/rk3588/drivers/soc/soc.c
++++ b/plat/rockchip/rk3588/drivers/soc/soc.c
+@@ -25,6 +25,8 @@
+ #include <secure.h>
+ #include <soc.h>
+ 
++#include <plat_nvstore.h>
++
+ #define RK3588_DEV_RNG0_BASE	0xf0000000
+ #define RK3588_DEV_RNG0_SIZE	0x0ffff000
+ 
+@@ -37,6 +39,9 @@ const mmap_region_t plat_rk_mmap[] = {
+ 			MT_DEVICE | MT_RW | MT_SECURE),
+ 	MAP_REGION_FLAT(DDR_SHARE_MEM, DDR_SHARE_SIZE,
+ 			MT_DEVICE | MT_RW | MT_NS),
++	/* UEFI variable store, read by the reset-time flush (plat_nvstore.c) */
++	MAP_REGION_FLAT(RK_NVSTORE_MAP_BASE, RK_NVSTORE_MAP_SIZE,
++			MT_MEMORY | MT_RO | MT_NS),
+ 	{ 0 }
+ };
+ 
+diff --git a/plat/rockchip/rk3588/plat_nvstore.c b/plat/rockchip/rk3588/plat_nvstore.c
+new file mode 100644
+index 0000000..fcc04b3
+--- /dev/null
++++ b/plat/rockchip/rk3588/plat_nvstore.c
+@@ -0,0 +1,662 @@
++/*
++ * Copyright (c) 2026, Ga Hing Woo <gahing@gahingwoo.com>
++ *
++ * SPDX-License-Identifier: BSD-3-Clause
++ *
++ * UEFI variables an OS writes at runtime, carried to the eMMC at reset.
++ *
++ * On a board that boots from eMMC and has no SPI NOR, the UEFI variable
++ * store is a DRAM copy of the FIT's "nvdata" image.  The firmware writes it
++ * back to the eMMC during boot only: after ExitBootServices the eMMC belongs
++ * to the OS's storage driver, and a runtime service that drove the
++ * controller would interleave its commands with the OS's.  So a variable an
++ * OS sets (BootNext, BootOrder, OsIndications, the virtual RTC's time) only
++ * changes the DRAM copy, the OS resets through PSCI, and the next boot loads
++ * the old store from the eMMC again.
++ *
++ * The one moment the controller is nobody's is the PSCI SYSTEM_RESET or
++ * SYSTEM_OFF itself: the OS has flushed and quiesced its disks and handed
++ * over for good.  RkFvbDxe arms this code at ExitBootServices with a
++ * snapshot of the store; at reset or power-off, if the variable area
++ * changed since, this code brings the eMMC up from CMD0 with a small polled
++ * SDHCI driver (12 MHz, 1 bit, single-block, PIO), and writes the sectors
++ * that differ from the medium, highest first, each read back.  It writes
++ * only changes a flash device could make in place (bits going from 1 to 0):
++ * that is all the variable driver does at runtime (it appends and clears
++ * state bits, it never reclaims), and writing the appended data before the
++ * state bits means a power cut in the middle leaves each variable at its old
++ * or its new value.
++ *
++ * It also keeps a wall-clock floor for a board without an RTC battery:
++ * RkFvbDxe passes the virtual RTC's epoch (wall-clock seconds at counter
++ * zero) at arm time and again whenever the OS sets the time, and the flush
++ * leaves epoch + uptime in the marker, the last sector of the nvdata slot.
++ * The next boot never lets the clock start before that.
++ *
++ * Nothing is touched unless RkFvbDxe armed it, so a boot-time reset, an
++ * SD card or SPI NOR boot, or an older RkFvbDxe leave the eMMC alone.
++ */
++
++#include <stdbool.h>
++#include <string.h>
++
++#include <arch_helpers.h>
++#include <common/debug.h>
++#include <common/runtime_svc.h>
++#include <drivers/delay_timer.h>
++#include <lib/mmio.h>
++
++#include <platform_def.h>
++#include <rockchip_sip_svc.h>
++
++#include "plat_nvstore.h"
++
++/* CRU: cclk_emmc mux/div and the eMMC clock gates. */
++#define CRU_CLKSEL_CON77	(CRU_BASE + 0x300 + 77 * 4)
++#define CRU_CLKGATE_CON31	(CRU_BASE + 0x800 + 31 * 4)
++/* hclk/aclk_nvm_root, hclk_nvm, hclk/aclk/cclk/bclk/tmclk_emmc */
++#define CRU_EMMC_GATES		0x01f7U
++
++/* SDHCI 4.x */
++#define SDHC_BLK_SIZE		0x04
++#define SDHC_BLK_COUNT		0x06
++#define SDHC_ARG		0x08
++#define SDHC_XFER_MODE		0x0c
++#define SDHC_CMD		0x0e
++#define SDHC_RESP0		0x10
++#define SDHC_BUF_DATA		0x20
++#define SDHC_PRESENT		0x24
++#define SDHC_HOST_CTRL1		0x28
++#define SDHC_PWR_CTRL		0x29
++#define SDHC_CLK_CTRL		0x2c
++#define SDHC_TIMEOUT		0x2e
++#define SDHC_SW_RST		0x2f
++#define SDHC_NOR_INT_STS	0x30
++#define SDHC_ERR_INT_STS	0x32
++#define SDHC_NOR_INT_EN		0x34
++#define SDHC_ERR_INT_EN		0x36
++#define SDHC_NOR_INT_SIG	0x38
++#define SDHC_ERR_INT_SIG	0x3a
++#define SDHC_HOST_CTRL2		0x3e
++#define SDHC_CAP		0x40
++
++/* DWC MSHC vendor area, as DwcSdhciDxe sets it up for identification. */
++#define EMMC_HOST_CTRL3		0x508
++#define EMMC_EMMC_CTRL		0x52c
++#define EMMC_DLL_CTRL		0x800
++#define EMMC_DLL_RXCLK		0x804
++#define EMMC_DLL_TXCLK		0x808
++#define EMMC_DLL_STRBIN		0x80c
++#define EMMC_DLL_CMDOUT		0x810
++
++#define PRESENT_CMD_INHIBIT	(1U << 0)
++#define PRESENT_DAT_INHIBIT	(1U << 1)
++
++#define INT_CMD_COMPLETE	(1U << 0)
++#define INT_XFER_COMPLETE	(1U << 1)
++#define INT_BUF_WR_READY	(1U << 4)
++#define INT_BUF_RD_READY	(1U << 5)
++#define INT_ERROR		(1U << 15)
++
++#define CMD_RESP_NONE		0x00U
++#define CMD_RESP_R2		(0x01U | (1U << 3))
++#define CMD_RESP_R3		0x02U
++#define CMD_RESP_R1		(0x02U | (1U << 3) | (1U << 4))
++#define CMD_RESP_R1B		(0x03U | (1U << 3) | (1U << 4))
++#define CMD_DATA		(1U << 5)
++
++#define XFER_READ		(1U << 4)
++
++#define EMMC_OCR_REQ		0x40ff8080U	/* sector mode, 2.7-3.6 V and 1.7-1.95 V */
++#define EMMC_RCA		0x00010000U
++#define EMMC_STATE_TRAN		4U
++
++#define NV_SECTORS		(RK_NVSTORE_VAR_SIZE / 512U)
++#define FV_SIGNATURE_OFFSET	0x28U
++#define FV_SIGNATURE		0x4856465fU	/* "_FVH" */
++
++static struct {
++	bool armed;
++	bool dirty;
++	bool time_floor;
++	uint64_t epoch0;
++	uint64_t hash[NV_SECTORS];
++} nv;
++
++static uint32_t sector_buf[128];
++static bool high_capacity;
++
++static uint64_t fnv64(const uint8_t *p, size_t len)
++{
++	uint64_t h = 0xcbf29ce484222325ULL;
++
++	while (len-- != 0U) {
++		h ^= *p++;
++		h *= 0x100000001b3ULL;
++	}
++
++	return h;
++}
++
++static uint32_t fnv32(const uint8_t *p, size_t len)
++{
++	uint32_t h = 0x811c9dc5U;
++
++	while (len-- != 0U) {
++		h ^= *p++;
++		h *= 0x01000193U;
++	}
++
++	return h;
++}
++
++static const uint8_t *store_sector(unsigned int index)
++{
++	return (const uint8_t *)(RK_NVSTORE_BASE + (uintptr_t)index * 512U);
++}
++
++/* ------------------------------------------------------------------------
++ * Polled SDHCI
++ * ---------------------------------------------------------------------- */
++
++static bool wait16(unsigned int reg, uint16_t mask, uint16_t value,
++		   unsigned int timeout_us)
++{
++	while ((mmio_read_16(EMMC_BASE + reg) & mask) != value) {
++		if (timeout_us < 10U) {
++			return false;
++		}
++		udelay(10);
++		timeout_us -= 10U;
++	}
++
++	return true;
++}
++
++static bool wait_int(uint16_t bits, unsigned int timeout_us)
++{
++	uint16_t sts;
++
++	for (;;) {
++		sts = mmio_read_16(EMMC_BASE + SDHC_NOR_INT_STS);
++		if ((sts & INT_ERROR) != 0U) {
++			return false;
++		}
++		if ((sts & bits) != 0U) {
++			mmio_write_16(EMMC_BASE + SDHC_NOR_INT_STS, sts & bits);
++			return true;
++		}
++		if (timeout_us < 10U) {
++			return false;
++		}
++		udelay(10);
++		timeout_us -= 10U;
++	}
++}
++
++static void reset_lines(void)
++{
++	/* CMD and DAT line resets, after an error. */
++	mmio_write_8(EMMC_BASE + SDHC_SW_RST, (1U << 1) | (1U << 2));
++	(void)wait16(SDHC_SW_RST & ~1U, 0x0600, 0, 100000);
++	mmio_write_16(EMMC_BASE + SDHC_NOR_INT_STS, 0xffff);
++	mmio_write_16(EMMC_BASE + SDHC_ERR_INT_STS, 0xffff);
++}
++
++/*
++ * One command; a data command also moves one 512-byte block between
++ * sector_buf and the card.
++ */
++static bool emmc_cmd(uint8_t index, uint32_t arg, uint16_t flags, bool read,
++		     uint32_t *resp)
++{
++	uint32_t inhibit = PRESENT_CMD_INHIBIT;
++	bool data = (flags & CMD_DATA) != 0U;
++	bool busy = (flags & 0x03U) == 0x03U;
++	unsigned int count;
++	unsigned int word;
++
++	if (data || busy) {
++		inhibit |= PRESENT_DAT_INHIBIT;
++	}
++
++	for (count = 0; (mmio_read_32(EMMC_BASE + SDHC_PRESENT) & inhibit) != 0U; count++) {
++		if (count > 50000U) {
++			reset_lines();
++			return false;
++		}
++		udelay(10);
++	}
++
++	mmio_write_16(EMMC_BASE + SDHC_NOR_INT_STS, 0xffff);
++	mmio_write_16(EMMC_BASE + SDHC_ERR_INT_STS, 0xffff);
++
++	if (data) {
++		mmio_write_16(EMMC_BASE + SDHC_BLK_SIZE, 512);
++		mmio_write_16(EMMC_BASE + SDHC_BLK_COUNT, 1);
++		mmio_write_16(EMMC_BASE + SDHC_XFER_MODE, read ? XFER_READ : 0U);
++	} else {
++		mmio_write_16(EMMC_BASE + SDHC_XFER_MODE, 0);
++	}
++
++	mmio_write_32(EMMC_BASE + SDHC_ARG, arg);
++	mmio_write_16(EMMC_BASE + SDHC_CMD, (uint16_t)((index << 8) | flags));
++
++	if (!wait_int(INT_CMD_COMPLETE, 20000)) {
++		reset_lines();
++		return false;
++	}
++
++	if (resp != NULL) {
++		*resp = mmio_read_32(EMMC_BASE + SDHC_RESP0);
++	}
++
++	if (data) {
++		if (!wait_int(read ? INT_BUF_RD_READY : INT_BUF_WR_READY, 500000)) {
++			reset_lines();
++			return false;
++		}
++		for (word = 0; word < ARRAY_SIZE(sector_buf); word++) {
++			if (read) {
++				sector_buf[word] = mmio_read_32(EMMC_BASE + SDHC_BUF_DATA);
++			} else {
++				mmio_write_32(EMMC_BASE + SDHC_BUF_DATA, sector_buf[word]);
++			}
++		}
++	}
++
++	if (data || busy) {
++		/* Data done, or the busy of an R1b response released. */
++		if (!wait_int(INT_XFER_COMPLETE, 1000000)) {
++			reset_lines();
++			return false;
++		}
++	}
++
++	return true;
++}
++
++/* Wait until the card is back in the transfer state and ready for data. */
++static bool wait_tran(void)
++{
++	uint32_t status;
++	unsigned int count;
++
++	for (count = 0; count < 400U; count++) {
++		if (emmc_cmd(13, EMMC_RCA, CMD_RESP_R1, false, &status) &&
++		    ((status & (1U << 8)) != 0U) &&
++		    (((status >> 9) & 0xfU) == EMMC_STATE_TRAN)) {
++			return true;
++		}
++		udelay(250);
++	}
++
++	return false;
++}
++
++/*
++ * The card clock is cclk_emmc from the CRU (24 MHz oscillator / div); the
++ * SDHCI divider is left at 1, as DwcSdhciDxe does.
++ */
++static bool set_card_clock(unsigned int div)
++{
++	mmio_write_16(EMMC_BASE + SDHC_CLK_CTRL, 0);
++	mmio_write_32(CRU_CLKSEL_CON77,
++		      (((0x3U << 14) | (0x3fU << 8)) << 16) |
++		      (2U << 14) | ((div - 1U) << 8));
++	udelay(10);
++
++	mmio_write_16(EMMC_BASE + SDHC_CLK_CTRL, 1U << 0);
++	if (!wait16(SDHC_CLK_CTRL, 1U << 1, 1U << 1, 20000)) {
++		return false;
++	}
++
++	mmio_write_16(EMMC_BASE + SDHC_CLK_CTRL, (1U << 0) | (1U << 2));
++	udelay(100);
++	return true;
++}
++
++/*
++ * Bring the controller and the card up from whatever the OS left:
++ * clocks on, controller reset, card reset, CMD0, identification, select,
++ * user area.  Returns 0 or the RK_NVSTORE_ST_* step that failed.
++ */
++static uint32_t emmc_init(void)
++{
++	uint32_t cap, ocr = 0, resp;
++	uint8_t part_config;
++	unsigned int count;
++	uint8_t pwr;
++
++	mmio_write_32(CRU_CLKGATE_CON31, CRU_EMMC_GATES << 16);
++
++	/* Let a command the OS left running finish, briefly. */
++	for (count = 0; count < 1000U; count++) {
++		if ((mmio_read_32(EMMC_BASE + SDHC_PRESENT) &
++		     (PRESENT_CMD_INHIBIT | PRESENT_DAT_INHIBIT)) == 0U) {
++			break;
++		}
++		udelay(100);
++	}
++
++	mmio_write_8(EMMC_BASE + SDHC_SW_RST, 1U << 0);
++	if (!wait16(SDHC_SW_RST & ~1U, 0x0100, 0, 100000)) {
++		return RK_NVSTORE_ST_CTRL;
++	}
++
++	mmio_write_32(EMMC_BASE + EMMC_HOST_CTRL3, 0);
++	mmio_write_32(EMMC_BASE + EMMC_DLL_CTRL, 0);
++	mmio_write_32(EMMC_BASE + EMMC_DLL_RXCLK, 0);
++	mmio_write_32(EMMC_BASE + EMMC_DLL_TXCLK, 0);
++	mmio_write_32(EMMC_BASE + EMMC_DLL_STRBIN, 0);
++	mmio_write_32(EMMC_BASE + EMMC_DLL_CMDOUT, 0);
++
++	/*
++	 * Card hardware reset: a no-op unless RST_n is enabled in EXT_CSD,
++	 * the most thorough reset when it is.  CMD0 does the rest either way.
++	 */
++	mmio_clrbits_32(EMMC_BASE + EMMC_EMMC_CTRL, 1U << 2);
++	udelay(20);
++	mmio_setbits_32(EMMC_BASE + EMMC_EMMC_CTRL, (1U << 0) | (1U << 2));
++	udelay(300);
++
++	cap = mmio_read_32(EMMC_BASE + SDHC_CAP);
++	if ((cap & (1U << 24)) != 0U) {
++		pwr = 0x0f;	/* 3.3 V */
++	} else if ((cap & (1U << 25)) != 0U) {
++		pwr = 0x0d;	/* 3.0 V */
++	} else {
++		pwr = 0x0b;	/* 1.8 V */
++	}
++
++	mmio_write_8(EMMC_BASE + SDHC_PWR_CTRL, pwr);
++	mmio_write_8(EMMC_BASE + SDHC_HOST_CTRL1, 0);	/* 1 bit, default speed, no DMA */
++	mmio_write_16(EMMC_BASE + SDHC_HOST_CTRL2, 0);
++	mmio_write_8(EMMC_BASE + SDHC_TIMEOUT, 0x0e);
++	mmio_write_16(EMMC_BASE + SDHC_NOR_INT_EN, 0xffff);
++	mmio_write_16(EMMC_BASE + SDHC_ERR_INT_EN, 0xffff);
++	mmio_write_16(EMMC_BASE + SDHC_NOR_INT_SIG, 0);
++	mmio_write_16(EMMC_BASE + SDHC_ERR_INT_SIG, 0);
++
++	/* 375 kHz for identification. */
++	if (!set_card_clock(64)) {
++		return RK_NVSTORE_ST_CTRL;
++	}
++	mdelay(1);
++
++	/*
++	 * CMD0 from any state, including Sleep (Linux sends CMD5 at shutdown)
++	 * and after a power-off notification.
++	 */
++	if (!emmc_cmd(0, 0, CMD_RESP_NONE, false, NULL)) {
++		return RK_NVSTORE_ST_CARD_IDLE;
++	}
++	mdelay(1);
++
++	for (count = 0; count < 1000U; count++) {
++		if (emmc_cmd(1, EMMC_OCR_REQ, CMD_RESP_R3, false, &ocr) &&
++		    ((ocr & (1U << 31)) != 0U)) {
++			break;
++		}
++		mdelay(1);
++	}
++	if ((ocr & (1U << 31)) == 0U) {
++		return RK_NVSTORE_ST_CARD_OCR;
++	}
++	high_capacity = (ocr & (1U << 30)) != 0U;
++
++	if (!emmc_cmd(2, 0, CMD_RESP_R2, false, NULL) ||
++	    !emmc_cmd(3, EMMC_RCA, CMD_RESP_R1, false, NULL) ||
++	    !emmc_cmd(7, EMMC_RCA, CMD_RESP_R1B, false, NULL) ||
++	    !wait_tran()) {
++		return RK_NVSTORE_ST_CARD_SELECT;
++	}
++
++	/* 12 MHz: default speed, 1 bit. */
++	if (!set_card_clock(2)) {
++		return RK_NVSTORE_ST_CARD_SELECT;
++	}
++
++	/* EXT_CSD, for the partition the card is on. */
++	if (!emmc_cmd(8, 0, CMD_RESP_R1 | CMD_DATA, true, &resp)) {
++		return RK_NVSTORE_ST_EXT_CSD;
++	}
++
++	part_config = ((uint8_t *)sector_buf)[179];
++	if ((part_config & 0x7U) != 0U) {
++		/* SWITCH, write byte 179: back to the user area. */
++		if (!emmc_cmd(6, (3U << 24) | (179U << 16) |
++			      ((uint32_t)(part_config & ~0x7U) << 8),
++			      CMD_RESP_R1B, false, NULL) ||
++		    !wait_tran()) {
++			return RK_NVSTORE_ST_PARTITION;
++		}
++	}
++
++	return 0;
++}
++
++static bool read_sector(uint32_t lba)
++{
++	uint32_t arg = high_capacity ? lba : lba * 512U;
++	unsigned int try;
++
++	for (try = 0; try < 2U; try++) {
++		if (emmc_cmd(17, arg, CMD_RESP_R1 | CMD_DATA, true, NULL) &&
++		    wait_tran()) {
++			return true;
++		}
++	}
++
++	return false;
++}
++
++static bool write_sector(uint32_t lba, const uint8_t *data)
++{
++	uint32_t arg = high_capacity ? lba : lba * 512U;
++	unsigned int try;
++
++	for (try = 0; try < 2U; try++) {
++		memcpy(sector_buf, data, 512);
++		if (!emmc_cmd(24, arg, CMD_RESP_R1 | CMD_DATA, false, NULL) ||
++		    !wait_tran()) {
++			continue;
++		}
++		if (!read_sector(lba)) {
++			continue;
++		}
++		if (memcmp(sector_buf, data, 512) == 0) {
++			return true;
++		}
++	}
++
++	return false;
++}
++
++/* ------------------------------------------------------------------------
++ * Flush
++ * ---------------------------------------------------------------------- */
++
++static void write_marker(uint32_t reason, uint32_t step, uint32_t detail,
++			 uint32_t written, uint32_t candidates,
++			 uint64_t time_floor, uint64_t uptime_ms)
++{
++	static uint8_t sector[512];
++	struct rk_nvstore_marker *m = (struct rk_nvstore_marker *)sector;
++
++	memset(sector, 0xff, sizeof(sector));
++	m->signature = RK_NVSTORE_MARKER_SIG;
++	m->version = 1;
++	m->reason = reason;
++	m->step = step;
++	m->detail = detail;
++	m->written = written;
++	m->candidates = candidates;
++	m->time_floor = time_floor;
++	m->uptime_ms = uptime_ms;
++	m->check = fnv32(sector, offsetof(struct rk_nvstore_marker, check));
++	m->reserved = 0;
++
++	(void)write_sector(RK_NVSTORE_MARKER_LBA, sector);
++}
++
++void rk3588_nvstore_flush(uint32_t reason)
++{
++	static uint8_t candidate[NV_SECTORS];
++	uint64_t counter, freq, time_floor = 0, uptime_ms;
++	uint32_t candidates = 0, written = 0, step, detail = 0;
++	const uint8_t *src;
++	unsigned int i, b;
++	bool header_ok;
++
++	if (!nv.armed) {
++		return;
++	}
++	nv.armed = false;
++
++	counter = read_cntpct_el0();
++	freq = read_cntfrq_el0();
++	if (freq == 0U) {
++		freq = SYS_COUNTER_FREQ_IN_TICKS;
++	}
++	uptime_ms = counter / (freq / 1000U);
++	if (nv.time_floor && (nv.epoch0 != 0U)) {
++		time_floor = nv.epoch0 + counter / freq;
++	}
++
++	for (i = 0; i < NV_SECTORS; i++) {
++		candidate[i] = (nv.dirty ||
++				(fnv64(store_sector(i), 512) != nv.hash[i])) ? 1U : 0U;
++		candidates += candidate[i];
++	}
++
++	if ((candidates == 0U) && (time_floor == 0U)) {
++		return;
++	}
++
++	header_ok = *(const uint32_t *)(RK_NVSTORE_BASE + FV_SIGNATURE_OFFSET) == FV_SIGNATURE;
++
++	step = emmc_init();
++	if (step != 0U) {
++		NOTICE("NV store: eMMC init failed at step 0x%x, OS variable changes lost\n", step);
++		return;
++	}
++
++	step = (candidates == 0U) ? RK_NVSTORE_ST_NOTHING : RK_NVSTORE_ST_DONE;
++	if ((candidates != 0U) && !header_ok) {
++		step = RK_NVSTORE_ST_BAD_HEADER;
++		candidates = 0;
++	}
++
++	/*
++	 * Drop the sectors the medium already holds, and refuse anything a
++	 * flash device could not do in place.
++	 */
++	for (i = 0; (i < NV_SECTORS) && (candidates != 0U); i++) {
++		if (candidate[i] == 0U) {
++			continue;
++		}
++		if (!read_sector(RK_NVSTORE_LBA + i)) {
++			step = RK_NVSTORE_ST_READ;
++			detail = i;
++			candidates = 0;
++			break;
++		}
++
++		src = store_sector(i);
++		if (memcmp(src, sector_buf, 512) == 0) {
++			candidate[i] = 0;
++			candidates--;
++			continue;
++		}
++
++		for (b = 0; b < 512U; b++) {
++			if ((src[b] & ~((const uint8_t *)sector_buf)[b]) != 0U) {
++				break;
++			}
++		}
++		if (b != 512U) {
++			step = RK_NVSTORE_ST_NOT_MONOTONIC;
++			detail = i;
++			candidates = 0;
++			break;
++		}
++	}
++
++	if (candidates == 0U) {
++		if (step == RK_NVSTORE_ST_DONE) {
++			step = RK_NVSTORE_ST_NOTHING;
++		}
++	} else {
++		/* Highest first: appended variables before the state bits. */
++		for (i = NV_SECTORS; i-- > 0U;) {
++			if (candidate[i] == 0U) {
++				continue;
++			}
++			if (!write_sector(RK_NVSTORE_LBA + i, store_sector(i))) {
++				step = RK_NVSTORE_ST_WRITE;
++				detail = i;
++				break;
++			}
++			written++;
++		}
++	}
++
++	write_marker(reason, step, detail, written, candidates, time_floor, uptime_ms);
++
++	NOTICE("NV store: %s, step 0x%x, %u of %u changed sectors written (detail %u), time floor %llu\n",
++	       (reason == RK_NVSTORE_REASON_OFF) ? "power off" : "reset",
++	       step, written, candidates, detail, (unsigned long long)time_floor);
++}
++
++/* ------------------------------------------------------------------------
++ * SiP calls
++ * ---------------------------------------------------------------------- */
++
++static int nvstore_arm(u_register_t magic, u_register_t flags,
++		       u_register_t epoch0, u_register_t base)
++{
++	unsigned int i;
++
++	if ((magic != RK_NVSTORE_ARM_MAGIC) || (base != RK_NVSTORE_BASE)) {
++		return RK_SIP_E_INVALID_PARAM;
++	}
++
++	if (*(const uint32_t *)(RK_NVSTORE_BASE + FV_SIGNATURE_OFFSET) != FV_SIGNATURE) {
++		return RK_SIP_E_INVALID_PARAM;
++	}
++
++	for (i = 0; i < NV_SECTORS; i++) {
++		nv.hash[i] = fnv64(store_sector(i), 512);
++	}
++
++	nv.dirty = (flags & RK_NVSTORE_F_DIRTY) != 0U;
++	nv.time_floor = (flags & RK_NVSTORE_F_TIME) != 0U;
++	nv.epoch0 = epoch0;
++	nv.armed = true;
++
++	return RK_SIP_E_SUCCESS;
++}
++
++uintptr_t rk_sip_nvstore_handler(uint32_t smc_fid,
++				 u_register_t x1,
++				 u_register_t x2,
++				 u_register_t x3,
++				 u_register_t x4,
++				 void *handle)
++{
++	switch (smc_fid) {
++	case RK_SIP_NVSTORE_ARM:
++		SMC_RET1(handle, nvstore_arm(x1, x2, x3, x4));
++
++	case RK_SIP_NVSTORE_SET_EPOCH:
++		if (!nv.armed) {
++			SMC_RET1(handle, RK_SIP_E_INVALID_PARAM);
++		}
++		nv.epoch0 = x1;
++		SMC_RET1(handle, RK_SIP_E_SUCCESS);
++
++	default:
++		SMC_RET1(handle, SMC_UNK);
++	}
++}
+diff --git a/plat/rockchip/rk3588/plat_nvstore.h b/plat/rockchip/rk3588/plat_nvstore.h
+new file mode 100644
+index 0000000..8209828
+--- /dev/null
++++ b/plat/rockchip/rk3588/plat_nvstore.h
+@@ -0,0 +1,79 @@
++/*
++ * Copyright (c) 2026, Ga Hing Woo <gahing@gahingwoo.com>
++ *
++ * SPDX-License-Identifier: BSD-3-Clause
++ */
++
++#ifndef PLAT_NVSTORE_H
++#define PLAT_NVSTORE_H
++
++#include <stdint.h>
++
++#include <common/runtime_svc.h>
++
++/*
++ * UEFI variable store on the eMMC: the FIT "nvdata" image of the
++ * edk2-rk3588 SD/eMMC layout, loaded by the SPL to the same address it has
++ * on the medium.  The variable area is the first 64 KiB, the FTW working and
++ * spare areas follow; the last sector of the spare area carries the marker.
++ */
++#define RK_NVSTORE_BASE		0x007c0000UL
++#define RK_NVSTORE_VAR_SIZE	0x00010000UL
++#define RK_NVSTORE_SIZE		0x00030000UL
++#define RK_NVSTORE_LBA		(RK_NVSTORE_BASE / 512U)
++#define RK_NVSTORE_MARKER_LBA	(RK_NVSTORE_LBA + RK_NVSTORE_SIZE / 512U - 1U)
++
++/* Mapped read-only for the flush: the 2 MiB block that holds the store. */
++#define RK_NVSTORE_MAP_BASE	0x00600000UL
++#define RK_NVSTORE_MAP_SIZE	0x00200000UL
++
++/* RK_SIP_NVSTORE_ARM x1 */
++#define RK_NVSTORE_ARM_MAGIC	0x524b4e56U	/* "RKNV" */
++/* RK_SIP_NVSTORE_ARM x2 flags */
++#define RK_NVSTORE_F_DIRTY	(1U << 0)	/* store differs from the medium already */
++#define RK_NVSTORE_F_TIME	(1U << 1)	/* keep the wall-clock floor */
++
++#define RK_NVSTORE_MARKER_SIG	0x31414654564e4b52ULL	/* "RKNVTFA1" */
++
++/* What a flush did, in the marker and on the console. */
++#define RK_NVSTORE_ST_DONE		0x01	/* variable sectors written */
++#define RK_NVSTORE_ST_NOTHING		0x02	/* no variable change, floor only */
++#define RK_NVSTORE_ST_NOT_MONOTONIC	0x03	/* refused: not an in-place change */
++#define RK_NVSTORE_ST_BAD_HEADER	0x04	/* refused: no FV header in DRAM */
++#define RK_NVSTORE_ST_READ		0x05	/* reading a sector failed */
++#define RK_NVSTORE_ST_WRITE		0x06	/* writing or verifying failed */
++#define RK_NVSTORE_ST_CTRL		0x10	/* controller did not come up */
++#define RK_NVSTORE_ST_CARD_IDLE		0x11
++#define RK_NVSTORE_ST_CARD_OCR		0x12
++#define RK_NVSTORE_ST_CARD_SELECT	0x13
++#define RK_NVSTORE_ST_EXT_CSD		0x14
++#define RK_NVSTORE_ST_PARTITION		0x15
++
++/* Last sector of the nvdata slot; read and erased by RkFvbDxe. */
++struct rk_nvstore_marker {
++	uint64_t signature;
++	uint32_t version;	/* 1 */
++	uint32_t reason;	/* 0 system reset, 1 system off */
++	uint32_t step;		/* RK_NVSTORE_ST_* */
++	uint32_t detail;	/* sector index a step failed at */
++	uint32_t written;	/* variable sectors written */
++	uint32_t candidates;	/* variable sectors that had changed */
++	uint64_t time_floor;	/* wall-clock seconds at the flush, 0 = none */
++	uint64_t uptime_ms;	/* since the counter started */
++	uint32_t check;		/* FNV-1a 32 of the bytes above */
++	uint32_t reserved;
++};
++
++#define RK_NVSTORE_REASON_RESET	0U
++#define RK_NVSTORE_REASON_OFF	1U
++
++uintptr_t rk_sip_nvstore_handler(uint32_t smc_fid,
++				 u_register_t x1,
++				 u_register_t x2,
++				 u_register_t x3,
++				 u_register_t x4,
++				 void *handle);
++
++void rk3588_nvstore_flush(uint32_t reason);
++
++#endif /* PLAT_NVSTORE_H */
+diff --git a/plat/rockchip/rk3588/plat_sip_calls.c b/plat/rockchip/rk3588/plat_sip_calls.c
+index 352871d..c6e676c 100644
+--- a/plat/rockchip/rk3588/plat_sip_calls.c
++++ b/plat/rockchip/rk3588/plat_sip_calls.c
+@@ -11,6 +11,7 @@
+ #include <plat_sip_calls.h>
+ #include <rockchip_sip_svc.h>
+ 
++#include "plat_nvstore.h"
+ #include "plat_sip_sdmmc.h"
+ 
+ uintptr_t rockchip_plat_sip_handler(uint32_t smc_fid,
+@@ -52,6 +53,10 @@ uintptr_t rockchip_plat_sip_handler(uint32_t smc_fid,
+ 	case RK_SIP_SDMMC_REGULATOR_ENABLE_SET:
+ 		return rk_sip_sdmmc_handler(smc_fid, x1, x2, x3, x4, cookie, handle, flags);
+ 
++	case RK_SIP_NVSTORE_ARM:
++	case RK_SIP_NVSTORE_SET_EPOCH:
++		return rk_sip_nvstore_handler(smc_fid, x1, x2, x3, x4, handle);
++
+ 	default:
+ 		ERROR("%s: unhandled SMC (0x%x)\n", __func__, smc_fid);
+ 		SMC_RET1(handle, SMC_UNK);
+diff --git a/plat/rockchip/rk3588/platform.mk b/plat/rockchip/rk3588/platform.mk
+index 55697a5..5abe357 100644
+--- a/plat/rockchip/rk3588/platform.mk
++++ b/plat/rockchip/rk3588/platform.mk
+@@ -75,6 +75,7 @@ BL31_SOURCES		+=	${RK_GIC_SOURCES}				\
+ 				${RK_PLAT_COMMON}/scmi/scmi_rstd.c		\
+ 				${RK_PLAT_SOC}/plat_sip_calls.c         	\
+ 				${RK_PLAT_SOC}/plat_sip_sdmmc.c         	\
++				${RK_PLAT_SOC}/plat_nvstore.c			\
+ 				${RK_PLAT_SOC}/rk3588_trng.c			\
+ 				${RK_PLAT_SOC}/drivers/secure/secure.c		\
+ 				${RK_PLAT_SOC}/drivers/soc/soc.c		\
+-- 
+2.43.0
+
