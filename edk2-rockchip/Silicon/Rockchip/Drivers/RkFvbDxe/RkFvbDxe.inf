@@ -85,6 +85,7 @@
   gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageVariableBase64
   gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageFtwWorkingBase64
   gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageFtwSpareBase64
+  gRockchipTokenSpaceGuid.PcdNvStoreFlush
 
 [Depex]
   gEfiResetNotificationProtocolGuid

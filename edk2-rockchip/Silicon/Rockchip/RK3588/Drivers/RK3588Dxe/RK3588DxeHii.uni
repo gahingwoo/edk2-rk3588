@@ -339,6 +339,9 @@
 
 #string STR_DEBUG_REPORT_GOTO                              #language en-US "Debug Report"
 #string STR_DEBUG_REPORT_GOTO_HELP                         #language en-US "Save the firmware log, a summary of the machine, the ACPI tables, the device tree and screenshots to a USB stick, to hand over when something goes wrong."
+#string STR_NV_STORE_FLUSH_PROMPT                          #language en-US "Save OS variable changes at reset"
+#string STR_NV_STORE_FLUSH_HELP                            #language en-US "Enabled - on an eMMC boot, the UEFI variables an OS changes (boot order, BootNext, OsIndications, the clock) are written to the eMMC by TF-A when the OS restarts or shuts down, so they are kept.\n\n"
+                                                                           "Disabled - TF-A is not asked to; what an OS changes is lost at the next reset, as before."
 
 /*
  * Simplified Chinese.
@@ -696,5 +699,8 @@
 #string STR_DEBUG_SERIAL_PORT_FORM_HELP                    #language zh-Hans "\wide配置调试串口（\narrowUART\wide）。\narrow"
 #string STR_DEBUG_REPORT_GOTO                              #language zh-Hans "\wide调试报告\narrow"
 #string STR_DEBUG_REPORT_GOTO_HELP                         #language zh-Hans "\wide把固件日志、机器信息汇总、\narrow ACPI \wide表、设备树和截图保存到\narrow U \wide盘，出问题时交给开发者。\narrow"
+#string STR_NV_STORE_FLUSH_PROMPT                          #language zh-Hans "\wide重启时保存系统对变量的修改\narrow"
+#string STR_NV_STORE_FLUSH_HELP                            #language zh-Hans "\wide启用\narrow - \wide从\narrow eMMC \wide启动时，操作系统修改的\narrow UEFI \wide变量（启动顺序、\narrowBootNext\wide、\narrowOsIndications\wide、时钟）在系统重启或关机时由\narrow TF-A \wide写入\narrow eMMC\wide，得以保留。\narrow\n\n"
+                                                                             "\wide禁用\narrow - \wide不让\narrow TF-A \wide保存；系统的修改在下次重启后丢失，与以前相同。\narrow"
 #string STR_DEBUG_SERIAL_PORT_SUBTITLE                     #language zh-Hans "\wide注意：这些设置只在\narrow UEFI \wide中生效，操作系统可能会更改它们。\narrowUEFI \wide之前的启动信息仍以默认设置输出。\narrow"
 #string STR_DEBUG_SERIAL_PORT_BAUD_RATE_PROMPT             #language zh-Hans "\wide波特率\narrow"

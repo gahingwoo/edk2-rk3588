@@ -164,3 +164,6 @@
   # The variables DefaultBootOs and OsPickerTimeout (RK3588Dxe formset GUID)
   gRockchipTokenSpaceGuid.PcdDefaultBootOs|0|UINT8|0x05000013
   gRockchipTokenSpaceGuid.PcdOsPickerTimeout|3|UINT8|0x05000015
+  # The variable NvStoreFlush (RK3588Dxe formset GUID): 0 stops RkFvbDxe
+  # from arming TF-A's reset-time save of the variable store (RkFvbRt.c).
+  gRockchipTokenSpaceGuid.PcdNvStoreFlush|1|UINT8|0x05000016

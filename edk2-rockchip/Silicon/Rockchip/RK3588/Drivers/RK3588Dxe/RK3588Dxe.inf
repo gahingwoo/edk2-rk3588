@@ -75,6 +75,7 @@
   gRockchipTokenSpaceGuid.PcdPlatformName
   gRockchipTokenSpaceGuid.PcdDefaultBootOs
   gRockchipTokenSpaceGuid.PcdOsPickerTimeout
+  gRockchipTokenSpaceGuid.PcdNvStoreFlush
   gRockchipTokenSpaceGuid.CruBaseAddr
   gRockchipTokenSpaceGuid.FspiBaseAddr
 

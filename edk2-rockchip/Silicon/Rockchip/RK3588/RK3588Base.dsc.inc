@@ -449,6 +449,11 @@
   gRockchipTokenSpaceGuid.PcdDefaultBootOs|L"DefaultBootOs"|gRK3588DxeFormSetGuid|0x0|gRockchipTokenSpaceGuid.PcdDefaultBootOsDefault
   gRockchipTokenSpaceGuid.PcdOsPickerTimeout|L"OsPickerTimeout"|gRK3588DxeFormSetGuid|0x0|gRockchipTokenSpaceGuid.PcdOsPickerTimeoutDefault
 
+  #
+  # OS variable writes saved to eMMC at reset (RkFvbRt.c, TF-A patch 0010)
+  #
+  gRockchipTokenSpaceGuid.PcdNvStoreFlush|L"NvStoreFlush"|gRK3588DxeFormSetGuid|0x0|1
+
 ################################################################################
 #
 # Components Section - list of all common EDK II Modules needed by RK3588 platforms.

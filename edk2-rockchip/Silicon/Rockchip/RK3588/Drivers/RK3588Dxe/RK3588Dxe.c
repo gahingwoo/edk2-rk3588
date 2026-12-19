@@ -301,6 +301,28 @@ SetupDefaultBootOsVariables (
   }
 }
 
+//
+// "Save OS variable changes at reset" (PcdNvStoreFlush): RkFvbDxe
+// (RkFvbRt.c) reads it at ExitBootServices. On by default.
+//
+STATIC
+VOID
+SetupNvStoreFlushVariables (
+  VOID
+  )
+{
+  EFI_STATUS  Status;
+  UINTN       Size;
+  UINT8       Var8;
+
+  Size   = sizeof (Var8);
+  Status = gRT->GetVariable (L"NvStoreFlush", &gRK3588DxeFormSetGuid, NULL, &Size, &Var8);
+  if (EFI_ERROR (Status) || (Var8 > 1)) {
+    Status = PcdSet8S (PcdNvStoreFlush, 1);
+    ASSERT_EFI_ERROR (Status);
+  }
+}
+
 STATIC
 EFI_STATUS
 EFIAPI
@@ -319,6 +341,7 @@ SetupVariables (
   SetupNpuVariables ();
   SetupVdecVariables ();
   SetupDefaultBootOsVariables ();
+  SetupNvStoreFlushVariables ();
 
   return EFI_SUCCESS;
 }

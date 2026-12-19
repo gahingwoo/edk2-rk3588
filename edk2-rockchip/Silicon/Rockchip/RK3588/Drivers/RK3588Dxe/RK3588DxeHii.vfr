@@ -209,6 +209,11 @@ formset
       name  = AcpiVdec,
       guid  = RK3588DXE_FORMSET_GUID;
 
+    efivarstore UINT8,
+      attribute = EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS | EFI_VARIABLE_NON_VOLATILE,
+      name  = NvStoreFlush,
+      guid  = RK3588DXE_FORMSET_GUID;
+
     efivarstore FDT_COMPAT_MODE_VARSTORE_DATA,
       attribute = EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS | EFI_VARIABLE_NON_VOLATILE,
       name  = FdtCompatMode,
@@ -314,6 +319,15 @@ formset
       goto 0x1007,
         prompt = STRING_TOKEN(STR_DEBUG_SERIAL_PORT_FORM_TITLE),
         help = STRING_TOKEN(STR_DEBUG_SERIAL_PORT_FORM_HELP);
+
+      oneof varid = NvStoreFlush,
+        prompt      = STRING_TOKEN(STR_NV_STORE_FLUSH_PROMPT),
+        help        = STRING_TOKEN(STR_NV_STORE_FLUSH_HELP),
+        flags       = NUMERIC_SIZE_1 | INTERACTIVE | RESET_REQUIRED,
+        default     = 1,
+        option text = STRING_TOKEN(STR_DISABLED), value = 0, flags = 0;
+        option text = STRING_TOKEN(STR_ENABLED),  value = 1, flags = 0;
+      endoneof;
 
 #ifdef DEBUG_REPORT_ENABLE
       //

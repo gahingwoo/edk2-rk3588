@@ -36,6 +36,7 @@
 #include <Library/BaseLib.h>
 #include <Library/BaseMemoryLib.h>
 #include <Library/DebugLib.h>
+#include <Library/PcdLib.h>
 #include <Library/TimerLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiLib.h>
@@ -297,6 +298,15 @@ RtExitBootServices (
   UINTN         Size;
 
   if (mRtArmed || (mRtDev == NULL) || (mRtDev->DiskDevice == NULL) || !mRtBootDiskIsEmmc) {
+    return;
+  }
+
+  //
+  // Setup's "Save OS variable changes at reset" (variable NvStoreFlush):
+  // off leaves TF-A unarmed, which is how a firmware without it behaves.
+  //
+  if (PcdGet8 (PcdNvStoreFlush) == 0) {
+    DEBUG ((DEBUG_INFO, "RkFvbRt: saving OS variable writes at reset is off in setup\n"));
     return;
   }
 
