@@ -331,6 +331,7 @@ SetupVariables (
   )
 {
   SetupCpuPerfVariables ();
+  SetupCpuDvfsVariables ();
   SetupComboPhyVariables ();
   SetupPcie30Variables ();
   SetupConfigTableVariables ();

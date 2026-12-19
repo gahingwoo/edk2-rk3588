@@ -28,6 +28,7 @@
 
 [LibraryClasses]
   AcpiLib
+  ArmSmcLib
   BaseLib
   BaseMemoryLib
   DebugLib
@@ -37,6 +38,7 @@
   PcdLib
   UefiBootServicesTableLib
   UefiLib
+  UefiRuntimeServicesTableLib
   UefiDriverEntryPoint
 
 [Guids]
@@ -55,6 +57,10 @@
   gRK3588TokenSpaceGuid.PcdAcpiFanControl
   gRK3588TokenSpaceGuid.PcdAcpiNpu
   gRK3588TokenSpaceGuid.PcdAcpiVdec
+  gRK3588TokenSpaceGuid.PcdAcpiCpuDvfs
+  gRockchipTokenSpaceGuid.PcdRk860xRegulatorAddresses
+  gRockchipTokenSpaceGuid.PcdRk860xRegulatorBuses
+  gRockchipTokenSpaceGuid.PcdRk860xRegulatorTags
   gRK3588TokenSpaceGuid.PcdAcpiPcieEcamCompatMode
   gRK3588TokenSpaceGuid.PcdComboPhy0Mode
   gRK3588TokenSpaceGuid.PcdComboPhy1Mode
@@ -70,6 +76,8 @@
   gRK3588TokenSpaceGuid.PcdAcpiFanControlSupported
   gRK3588TokenSpaceGuid.PcdAcpiNpuSupported
   gRK3588TokenSpaceGuid.PcdAcpiVdecSupported
+  gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsSupported
+  gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsLitRk806Id
 
 [Depex]
   gRockchipPlatformConfigAppliedProtocolGuid AND

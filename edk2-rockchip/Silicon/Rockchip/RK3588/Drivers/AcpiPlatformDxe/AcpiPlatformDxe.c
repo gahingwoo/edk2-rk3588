@@ -10,11 +10,14 @@
  **/
 
 #include <IndustryStandard/AcpiAml.h>
+#include <IndustryStandard/Acpi65.h>
 #include <Protocol/ExitBootServicesOsNotify.h>
 #include <Protocol/LoadedImage.h>
 #include <Protocol/NonDiscoverableDevice.h>
 #include <Protocol/RockchipDsiPanel.h>
 #include <Library/AcpiLib.h>
+#include <Library/ArmSmcLib.h>
+#include <Library/PcdLib.h>
 #include <AcpiHelperMacros.h>
 #include <Library/BaseLib.h>
 #include <Library/BaseMemoryLib.h>
@@ -24,7 +27,9 @@
 #include <Library/MemoryAllocationLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiLib.h>
+#include <Library/UefiRuntimeServicesTableLib.h>
 #include <AcpiTables.h>
+#include <RK3588Cppc.h>
 #include <VarStoreData.h>
 
 STATIC CONST EFI_GUID  mAcpiTableFile = {
@@ -182,6 +187,226 @@ AcpiDsdtFixupStatus (
 //
 #define VDEC_SSDT_OEM_TABLE_ID  SIGNATURE_64 ('R', 'K', 'V', 'D', 'E', 'C', ' ', ' ')
 
+//
+// The CPU DVFS tables, the SSDT "RKCPPC" (Cppc.asl) and the PCCT
+// (Pcct.aslc), go in together or not at all: only on a board that sets
+// PcdAcpiCpuDvfsSupported, with "CPU Frequency Scaling" on in setup, and
+// once BL31 has agreed to serve the PCC subspace at the address the tables
+// give (RK_SIP_CPPC_ENABLE).  A BL31 without the service answers SMC_UNK and
+// the OS never sees a _CPC whose doorbell nobody answers.
+//
+#define CPPC_SSDT_OEM_TABLE_ID  SIGNATURE_64 ('R', 'K', 'C', 'P', 'P', 'C', ' ', ' ')
+
+#define SCMI_CLK_CPUB01  2
+#define SCMI_CLK_CPUB23  3
+
+STATIC INT8  mCpuDvfsReady = -1;    // -1 not asked yet, 0 no, 1 yes
+
+//
+// (I2C bus << 8) | address of the RK860x the board tags with ClockId, or 0.
+//
+STATIC
+UINT32
+CpuDvfsBigRegulator (
+  IN UINT8  ClockId
+  )
+{
+  UINT8  *Addresses = PcdGetPtr (PcdRk860xRegulatorAddresses);
+  UINT8  *Buses     = PcdGetPtr (PcdRk860xRegulatorBuses);
+  UINT8  *Tags      = PcdGetPtr (PcdRk860xRegulatorTags);
+  UINTN  Count      = PcdGetSize (PcdRk860xRegulatorTags);
+  UINTN  Index;
+
+  if ((PcdGetSize (PcdRk860xRegulatorAddresses) < Count) ||
+      (PcdGetSize (PcdRk860xRegulatorBuses) < Count))
+  {
+    return 0;
+  }
+
+  for (Index = 0; Index < Count; Index++) {
+    if (Tags[Index] == ClockId) {
+      return ((UINT32)Buses[Index] << 8) | Addresses[Index];
+    }
+  }
+
+  return 0;
+}
+
+//
+// What CpuDvfsReady found, for the OS to read without a serial console:
+// the volatile variable CpuDvfsDiag (boot service + runtime access) in
+// gRk3588CpuDvfsDiagGuid, an array of UINT32:
+//
+//   [0] version (1)         [1] stage reached (CPU_DVFS_STAGE_*)
+//   [2] RK_SIP_CPPC_ENABLE x0  [3] PCC base   [4] doorbell register
+//   [5] doorbell probe (bit 0 DAT write sets B2A status, bit 1 CMD write
+//       does, bit 8 probe ran)
+//   [6] BL31 doorbell IRQs before the firmware's test ring, [7] after
+//   [8] PCC Read commands BL31 handled after it
+//   [9] BL31's poll timer ticks by then (0: the poll timer does not run)
+//
+// Windows: GetFirmwareEnvironmentVariableEx (L"CpuDvfsDiag",
+// L"{5c8a0e2d-3f6b-4e71-9a2c-7d14b6e0c3a9}", ...) as an administrator.
+//
+#define CPU_DVFS_STAGE_OFF          0   // unsupported or off in setup
+#define CPU_DVFS_STAGE_NO_REGS      1   // no CPUB01/CPUB23 regulator tags
+#define CPU_DVFS_STAGE_ENABLE_FAIL  2   // BL31 refused or does not know the call
+#define CPU_DVFS_STAGE_MISMATCH     3   // BL31's PCC base/size/doorbell unexpected
+#define CPU_DVFS_STAGE_NO_IRQ       4   // the test doorbell never reached BL31
+#define CPU_DVFS_STAGE_INSTALLED    5   // PCCT and RKCPPC installed
+
+STATIC EFI_GUID  mCpuDvfsDiagGuid = {
+  0x5c8a0e2d, 0x3f6b, 0x4e71, { 0x9a, 0x2c, 0x7d, 0x14, 0xb6, 0xe0, 0xc3, 0xa9 }
+};
+
+STATIC UINT32  mCpuDvfsDiag[10];
+STATIC UINT64  mCpuDvfsDoorbell;
+
+STATIC
+BOOLEAN
+CpuDvfsFinish (
+  IN UINT32  Stage
+  )
+{
+  mCpuDvfsDiag[0] = 1;
+  mCpuDvfsDiag[1] = Stage;
+  gRT->SetVariable (
+         L"CpuDvfsDiag",
+         &mCpuDvfsDiagGuid,
+         EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS,
+         sizeof (mCpuDvfsDiag),
+         mCpuDvfsDiag
+         );
+
+  mCpuDvfsReady = (Stage == CPU_DVFS_STAGE_INSTALLED) ? 1 : 0;
+  return mCpuDvfsReady == 1;
+}
+
+STATIC
+BOOLEAN
+CpuDvfsReady (
+  VOID
+  )
+{
+  ARM_SMC_ARGS  Args;
+  UINT32        Big0;
+  UINT32        Big1;
+  UINTN         Wait;
+
+  if (mCpuDvfsReady >= 0) {
+    return mCpuDvfsReady == 1;
+  }
+
+  if (!FixedPcdGetBool (PcdAcpiCpuDvfsSupported)) {
+    mCpuDvfsReady = 0;
+    return FALSE;
+  }
+
+  if (PcdGet8 (PcdAcpiCpuDvfs) == 0) {
+    DEBUG ((DEBUG_INFO, "AcpiPlatform: CPU frequency scaling off in setup\n"));
+    return CpuDvfsFinish (CPU_DVFS_STAGE_OFF);
+  }
+
+  Big0 = CpuDvfsBigRegulator (SCMI_CLK_CPUB01);
+  Big1 = CpuDvfsBigRegulator (SCMI_CLK_CPUB23);
+  if ((Big0 == 0) || (Big1 == 0)) {
+    DEBUG ((DEBUG_ERROR, "AcpiPlatform: CPU DVFS: no CPUB01/CPUB23 regulator in PcdRk860xRegulatorTags\n"));
+    return CpuDvfsFinish (CPU_DVFS_STAGE_NO_REGS);
+  }
+
+  ZeroMem (&Args, sizeof (Args));
+  Args.Arg0 = RK_SIP_CPPC_ENABLE;
+  Args.Arg1 = Big0;
+  Args.Arg2 = Big1;
+  Args.Arg3 = FixedPcdGet32 (PcdAcpiCpuDvfsLitRk806Id);
+  ArmCallSmc (&Args);
+  mCpuDvfsDiag[2] = (UINT32)Args.Arg0;
+
+  if (Args.Arg0 != 0) {
+    DEBUG ((DEBUG_WARN, "AcpiPlatform: CPU DVFS: BL31 says 0x%lx, tables not installed\n", Args.Arg0));
+    return CpuDvfsFinish (CPU_DVFS_STAGE_ENABLE_FAIL);
+  }
+
+  mCpuDvfsDiag[3]  = (UINT32)Args.Arg1;
+  mCpuDvfsDiag[4]  = (UINT32)Args.Arg3;
+  mCpuDvfsDoorbell = Args.Arg3;
+
+  if ((Args.Arg1 != RK3588_CPPC_PCC_BASE) || (Args.Arg2 != RK3588_CPPC_PCC_SIZE) ||
+      ((Args.Arg3 != RK3588_CPPC_DOORBELL) && (Args.Arg3 != RK3588_CPPC_DOORBELL_CMD)))
+  {
+    DEBUG ((
+      DEBUG_ERROR,
+      "AcpiPlatform: CPU DVFS: BL31 serves PCC at 0x%lx+0x%lx, doorbell 0x%lx, not what the tables say; not installed\n",
+      Args.Arg1,
+      Args.Arg2,
+      Args.Arg3
+      ));
+    return CpuDvfsFinish (CPU_DVFS_STAGE_MISMATCH);
+  }
+
+  //
+  // Ring the doorbell once, the way the OS will, and ask BL31 whether its
+  // interrupt arrived.  The PCC command field is 0 (Read), so BL31 only
+  // brings its counters up to date.  No interrupt, no tables: Windows would
+  // otherwise time out on its first PCC command and turn CPPC off anyway.
+  //
+  ZeroMem (&Args, sizeof (Args));
+  Args.Arg0 = RK_SIP_CPPC_STATUS;
+  ArmCallSmc (&Args);
+  if (Args.Arg0 != 0) {
+    return CpuDvfsFinish (CPU_DVFS_STAGE_ENABLE_FAIL);
+  }
+
+  mCpuDvfsDiag[5] = (UINT32)Args.Arg2 & 0xFFFF;
+  mCpuDvfsDiag[6] = (UINT32)Args.Arg1;
+
+  //
+  // 2, not the 1 the OS writes: the last value in the register (Cppc.asl
+  // zone TZCG) then tells whether the OS's own doorbell write landed.
+  //
+  MmioWrite32 ((UINTN)mCpuDvfsDoorbell, 2);
+  for (Wait = 0; Wait < 20; Wait++) {
+    gBS->Stall (100);
+    ZeroMem (&Args, sizeof (Args));
+    Args.Arg0 = RK_SIP_CPPC_STATUS;
+    ArmCallSmc (&Args);
+    if ((Args.Arg0 == 0) && ((UINT32)Args.Arg1 != mCpuDvfsDiag[6])) {
+      break;
+    }
+  }
+
+  mCpuDvfsDiag[7] = (UINT32)Args.Arg1;
+  mCpuDvfsDiag[8] = (UINT32)Args.Arg3;
+  mCpuDvfsDiag[9] = (UINT32)(Args.Arg2 >> 32);
+
+  if ((Args.Arg0 != 0) || ((UINT32)Args.Arg1 == mCpuDvfsDiag[6])) {
+    DEBUG ((
+      DEBUG_ERROR,
+      "AcpiPlatform: CPU DVFS: a doorbell write to 0x%lx did not reach BL31 (probe 0x%x); not installed\n",
+      mCpuDvfsDoorbell,
+      mCpuDvfsDiag[5]
+      ));
+    return CpuDvfsFinish (CPU_DVFS_STAGE_NO_IRQ);
+  }
+
+  DEBUG ((
+    DEBUG_INFO,
+    "AcpiPlatform: CPU DVFS on (big0 0x%x, big1 0x%x, doorbell 0x%lx), installing RKCPPC and PCCT\n",
+    Big0,
+    Big1,
+    mCpuDvfsDoorbell
+    ));
+  return CpuDvfsFinish (CPU_DVFS_STAGE_INSTALLED);
+}
+
+//
+// The PCCT's doorbell is the register BL31 found to raise its interrupt.
+//
+#define PCCT_DOORBELL_ADDRESS_OFFSET  \
+  (sizeof (EFI_ACPI_6_5_PLATFORM_COMMUNICATION_CHANNEL_TABLE_HEADER) + \
+   OFFSET_OF (EFI_ACPI_6_5_PCCT_SUBSPACE_1_HW_REDUCED_COMMUNICATIONS, DoorbellRegister) + \
+   OFFSET_OF (EFI_ACPI_6_5_GENERIC_ADDRESS_STRUCTURE, Address))
+
 STATIC
 UINTN
 FanModeOnPoint (
@@ -206,6 +431,25 @@ AcpiTableCheck (
   )
 {
   UINT8  FanMode;
+
+  if ((AcpiHeader->Signature == EFI_ACPI_6_5_PLATFORM_COMMUNICATIONS_CHANNEL_TABLE_SIGNATURE) ||
+      ((AcpiHeader->Signature == EFI_ACPI_6_3_SECONDARY_SYSTEM_DESCRIPTION_TABLE_SIGNATURE) &&
+       (AcpiHeader->OemTableId == CPPC_SSDT_OEM_TABLE_ID)))
+  {
+    if (!CpuDvfsReady ()) {
+      return FALSE;
+    }
+
+    if (AcpiHeader->Signature == EFI_ACPI_6_5_PLATFORM_COMMUNICATIONS_CHANNEL_TABLE_SIGNATURE) {
+      if (AcpiHeader->Length < PCCT_DOORBELL_ADDRESS_OFFSET + sizeof (UINT64)) {
+        return FALSE;
+      }
+
+      WriteUnaligned64 ((UINT64 *)((UINT8 *)AcpiHeader + PCCT_DOORBELL_ADDRESS_OFFSET), mCpuDvfsDoorbell);
+    }
+
+    return TRUE;
+  }
 
   if ((AcpiHeader->Signature == EFI_ACPI_6_3_SECONDARY_SYSTEM_DESCRIPTION_TABLE_SIGNATURE) &&
       (AcpiHeader->OemTableId == NPU_SSDT_OEM_TABLE_ID))

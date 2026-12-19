@@ -15,13 +15,14 @@
 #include <Library/MemoryAllocationLib.h>
 #include <Library/PcdLib.h>
 #include <Library/Rk3588Mem.h>
+#include <RK3588Cppc.h>
 #include <Library/SdramLib.h>
 
 UINT64         mSystemMemoryBase = FixedPcdGet64 (PcdSystemMemoryBase);
 STATIC UINT64  mSystemMemorySize = FixedPcdGet64 (PcdSystemMemorySize);
 
 // The total number of descriptors, including the final "end-of-table" descriptor.
-#define MAX_VIRTUAL_MEMORY_MAP_DESCRIPTORS  12
+#define MAX_VIRTUAL_MEMORY_MAP_DESCRIPTORS  16
 
 STATIC BOOLEAN                    VirtualMemoryInfoInitialized = FALSE;
 STATIC RK3588_MEMORY_REGION_INFO  VirtualMemoryInfo[MAX_VIRTUAL_MEMORY_MAP_DESCRIPTORS];
@@ -71,10 +72,32 @@ ArmPlatformGetVirtualMemoryMap (
   //
   VirtualMemoryTable[Index].PhysicalBase = 0x00000000;
   VirtualMemoryTable[Index].VirtualBase  = VirtualMemoryTable[Index].PhysicalBase;
-  VirtualMemoryTable[Index].Length       = 0x200000;
+  VirtualMemoryTable[Index].Length       = RK3588_CPPC_PCC_BASE;
   VirtualMemoryTable[Index].Attributes   = ARM_MEMORY_REGION_ATTRIBUTE_UNCACHED_UNBUFFERED;
   VirtualMemoryInfo[Index].Type          = RK3588_MEM_UNMAPPED_REGION;
   VirtualMemoryInfo[Index++].Name        = L"TF-A + Shared Memory";
+
+  //
+  // One page of it, the shared memory of the CPPC PCC subspace
+  // (RK3588Cppc.h), is reserved write-back memory in the memory map.
+  // Windows' ACPI driver maps PCC shared memory cached whatever the
+  // platform says, and the HAL derives which physical ranges may be mapped
+  // cached from the UEFI memory map: a range absent from it counts as a
+  // device.  BL31 maps this page cacheable as well.
+  //
+  VirtualMemoryTable[Index].PhysicalBase = RK3588_CPPC_PCC_BASE;
+  VirtualMemoryTable[Index].VirtualBase  = VirtualMemoryTable[Index].PhysicalBase;
+  VirtualMemoryTable[Index].Length       = EFI_PAGE_SIZE;
+  VirtualMemoryTable[Index].Attributes   = ARM_MEMORY_REGION_ATTRIBUTE_WRITE_BACK;
+  VirtualMemoryInfo[Index].Type          = RK3588_MEM_RESERVED_REGION;
+  VirtualMemoryInfo[Index++].Name        = L"CPPC PCC Shared Memory";
+
+  VirtualMemoryTable[Index].PhysicalBase = RK3588_CPPC_PCC_BASE + EFI_PAGE_SIZE;
+  VirtualMemoryTable[Index].VirtualBase  = VirtualMemoryTable[Index].PhysicalBase;
+  VirtualMemoryTable[Index].Length       = 0x200000 - (RK3588_CPPC_PCC_BASE + EFI_PAGE_SIZE);
+  VirtualMemoryTable[Index].Attributes   = ARM_MEMORY_REGION_ATTRIBUTE_UNCACHED_UNBUFFERED;
+  VirtualMemoryInfo[Index].Type          = RK3588_MEM_UNMAPPED_REGION;
+  VirtualMemoryInfo[Index++].Name        = L"TF-A Shared Memory";
 
   // Firmware Volume
   VirtualMemoryTable[Index].PhysicalBase = FixedPcdGet64 (PcdFvBaseAddress);

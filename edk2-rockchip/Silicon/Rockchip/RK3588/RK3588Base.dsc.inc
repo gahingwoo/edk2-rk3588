@@ -282,6 +282,12 @@
   gRK3588TokenSpaceGuid.PcdAcpiVdecDefault|0
 
   #
+  # CPU frequency scaling for an ACPI OS (setup option "CPU Frequency Scaling")
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsSupported|FALSE
+  gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsDefault|0
+
+  #
   # PCIe/SATA/USB Combo PIPE PHY support flags and default values
   #
   gRK3588TokenSpaceGuid.PcdComboPhy0Switchable|FALSE
@@ -423,6 +429,11 @@
   # Video decoder
   #
   gRK3588TokenSpaceGuid.PcdAcpiVdec|L"AcpiVdec"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdAcpiVdecDefault
+
+  #
+  # CPU frequency scaling
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiCpuDvfs|L"AcpiCpuDvfs"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsDefault
 
   #
   # USB/DP PHY

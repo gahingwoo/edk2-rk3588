@@ -127,6 +127,23 @@
   gRK3588TokenSpaceGuid.PcdAcpiVdecSupported|FALSE|BOOLEAN|0x0001090A
   gRK3588TokenSpaceGuid.PcdAcpiVdecDefault|0|UINT8|0x0001090B
 
+  # CPU frequency scaling for an ACPI OS (AcpiTables/Cppc.asl, Pcct.aslc,
+  # Include/RK3588Cppc.h): a board that sets PcdAcpiCpuDvfsSupported gets
+  # "CPU Frequency Scaling" (PcdAcpiCpuDvfs, default PcdAcpiCpuDvfsDefault).
+  # On, AcpiPlatformDxe asks BL31 to serve the CPPC registers
+  # (RK_SIP_CPPC_ENABLE) and installs the SSDT "RKCPPC" and the PCCT; the OS
+  # then sets the cluster clocks and BL31 their voltages. The board names its
+  # vdd_cpu_big0_s0/big1_s0 RK860x regulators with the tags SCMI_CLK_CPUB01 and
+  # SCMI_CLK_CPUB23 (PcdRk860xRegulator*) and vdd_cpu_lit_s0's RK806
+  # regulator in PcdAcpiCpuDvfsLitRk806Id (BL31 rk806.h numbering,
+  # MASTER_BUCK2 = 0x001 on the reference design).
+  gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsSupported|FALSE|BOOLEAN|0x00010907
+  gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsDefault|0|UINT8|0x00010908
+  gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsLitRk806Id|0x001|UINT32|0x00010909
+  # TRUE adds diagnostic thermal zones (BL31's CPPC counters, the mailbox) to
+  # the RKCPPC SSDT. For bring-up only.
+  gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsDiag|FALSE|BOOLEAN|0x0001090C
+
   # Audio amplifier enables the board library drives high at boot, for an
   # OS whose audio driver does not drive them. Bits are board-defined;
   # 0 leaves every pin alone.
@@ -211,6 +228,8 @@
 
   gRK3588TokenSpaceGuid.PcdAcpiNpu|0|UINT8|0x00000901
   gRK3588TokenSpaceGuid.PcdAcpiVdec|0|UINT8|0x00000902
+
+  gRK3588TokenSpaceGuid.PcdAcpiCpuDvfs|0|UINT8|0x00000903
 
   gRK3588TokenSpaceGuid.PcdUsbDpPhy0Usb3State|0|UINT32|0x00000501
   gRK3588TokenSpaceGuid.PcdUsbDpPhy1Usb3State|0|UINT32|0x00000502

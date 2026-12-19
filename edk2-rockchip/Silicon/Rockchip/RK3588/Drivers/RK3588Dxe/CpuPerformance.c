@@ -570,3 +570,35 @@ SetupCpuPerfVariables (
     ASSERT_EFI_ERROR (Status);
   }
 }
+
+//
+// "CPU Frequency Scaling" (PcdAcpiCpuDvfs): AcpiPlatformDxe reads it to
+// decide whether the OS gets the CPPC tables (AcpiTables/Cppc.asl).
+//
+VOID
+EFIAPI
+SetupCpuDvfsVariables (
+  VOID
+  )
+{
+  EFI_STATUS  Status;
+  UINTN       Size;
+  UINT8       Var8;
+
+  if (!FixedPcdGetBool (PcdAcpiCpuDvfsSupported)) {
+    return;
+  }
+
+  Size   = sizeof (Var8);
+  Status = gRT->GetVariable (
+                  L"AcpiCpuDvfs",
+                  &gRK3588DxeFormSetGuid,
+                  NULL,
+                  &Size,
+                  &Var8
+                  );
+  if (EFI_ERROR (Status) || (Var8 > 1)) {
+    Status = PcdSet8S (PcdAcpiCpuDvfs, FixedPcdGet8 (PcdAcpiCpuDvfsDefault));
+    ASSERT_EFI_ERROR (Status);
+  }
+}
