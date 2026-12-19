@@ -1,7 +1,8 @@
 /** @file
  *
  *  Firmware Volume Block driver for non-volatile data storage on
- *  SPI NOR (persistent at runtime) or SD/eMMC (persistent only at boot time).
+ *  SPI NOR (persistent at runtime) or SD/eMMC (persistent at boot time, and
+ *  on eMMC at the OS's reset through TF-A, see RkFvbRt.c).
  *
  *  Copyright (c) 2011 - 2014, ARM Ltd. All rights reserved.
  *  Copyright (c) 2017 Marvell International Ltd.
@@ -988,6 +989,8 @@ FvbVirtualNotifyEvent (
   // the OS loader's page tables, where page 0 is not mapped, converting it
   // faults inside SetVirtualAddressMap and the OS never starts.
   //
+  RkFvbRtVirtualAddressChange ();
+
   if (mFvbDevice->SpiFlashProtocol != NULL) {
     EfiConvertPointer (0x0, (VOID **)&mFvbDevice->SpiFlashProtocol->Erase);
     EfiConvertPointer (0x0, (VOID **)&mFvbDevice->SpiFlashProtocol->Write);
@@ -1223,6 +1226,14 @@ FvbConfigureFlashInstance (
       //
       FlashInstance->IsSpiFlashAvailable = FALSE;
     }
+  }
+
+  //
+  // On SD/eMMC, what TF-A did with the OS's variable writes at the last
+  // reset (RkFvbRt.c), read before anything changes the store.
+  //
+  if (!FlashInstance->IsSpiFlashAvailable) {
+    RkFvbRtTakeMarker (FlashInstance);
   }
 
   Status = gBS->InstallMultipleProtocolInterfaces (
@@ -1653,6 +1664,8 @@ FvbFindBootDiskDevice (
       FvbProcessBootDiskDeviceHandle (Handle, RkBootDevice);
 
       if (mFvbDevice->DiskDevice != NULL) {
+        RkFvbRtSetBootDisk (RkBootDevice->AtagBootDevType == RkAtagBootDevTypeEmmc);
+
         if ((mBootDeviceType != RkAtagBootDevTypeUnknown) &&
             (mBootDeviceType != RkBootDevice->AtagBootDevType))
         {
@@ -1843,6 +1856,7 @@ RkFvbEntryPoint (
   if (!mFvbDevice->IsSpiFlashAvailable) {
     FvbInstallDiskNotifyHandler ();
     FvbInstallDiskNvDumpEventHandlers ();
+    RkFvbRtInit ();
   }
 
   return Status;

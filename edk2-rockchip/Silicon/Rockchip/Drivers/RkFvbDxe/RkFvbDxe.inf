@@ -1,7 +1,8 @@
 #/** @file
 #
 #  Firmware Volume Block driver for non-volatile data storage on
-#  SPI NOR (persistent at runtime) or SD/eMMC (persistent only at boot time).
+#  SPI NOR (persistent at runtime) or SD/eMMC (persistent at boot time, and
+#  on eMMC at the OS's reset through TF-A).
 #
 #  Copyright (c) 2011 - 2014, ARM Ltd. All rights reserved.
 #  Copyright (c) 2017 Marvell International Ltd.
@@ -22,6 +23,7 @@
 
 [Sources]
   RkFvbDxe.c
+  RkFvbRt.c
 
 [Packages]
   ArmPlatformPkg/ArmPlatformPkg.dec
@@ -31,6 +33,7 @@
   Silicon/Rockchip/RockchipPkg.dec
 
 [LibraryClasses]
+  ArmSmcLib
   BaseLib
   BaseMemoryLib
   DebugLib
@@ -41,10 +44,12 @@
   MemoryAllocationLib
   PcdLib
   RkAtagsLib
+  TimerLib
   UefiBootServicesTableLib
   UefiDriverEntryPoint
   UefiLib
   UefiRuntimeLib
+  UefiRuntimeServicesTableLib
 
 [Guids]
   gRockchipFullResetRequestGuid
@@ -65,6 +70,7 @@
   gEdkiiNonDiscoverableDeviceProtocolGuid
   gEfiResetNotificationProtocolGuid
   gRockchipFirmwareBootDeviceProtocolGuid
+  gEfiVariableWriteArchProtocolGuid
 
 [FixedPcd]
   gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageVariableSize
