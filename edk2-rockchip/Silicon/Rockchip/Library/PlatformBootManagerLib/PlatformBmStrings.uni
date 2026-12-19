@@ -25,8 +25,16 @@
 #string STR_PICKER_TITLE       #language en-US "Choose the system to start"
 #string STR_PICKER_DEFAULT     #language en-US "(default)"
 #string STR_PICKER_WHERE       #language en-US "Change the default in Setup: Boot Settings."
-#string STR_PICKER_KEYS        #language en-US "Up/Down to move, Enter to start, Esc for Setup."
-#string STR_PICKER_KEYS_TOUCH  #language en-US "Up/Down (drag) to move, Enter (tap) to start, Esc (two fingers) for Setup."
+// The key bar at the bottom, in three columns as the setup menus draw
+// theirs (CustomizedDisplayLib: MOVE_HIGHLIGHT, ENTER_STRING, ESCAPE_STRING
+// and their _TOUCH versions), with the same words.  The picker puts the
+// two arrows before STR_PICKER_MOVE.  Esc opens Setup here.
+#string STR_PICKER_MOVE         #language en-US "=Move Highlight"
+#string STR_PICKER_MOVE_TOUCH   #language en-US "/drag=Move Highlight"
+#string STR_PICKER_SELECT       #language en-US "<Enter>=Select Entry"
+#string STR_PICKER_SELECT_TOUCH #language en-US "<Enter>/tap=Select Entry"
+#string STR_PICKER_ESC          #language en-US "Esc=Enter Setup"
+#string STR_PICKER_ESC_TOUCH    #language en-US "Esc/2 fingers=Enter Setup"
 #string STR_PICKER_STARTING    #language en-US "Starting %s in %u s."
 #string STR_PICKER_GOING_ON    #language en-US "Going on to the boot menu in %u s."
 #string STR_PICKER_CONTINUE    #language en-US "Continue normal boot"
@@ -58,8 +66,12 @@
 #string STR_PICKER_TITLE       #language zh-Hans "\wide选择要启动的系统\narrow"
 #string STR_PICKER_DEFAULT     #language zh-Hans "\wide（默认）\narrow"
 #string STR_PICKER_WHERE       #language zh-Hans "\wide在设置中更改默认项：启动设置。\narrow"
-#string STR_PICKER_KEYS        #language zh-Hans "\wide上下键移动，\narrowEnter \wide启动，\narrowEsc \wide进入设置。\narrow"
-#string STR_PICKER_KEYS_TOUCH  #language zh-Hans "\wide上下键（拖动）移动，\narrowEnter\wide（轻点）启动，\narrowEsc\wide（双指）进入设置。\narrow"
+#string STR_PICKER_MOVE         #language zh-Hans "=\wide移动光标\narrow"
+#string STR_PICKER_MOVE_TOUCH   #language zh-Hans "/\wide拖动\narrow=\wide移动光标\narrow"
+#string STR_PICKER_SELECT       #language zh-Hans "<Enter>=\wide选择条目\narrow"
+#string STR_PICKER_SELECT_TOUCH #language zh-Hans "<Enter>/\wide轻点\narrow=\wide选择条目\narrow"
+#string STR_PICKER_ESC          #language zh-Hans "Esc=\wide进入设置\narrow"
+#string STR_PICKER_ESC_TOUCH    #language zh-Hans "Esc/\wide双指\narrow=\wide进入设置\narrow"
 #string STR_PICKER_STARTING    #language zh-Hans "%s \wide将在\narrow %u \wide秒后启动。\narrow"
 #string STR_PICKER_GOING_ON    #language zh-Hans "%u \wide秒后转到启动菜单。\narrow"
 #string STR_PICKER_CONTINUE    #language zh-Hans "\wide继续常规启动\narrow"

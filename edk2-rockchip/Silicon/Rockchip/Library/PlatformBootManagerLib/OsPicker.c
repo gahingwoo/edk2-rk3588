@@ -17,27 +17,37 @@
  *  boot" leaves the picker to the boot manager (the logo countdown, the
  *  boot order, the hotkeys), "Enter Setup" opens the front page.
  *
- *    - Up/Down (a drag on the touch screen) move, Enter (a tap) starts the
- *      highlighted one, 1 to 9 start that one (the actions too); any key
- *      stops the countdown;
- *    - Esc (two fingers), F2, F1, F4 and F9 leave the picker: the boot
- *      manager then does what the key does there (Setup, Shell, MaskROM,
- *      Reset All Settings) and otherwise counts down as usual;
- *    - at the end of the countdown the default starts.
+ *  The controls are the setup menus' (DisplayEngineDxe with the
+ *  edk2-ui-patches, TouchKeysDxe, OnScreenKeyboardDxe), and so is the key
+ *  bar at the bottom that names them:
  *
- *  Pointers (PickerPointers): a mouse click, or a tap of a USB touch
- *  screen, on an entry starts it; the on-screen keyboard
- *  (OnScreenKeyboardDxe) owns those devices and draws the cursor, and
- *  while the picker runs it hands their clicks over as text cells
- *  (DISPLAY_POINTER_CLICK_PROTOCOL, the setup browser's way) instead of
- *  turning them into Enter.  The DSI screen's own touch controller
- *  (TouchKeysDxe) is read here directly: the highlight follows the finger
- *  over the entries and the tap's Enter starts the entry under it; a tap
- *  that starts off the entries starts nothing.  Both report the picture's
- *  coordinates, so a rotated screen is no different.  With a keyboard of
- *  click protocol revision 2 the highlight also follows the mouse cursor
- *  over the entries (GetPosition, WaitForMove); with revision 1 a mouse
- *  only clicks.  Any click, touch or cursor movement stops the countdown.
+ *    - Up/Down move the highlight, Enter starts the highlighted entry, Esc
+ *      leaves the picker for Setup (below).  1 to 9 start that entry (the
+ *      actions too), as before.
+ *    - DSI touch screen (TouchKeysDxe makes keys of it): a drag moves the
+ *      highlight one entry for every step the finger goes, a tap is Enter,
+ *      two fingers or a long press are Esc.  As in setup a tap starts the
+ *      highlighted entry wherever it lands, with one exception: a tap on
+ *      another entry highlights that entry instead (the mouse rule below),
+ *      so a tap never starts a system other than the one it touched.
+ *    - Mouse, and USB touch screens (the on-screen keyboard owns them and
+ *      hands their clicks over as text cells, DISPLAY_POINTER_CLICK_PROTOCOL,
+ *      as it does to setup): a click on an entry highlights it, a click on
+ *      the highlighted entry starts it, a click elsewhere does nothing; a
+ *      middle click starts the entry at once
+ *      (DISPLAY_POINTER_CLICK_ACTIVATE_PROTOCOL), a right click is Esc, the
+ *      wheel is Up/Down.  The highlight does not follow the cursor.
+ *    - Esc, two fingers, F2, F1, F4 and F9 leave the picker: the boot
+ *      manager then does what the key does there (Esc and F2 open Setup,
+ *      F1 the Shell, F4 MaskROM, F9 Reset All Settings).
+ *    - Anything stops the countdown: a key, a touch on the DSI screen (as
+ *      soon as the finger is down), a click, or the mouse cursor moving
+ *      (with a keyboard of click protocol revision 2, GetPosition and
+ *      WaitForMove; with revision 1, only its clicks).  At the end of the
+ *      countdown the default starts.
+ *
+ *  The touch controller and the on-screen keyboard report the picture's
+ *  coordinates, so a rotated screen is no different.
  *
  *  It takes the place of the countdown: what it starts is started from
  *  here.  A choice does not change the default (BootOrder is not touched),
@@ -166,6 +176,30 @@ struct _PICKER_POINTER_CLICK {
 STATIC EFI_GUID  mPickerPointerClickGuid = PICKER_POINTER_CLICK_GUID;
 
 //
+// Whether the click taken last was a middle click, one the setup browser
+// acts on at once (edk2-ui-patches 0014, DisplayEngineDxe's copy of
+// DISPLAY_POINTER_CLICK_ACTIVATE_PROTOCOL); asking clears the answer.
+// Same GUID and layout as there.
+//
+#define PICKER_POINTER_ACTIVATE_GUID \
+  { 0x0cce83d2, 0x5f6e, 0x4079, { 0xba, 0xc7, 0x03, 0x16, 0x94, 0x61, 0x51, 0xf0 } }
+
+typedef struct _PICKER_POINTER_ACTIVATE PICKER_POINTER_ACTIVATE;
+
+typedef
+BOOLEAN
+(EFIAPI *PICKER_POINTER_TAKE_ACTIVATE)(
+  IN PICKER_POINTER_ACTIVATE  *This
+  );
+
+struct _PICKER_POINTER_ACTIVATE {
+  UINT32                          Revision;
+  PICKER_POINTER_TAKE_ACTIVATE    TakeActivate;
+};
+
+STATIC EFI_GUID  mPickerPointerActivateGuid = PICKER_POINTER_ACTIVATE_GUID;
+
+//
 // GraphicsConsole's text cells: 8 x 19 pixels, the grid centred in the
 // picture (EFI_GLYPH_WIDTH, EFI_GLYPH_HEIGHT).
 //
@@ -174,12 +208,15 @@ STATIC EFI_GUID  mPickerPointerClickGuid = PICKER_POINTER_CLICK_GUID;
 
 typedef struct {
   PICKER_POINTER_CLICK             *Click;      // NULL: no on-screen keyboard
-  BOOLEAN                          Follow;      // revision 2: GetPosition, WaitForMove
+  PICKER_POINTER_ACTIVATE          *Activate;   // NULL: no middle clicks
+  BOOLEAN                          Watch;       // revision 2: GetPosition, WaitForMove
   UINT32                           Moves;       // cursor moves seen so far
   EFI_ABSOLUTE_POINTER_PROTOCOL    *Touch;      // NULL: no touch keys driver
   BOOLEAN                          TouchDown;   // a finger is on the screen
-  BOOLEAN                          SwallowEnter; // that touch began off the entries
+  UINTN                            TapItem;     // the entry the touch began on, or PICKER_NO_DEFAULT
+  BOOLEAN                          TapEnded;    // the finger is up; its Enter, if a tap, is next
 } PICKER_POINTERS;
+
 #define OS_SETUP_PENDING    L"\\EFI\\Rockchip\\os-setup-pending"
 #define OS_SETUP_WIM        L"\\sources\\boot.wim"
 #define PICKER_NO_DEFAULT   MAX_UINTN
@@ -200,7 +237,9 @@ typedef enum {
   PickerTitle,
   PickerDefault,
   PickerWhere,
-  PickerKeys,
+  PickerMove,         // after the two arrows
+  PickerSelect,
+  PickerEsc,
   PickerStarting,     // %s the system, %u the seconds
   PickerGoingOn,      // %u the seconds
   PickerContinue,
@@ -212,7 +251,9 @@ STATIC CONST EFI_STRING_ID  mTextIds[PickerTextCount] = {
   STRING_TOKEN (STR_PICKER_TITLE),
   STRING_TOKEN (STR_PICKER_DEFAULT),
   STRING_TOKEN (STR_PICKER_WHERE),
-  STRING_TOKEN (STR_PICKER_KEYS),
+  STRING_TOKEN (STR_PICKER_MOVE),
+  STRING_TOKEN (STR_PICKER_SELECT),
+  STRING_TOKEN (STR_PICKER_ESC),
   STRING_TOKEN (STR_PICKER_STARTING),
   STRING_TOKEN (STR_PICKER_GOING_ON),
   STRING_TOKEN (STR_PICKER_CONTINUE),
@@ -223,7 +264,9 @@ STATIC CONST CHAR16  *mEnglish[PickerTextCount] = {
   L"Choose the system to start",
   L"(default)",
   L"Change the default in Setup: Boot Settings.",
-  L"Up/Down to move, Enter to start, Esc for Setup.",
+  L"=Move Highlight",
+  L"<Enter>=Select Entry",
+  L"Esc=Enter Setup",
   L"Starting %s in %u s.",
   L"Going on to the boot menu in %u s.",
   L"Continue normal boot",
@@ -237,7 +280,14 @@ STATIC CHAR16  *mText[PickerTextCount];
 //
 #define PICKER_HEADER_LINES  2    // the title and a blank line
 #define PICKER_ACTION_LINES  3    // a blank line and the two actions
-#define PICKER_FOOTER_LINES  2    // a blank line and PickerWhere
+#define PICKER_FOOTER_LINES  3    // a blank line, PickerWhere and the countdown
+
+//
+// The key bar, placed as CustomizedDisplayLib places the setup menus'
+// (FOOTER_HEIGHT 4, STATUS_BAR_HEIGHT 1): a frame from the fifth row from
+// the bottom to the second, the keys on the third.
+//
+#define PICKER_KEYBAR_ROWS   5
 
 //
 // The actions after the systems, by their place after the last system.
@@ -458,6 +508,32 @@ PickerHasScreen (
 }
 
 /**
+  Put the touch version of a text in its place, when it can be read.
+**/
+STATIC
+VOID
+PickerTouchText (
+  IN EFI_HII_HANDLE  HiiHandle,
+  IN CONST CHAR8     *Language,
+  IN PICKER_TEXT     Which,
+  IN EFI_STRING_ID   Id
+  )
+{
+  CHAR16  *Text;
+
+  Text = HiiGetString (HiiHandle, Id, Language);
+  if (Text == NULL) {
+    return;
+  }
+
+  if (mText[Which] != NULL) {
+    FreePool (mText[Which]);
+  }
+
+  mText[Which] = Text;
+}
+
+/**
   Read the picker's texts into mText: in the platform language when there
   is a screen to draw them on, in English otherwise.  What cannot be read
   stays NULL and PickerText () gives the English literal.
@@ -484,14 +560,12 @@ PickerLoadTexts (
 
   //
   // The touch gestures only where a touch screen drives the keys, as the
-  // boot prompt under the logo does.
+  // setup menus' key bar and the boot prompt under the logo do.
   //
   if (PlatformHasTouchKeys ()) {
-    if (mText[PickerKeys] != NULL) {
-      FreePool (mText[PickerKeys]);
-    }
-
-    mText[PickerKeys] = HiiGetString (HiiHandle, STRING_TOKEN (STR_PICKER_KEYS_TOUCH), Language);
+    PickerTouchText (HiiHandle, Language, PickerMove, STRING_TOKEN (STR_PICKER_MOVE_TOUCH));
+    PickerTouchText (HiiHandle, Language, PickerSelect, STRING_TOKEN (STR_PICKER_SELECT_TOUCH));
+    PickerTouchText (HiiHandle, Language, PickerEsc, STRING_TOKEN (STR_PICKER_ESC_TOUCH));
   }
 
   DEBUG ((DEBUG_INFO, "%a: texts in %a\n", __func__, (Language != NULL) ? Language : "the platform language"));
@@ -679,7 +753,6 @@ PickerDraw (
   Out->SetAttribute (Out, EFI_TEXT_ATTR (EFI_LIGHTGRAY, EFI_BLACK));
   PickerLine (Column, Y++, L"", Width);
   PickerLine (Column, Y++, PickerText (PickerWhere), Width);
-  PickerLine (Column, Y++, PickerText (PickerKeys), Width);
 
   if (Counting && (Default != PICKER_NO_DEFAULT)) {
     UnicodeSPrint (Text, sizeof (Text), PickerText (PickerStarting), Systems[Default].Name, (UINT32)SecondsLeft);
@@ -690,6 +763,81 @@ PickerDraw (
   }
 
   PickerLine (Column, Y++, Text, Width);
+}
+
+STATIC
+VOID
+PickerChar (
+  IN UINTN   Column,
+  IN UINTN   Row,
+  IN CHAR16  Char
+  )
+{
+  CHAR16  Text[2];
+
+  Text[0] = Char;
+  Text[1] = L'\0';
+  gST->ConOut->SetCursorPosition (gST->ConOut, Column, Row);
+  gST->ConOut->OutputString (gST->ConOut, Text);
+}
+
+/**
+  The key bar at the bottom of the screen, drawn as CustomizedDisplayLib
+  draws the setup menus' (PrintFramework, RefreshKeyHelp): a frame across
+  the screen, and in it three columns, at a third and two thirds of the
+  width, for moving, selecting and Esc.  Light grey on black.
+**/
+STATIC
+VOID
+PickerDrawKeyBar (
+  IN UINTN  Columns,
+  IN UINTN  Rows
+  )
+{
+  EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL  *Out;
+  CHAR16                           Line[PICKER_LINE_SIZE];
+  CHAR16                           Move[PICKER_LINE_SIZE];
+  UINTN                            Top;
+  UINTN                            Bottom;
+  UINTN                            Index;
+  UINTN                            SecCol;
+  UINTN                            ThdCol;
+
+  if ((Rows < PICKER_KEYBAR_ROWS + 1) || (Columns < 12) || (Columns + 1 > PICKER_LINE_SIZE)) {
+    return;
+  }
+
+  Out    = gST->ConOut;
+  Top    = Rows - PICKER_KEYBAR_ROWS;
+  Bottom = Rows - 2;
+  SecCol = Columns / 3;
+  ThdCol = Columns / 3 * 2;
+  Out->SetAttribute (Out, EFI_TEXT_ATTR (EFI_LIGHTGRAY, EFI_BLACK));
+
+  for (Index = 0; Index < Columns; Index++) {
+    Line[Index] = BOXDRAW_HORIZONTAL;
+  }
+
+  Line[Columns - 1] = L'\0';
+  Line[0]           = BOXDRAW_DOWN_RIGHT;
+  Out->SetCursorPosition (Out, 0, Top);
+  Out->OutputString (Out, Line);
+  PickerChar (Columns - 1, Top, BOXDRAW_DOWN_LEFT);
+  Line[0] = BOXDRAW_UP_RIGHT;
+  Out->SetCursorPosition (Out, 0, Bottom);
+  Out->OutputString (Out, Line);
+  PickerChar (Columns - 1, Bottom, BOXDRAW_UP_LEFT);
+
+  for (Index = Top + 1; Index < Bottom; Index++) {
+    PickerChar (0, Index, BOXDRAW_VERTICAL);
+    PickerLine (1, Index, L"", Columns - 2);
+    PickerChar (Columns - 1, Index, BOXDRAW_VERTICAL);
+  }
+
+  UnicodeSPrint (Move, sizeof (Move), L"%c%c%s", ARROW_UP, ARROW_DOWN, PickerText (PickerMove));
+  PickerLine (2, Bottom - 1, Move, SecCol - 2);
+  PickerLine (SecCol, Bottom - 1, PickerText (PickerSelect), ThdCol - SecCol);
+  PickerLine (ThdCol, Bottom - 1, PickerText (PickerEsc), Columns - 1 - ThdCol);
 }
 
 STATIC
@@ -772,6 +920,7 @@ PickerPointersOpen (
   VOID        *Interface;
 
   ZeroMem (P, sizeof (*P));
+  P->TapItem = PICKER_NO_DEFAULT;
 
   if (EFI_ERROR (gBS->LocateProtocol (&mPickerPointerClickGuid, NULL, (VOID **)&P->Click)) ||
       (P->Click->WaitForClick == NULL))
@@ -782,8 +931,14 @@ PickerPointersOpen (
     if ((P->Click->Revision >= 2) && (P->Click->GetPosition != NULL) && (P->Click->WaitForMove != NULL)) {
       UINTN  Column, Row;
 
-      P->Follow = TRUE;
+      P->Watch = TRUE;
       P->Click->GetPosition (P->Click, &Column, &Row, &P->Moves);   // where moves count from
+    }
+
+    if (EFI_ERROR (gBS->LocateProtocol (&mPickerPointerActivateGuid, NULL, (VOID **)&P->Activate)) ||
+        (P->Activate->TakeActivate == NULL))
+    {
+      P->Activate = NULL;
     }
   }
 
@@ -808,10 +963,11 @@ PickerPointersOpen (
 
   DEBUG ((
     DEBUG_INFO,
-    "%a: pointer clicks %a, touch screen %a\n",
+    "%a: pointer clicks %a%a, touch screen %a\n",
     __func__,
     (P->Click == NULL) ? "not available" :
-    (P->Follow ? "and the cursor from the on-screen keyboard" : "from the on-screen keyboard (revision 1, no cursor position)"),
+    (P->Watch ? "and cursor moves from the on-screen keyboard" : "from the on-screen keyboard (revision 1, no cursor moves)"),
+    (P->Activate != NULL) ? ", middle click starts" : "",
     (P->Touch != NULL) ? "read directly" : "none"
     ));
 }
@@ -959,6 +1115,8 @@ PlatformPickOs (
   BOOLEAN                          Counting;
   BOOLEAN                          Leave;
   BOOLEAN                          Hotkey;
+  BOOLEAN                          Middle;
+  BOOLEAN                          Tap;
 
   Timeout = PickerTimeout ();
   if ((Timeout == 0) || (gST->ConIn == NULL) || (gST->ConOut == NULL)) {
@@ -1015,8 +1173,12 @@ PlatformPickOs (
 
   Width  = MIN (Columns > 2 ? Columns - 2 : Columns, 78);
   Column = (Columns - Width) / 2;
-  Row    = PICKER_HEADER_LINES + SystemCount + PICKER_ACTION_LINES + PICKER_FOOTER_LINES + 2;
-  Row    = (Rows > Row) ? (Rows - Row) / 2 : 0;
+  //
+  // Centred in what the key bar leaves.
+  //
+  Row    = PICKER_HEADER_LINES + SystemCount + PICKER_ACTION_LINES + PICKER_FOOTER_LINES;
+  Index  = (Rows > PICKER_KEYBAR_ROWS) ? Rows - PICKER_KEYBAR_ROWS : Rows;
+  Row    = (Index > Row) ? (Index - Row) / 2 : 0;
 
   Status = gBS->CreateEvent (EVT_TIMER, TPL_CALLBACK, NULL, NULL, &Timer);
   if (EFI_ERROR (Status)) {
@@ -1046,7 +1208,7 @@ PlatformPickOs (
     Events[EventCount++] = Pointers.Click->WaitForClick;
   }
 
-  if (Pointers.Follow) {
+  if (Pointers.Watch) {
     MoveEvent            = EventCount;
     Events[EventCount++] = Pointers.Click->WaitForMove;
   }
@@ -1058,6 +1220,7 @@ PlatformPickOs (
   PickerLoadTexts ();
   Out->EnableCursor (Out, FALSE);
   PickerClear ();
+  PickerDrawKeyBar (Columns, Rows);
 
   Choice      = (Default != PICKER_NO_DEFAULT) ? Default : 0;
   SecondsLeft = Timeout;
@@ -1087,6 +1250,7 @@ PlatformPickOs (
     }
 
     if (Which == TimerEvent) {
+      Pointers.TapEnded = FALSE;
       if (Counting && (--SecondsLeft == 0)) {
         if (Default == PICKER_NO_DEFAULT) {
           Leave = TRUE;     // the boot order starts something else: let it
@@ -1101,15 +1265,30 @@ PlatformPickOs (
     if (Which == ClickEvent) {
       //
       // A mouse click (or a USB touch screen's tap) off the on-screen
-      // keyboard, as the text cell it landed on: an entry starts.
+      // keyboard, as the text cell it landed on.  As in setup: on an entry
+      // it highlights it, on the highlighted entry it starts it, elsewhere
+      // it does nothing; a middle click starts the entry at once.
       //
       Counting = FALSE;
       if (!EFI_ERROR (Pointers.Click->GetClick (Pointers.Click, &CellColumn, &CellRow))) {
-        Item = PickerItemAtCell (CellColumn, CellRow, Row, Column, Width, SystemCount);
-        DEBUG ((DEBUG_INFO, "%a: click at column %u row %u: item %d\n", __func__, (UINT32)CellColumn, (UINT32)CellRow, (Item == PICKER_NO_DEFAULT) ? -1 : (INT32)Item));
+        Middle = (BOOLEAN)((Pointers.Activate != NULL) && Pointers.Activate->TakeActivate (Pointers.Activate));
+        Item   = PickerItemAtCell (CellColumn, CellRow, Row, Column, Width, SystemCount);
+        if ((Item != PICKER_NO_DEFAULT) && (Middle || (Item == Choice))) {
+          Start = Item;
+        }
+
+        DEBUG ((
+          DEBUG_INFO,
+          "%a: %a click at column %u row %u: item %d, %a\n",
+          __func__,
+          Middle ? "middle" : "left",
+          (UINT32)CellColumn,
+          (UINT32)CellRow,
+          (Item == PICKER_NO_DEFAULT) ? -1 : (INT32)Item,
+          (Item == PICKER_NO_DEFAULT) ? "nothing" : ((Start == Item) ? "start" : "highlight")
+          ));
         if (Item != PICKER_NO_DEFAULT) {
           Choice = Item;
-          Start  = Item;
         }
       }
 
@@ -1118,19 +1297,14 @@ PlatformPickOs (
 
     if (Which == MoveEvent) {
       //
-      // The mouse cursor moved: the highlight follows it over the
-      // entries, and the countdown stops.
+      // The mouse cursor moved: the countdown stops.  The highlight stays
+      // where it is, as in setup, where only a click moves it.
+      // GetPosition is what clears WaitForMove.
       //
-      Status = Pointers.Click->GetPosition (Pointers.Click, &CellColumn, &CellRow, &Moves);
+      Pointers.Click->GetPosition (Pointers.Click, &CellColumn, &CellRow, &Moves);
       if (Moves != Pointers.Moves) {
         Pointers.Moves = Moves;
         Counting       = FALSE;
-        if (!EFI_ERROR (Status)) {
-          Item = PickerItemAtCell (CellColumn, CellRow, Row, Column, Width, SystemCount);
-          if (Item != PICKER_NO_DEFAULT) {
-            Choice = Item;
-          }
-        }
       }
 
       continue;
@@ -1138,8 +1312,11 @@ PlatformPickOs (
 
     if (Which == TouchEvent) {
       //
-      // The DSI screen's touch controller: the highlight follows the
-      // finger; its tap comes as Enter from the touch keys driver.
+      // The DSI screen's touch controller.  Its gestures come as keys
+      // from the touch keys driver (arrows for a drag, Enter for a tap,
+      // Esc for two fingers or a long press), as in setup; here only the
+      // countdown stops at once, and the entry the finger came down on
+      // is noted for the tap's Enter.
       //
       Counting = FALSE;
       if (EFI_ERROR (Pointers.Touch->GetState (Pointers.Touch, &TouchState))) {
@@ -1147,23 +1324,18 @@ PlatformPickOs (
       }
 
       if ((TouchState.ActiveButtons & EFI_ABSP_TouchActive) == 0) {
+        Pointers.TapEnded  = Pointers.TouchDown;
         Pointers.TouchDown = FALSE;
         continue;
       }
 
-      Item = PICKER_NO_DEFAULT;
-      if (PickerTouchCell (Pointers.Touch, &TouchState, Columns, Rows, &CellColumn, &CellRow)) {
-        Item = PickerItemAtCell (CellColumn, CellRow, Row, Column, Width, SystemCount);
-      }
-
       if (!Pointers.TouchDown) {
-        Pointers.SwallowEnter = (BOOLEAN)(Item == PICKER_NO_DEFAULT);
-      }
-
-      Pointers.TouchDown = TRUE;
-      if (Item != PICKER_NO_DEFAULT) {
-        Choice                = Item;
-        Pointers.SwallowEnter = FALSE;
+        Pointers.TouchDown = TRUE;
+        Pointers.TapEnded  = FALSE;
+        Pointers.TapItem   = PICKER_NO_DEFAULT;
+        if (PickerTouchCell (Pointers.Touch, &TouchState, Columns, Rows, &CellColumn, &CellRow)) {
+          Pointers.TapItem = PickerItemAtCell (CellColumn, CellRow, Row, Column, Width, SystemCount);
+        }
       }
 
       continue;
@@ -1177,18 +1349,17 @@ PlatformPickOs (
     Action   = WbpPickerKey (Key.ScanCode, Key.UnicodeChar, (wbp_u32)ItemCount, &Number);
 
     //
-    // With the touch screen read directly, the touch keys driver's arrows
-    // for a drag would move the highlight twice, and the Enter of a tap
-    // that began off the entries would start the highlighted one.
+    // The first key after a finger left the screen is its gesture's, if it
+    // made one.  A tap's Enter on an entry other than the highlighted one
+    // highlights that entry, as a click would; anywhere else it is Enter.
     //
-    if ((Pointers.Touch != NULL) && Pointers.TouchDown &&
-        ((Action == WBP_KEY_UP) || (Action == WBP_KEY_DOWN)))
+    Tap               = Pointers.TapEnded;
+    Pointers.TapEnded = FALSE;
+    if ((Action == WBP_KEY_START) && Tap &&
+        (Pointers.TapItem != PICKER_NO_DEFAULT) && (Pointers.TapItem != Choice))
     {
-      continue;
-    }
-
-    if ((Action == WBP_KEY_START) && Pointers.SwallowEnter) {
-      Pointers.SwallowEnter = FALSE;
+      DEBUG ((DEBUG_INFO, "%a: tap on item %u: highlight\n", __func__, (UINT32)Pointers.TapItem));
+      Choice = Pointers.TapItem;
       continue;
     }
 
