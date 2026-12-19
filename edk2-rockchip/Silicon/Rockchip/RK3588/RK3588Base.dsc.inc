@@ -276,6 +276,12 @@
   gRK3588TokenSpaceGuid.PcdAcpiNpuDefault|0
 
   #
+  # Video decoder for an ACPI OS (setup option "Video decoder (experimental)")
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiVdecSupported|FALSE
+  gRK3588TokenSpaceGuid.PcdAcpiVdecDefault|0
+
+  #
   # PCIe/SATA/USB Combo PIPE PHY support flags and default values
   #
   gRK3588TokenSpaceGuid.PcdComboPhy0Switchable|FALSE
@@ -412,6 +418,11 @@
   # NPU
   #
   gRK3588TokenSpaceGuid.PcdAcpiNpu|L"AcpiNpu"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdAcpiNpuDefault
+
+  #
+  # Video decoder
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiVdec|L"AcpiVdec"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdAcpiVdecDefault
 
   #
   # USB/DP PHY

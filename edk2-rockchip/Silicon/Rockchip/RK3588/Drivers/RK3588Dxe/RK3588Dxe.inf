@@ -29,6 +29,7 @@
   Gpu.c
   HdmiRx.c
   Npu.c
+  Vdec.c
   Tsadc.c
   UsbDebugMonitor.c
 
@@ -150,6 +151,10 @@
   gRK3588TokenSpaceGuid.PcdAcpiNpuSupported
   gRK3588TokenSpaceGuid.PcdAcpiNpuDefault
   gRK3588TokenSpaceGuid.PcdAcpiNpu
+
+  gRK3588TokenSpaceGuid.PcdAcpiVdecSupported
+  gRK3588TokenSpaceGuid.PcdAcpiVdecDefault
+  gRK3588TokenSpaceGuid.PcdAcpiVdec
 
   gRK3588TokenSpaceGuid.PcdDisplayConnectors
   gRK3588TokenSpaceGuid.PcdDisplayConnectorsMask

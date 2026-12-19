@@ -46,6 +46,7 @@
 #include "Gpu.h"
 #include "HdmiRx.h"
 #include "Npu.h"
+#include "Vdec.h"
 #include "UsbDebugMonitor.h"
 
 extern UINT8  RK3588DxeHiiBin[];
@@ -316,6 +317,7 @@ SetupVariables (
   SetupDebugSerialPortVariables ();
   SetupDisplayVariables ();
   SetupNpuVariables ();
+  SetupVdecVariables ();
   SetupDefaultBootOsVariables ();
 
   return EFI_SUCCESS;
@@ -563,6 +565,11 @@ RK3588NotifyReadyToBoot (
   // reason: setup stays reachable if a board cannot take it.
   //
   NpuPowerOn ();
+
+  //
+  // The video decoder, under the same three conditions (Vdec.c).
+  //
+  VdecPowerOn ();
 
   gBS->CloseEvent (Event);
 }

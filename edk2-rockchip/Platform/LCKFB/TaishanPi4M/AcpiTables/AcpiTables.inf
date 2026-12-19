@@ -28,6 +28,9 @@
   Fan.asl
   # NPU SSDT, installed only when "NPU (experimental)" is on (PcdAcpiNpu)
   $(RK_COMMON_ACPI_DIR)/Npu.asl
+  # Video decoder SSDT, installed only when "Video decoder (experimental)"
+  # is on (PcdAcpiVdec)
+  $(RK_COMMON_ACPI_DIR)/Vdec.asl
   $(RK_COMMON_ACPI_DIR)/Madt.aslc
   $(RK_COMMON_ACPI_DIR)/Fadt.aslc
   $(RK_COMMON_ACPI_DIR)/Gtdt.aslc

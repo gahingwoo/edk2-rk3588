@@ -169,6 +169,13 @@
   gRK3588TokenSpaceGuid.PcdAcpiNpuDefault|1
 
   #
+  # Video decoder for Windows (woa-rockchip vdpu383, VDPU381 variant):
+  # "Video decoder (experimental)", off by default until it is board-tested.
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiVdecSupported|TRUE
+  gRK3588TokenSpaceGuid.PcdAcpiVdecDefault|0
+
+  #
   # Audio amplifier enables (RockchipPlatformLib.c): BIT0 speaker
   # (GPIO4_PB2, also CAN1 RX), BIT1 headphone (GPIO1_PD5). Off until a
   # board test with the jumper in each position says what is safe; try

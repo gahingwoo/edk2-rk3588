@@ -118,6 +118,15 @@
   gRK3588TokenSpaceGuid.PcdAcpiNpuSupported|FALSE|BOOLEAN|0x00010903
   gRK3588TokenSpaceGuid.PcdAcpiNpuDefault|0|UINT8|0x00010904
 
+  # Video decoder cores (rkvdec0/1, VDPU381) for an ACPI OS (RK3588Dxe
+  # Vdec.c, AcpiTables/Vdec.asl): a board that sets PcdAcpiVdecSupported
+  # gets "Video decoder (experimental)" (PcdAcpiVdec, default
+  # PcdAcpiVdecDefault). On, RK3588Dxe powers and clocks the decoder at
+  # ReadyToBoot and AcpiPlatformDxe installs the SSDT with OEM table ID
+  # "RKVDEC"; off or unsupported, neither happens.
+  gRK3588TokenSpaceGuid.PcdAcpiVdecSupported|FALSE|BOOLEAN|0x00010905
+  gRK3588TokenSpaceGuid.PcdAcpiVdecDefault|0|UINT8|0x00010906
+
   # Audio amplifier enables the board library drives high at boot, for an
   # OS whose audio driver does not drive them. Bits are board-defined;
   # 0 leaves every pin alone.
@@ -201,6 +210,7 @@
   gRK3588TokenSpaceGuid.PcdAcpiFanControl|0|UINT8|0x00000403
 
   gRK3588TokenSpaceGuid.PcdAcpiNpu|0|UINT8|0x00000901
+  gRK3588TokenSpaceGuid.PcdAcpiVdec|0|UINT8|0x00000902
 
   gRK3588TokenSpaceGuid.PcdUsbDpPhy0Usb3State|0|UINT32|0x00000501
   gRK3588TokenSpaceGuid.PcdUsbDpPhy1Usb3State|0|UINT32|0x00000502

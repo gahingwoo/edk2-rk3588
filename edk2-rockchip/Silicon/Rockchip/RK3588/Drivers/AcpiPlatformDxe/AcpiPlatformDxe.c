@@ -175,6 +175,13 @@ AcpiDsdtFixupStatus (
 //
 #define NPU_SSDT_OEM_TABLE_ID  SIGNATURE_64 ('R', 'K', 'N', 'P', 'U', ' ', ' ', ' ')
 
+//
+// The video decoder SSDT (Vdec.asl, OEM table ID "RKVDEC"), the same way:
+// only with PcdAcpiVdecSupported and "Video decoder (experimental)" on;
+// RK3588Dxe powers the decoder under the same condition (Vdec.c).
+//
+#define VDEC_SSDT_OEM_TABLE_ID  SIGNATURE_64 ('R', 'K', 'V', 'D', 'E', 'C', ' ', ' ')
+
 STATIC
 UINTN
 FanModeOnPoint (
@@ -209,6 +216,18 @@ AcpiTableCheck (
     }
 
     DEBUG ((DEBUG_INFO, "AcpiPlatform: NPU on, installing its SSDT\n"));
+    return TRUE;
+  }
+
+  if ((AcpiHeader->Signature == EFI_ACPI_6_3_SECONDARY_SYSTEM_DESCRIPTION_TABLE_SIGNATURE) &&
+      (AcpiHeader->OemTableId == VDEC_SSDT_OEM_TABLE_ID))
+  {
+    if (!FixedPcdGetBool (PcdAcpiVdecSupported) || (PcdGet8 (PcdAcpiVdec) == 0)) {
+      DEBUG ((DEBUG_INFO, "AcpiPlatform: video decoder off in setup or unsupported here, its SSDT not installed\n"));
+      return FALSE;
+    }
+
+    DEBUG ((DEBUG_INFO, "AcpiPlatform: video decoder on, installing its SSDT\n"));
     return TRUE;
   }
 
