@@ -156,6 +156,12 @@
   gRK3588TokenSpaceGuid.PcdGpuPowerOnAtBoot|TRUE
 
   #
+  # HDMI IN for Windows (woa-rockchip rk3xhdmirx): pins, clocks, resets and
+  # the DSDT node HDRX
+  #
+  gRK3588TokenSpaceGuid.PcdHdmiRxSupported|TRUE
+
+  #
   # NPU for Windows (woa-rockchip-npu): "NPU (experimental)", on by default
   # as on the RK3576 boards. vdd_npu_s0 is the RK8602 on i2c1 above.
   #

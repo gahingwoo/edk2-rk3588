@@ -506,6 +506,44 @@ AudioAmpInit (
   }
 }
 
+//
+// HDMI IN (rk3588-lckfb-tspi-4m-hdmi-rx.dtsi of the LCKFB 6.1 kernel):
+// hdmim0_rx_cec GPIO4_B5, hdmim1_rx_scl/sda GPIO3_D2/D3 (Schmitt),
+// hdmim1_rx_hpdin GPIO3_D4, all function 5; 5V detect GPIO2_C5, a GPIO
+// input with pull-up, low with a source attached. hdmim1_rx_cec would be
+// GPIO3_D1, which resets the mini-PCIe slot here: leave it alone.
+//
+#define HDMIRX_GPIO3D_SMT  0xFD5FA23CU
+
+STATIC
+VOID
+HdmiRxIomux (
+  VOID
+  )
+{
+  if (!FixedPcdGetBool (PcdHdmiRxSupported)) {
+    return;
+  }
+
+  GpioPinSetFunction (4, GPIO_PIN_PB5, 5); // hdmim0_rx_cec
+  GpioPinSetPull (4, GPIO_PIN_PB5, GPIO_PIN_PULL_NONE);
+  GpioPinSetFunction (3, GPIO_PIN_PD2, 5); // hdmim1_rx_scl
+  GpioPinSetPull (3, GPIO_PIN_PD2, GPIO_PIN_PULL_NONE);
+  GpioPinSetFunction (3, GPIO_PIN_PD3, 5); // hdmim1_rx_sda
+  GpioPinSetPull (3, GPIO_PIN_PD3, GPIO_PIN_PULL_NONE);
+  //
+  // Schmitt inputs on SCL/SDA (pcfg_pull_none_smt): VCCIO3_5_IOC
+  // GPIO3D_SMT, one bit per pin (pinctrl-rockchip.c rk3588_smt_regs).
+  //
+  MmioWrite32 (HDMIRX_GPIO3D_SMT, ((BIT2 | BIT3) << 16) | BIT2 | BIT3);
+  GpioPinSetFunction (3, GPIO_PIN_PD4, 5); // hdmim1_rx_hpdin
+  GpioPinSetPull (3, GPIO_PIN_PD4, GPIO_PIN_PULL_NONE);
+
+  GpioPinSetFunction (2, GPIO_PIN_PC5, 0); // hdmirx_det
+  GpioPinSetPull (2, GPIO_PIN_PC5, GPIO_PIN_PULL_UP);
+  GpioPinSetDirection (2, GPIO_PIN_PC5, GPIO_PIN_INPUT);
+}
+
 /* Tspi4mDsiPanel.c */
 VOID
 EFIAPI
@@ -521,5 +559,6 @@ PlatformEarlyInit (
 {
   GpioPinSetFunction (0, GPIO_PIN_PB2, 0); // jdet
   AudioAmpInit ();
+  HdmiRxIomux ();
   AttachTspi4mDsiPanels ();
 }

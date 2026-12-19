@@ -44,6 +44,7 @@
 #include "DebugSerialPort.h"
 #include "Display.h"
 #include "Gpu.h"
+#include "HdmiRx.h"
 #include "Npu.h"
 #include "UsbDebugMonitor.h"
 
@@ -549,6 +550,12 @@ RK3588NotifyReadyToBoot (
   if (FixedPcdGetBool (PcdGpuPowerOnAtBoot)) {
     GpuPowerOn ();
   }
+
+  //
+  // The HDMI receiver's clocks and resets, for an OS without a clock driver
+  // (HdmiRx.c checks PcdHdmiRxSupported).
+  //
+  HdmiRxPowerOn ();
 
   //
   // The NPU, only if the board supports it, setup asks for it and the OS

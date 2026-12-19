@@ -45,4 +45,5 @@
 
 [FixedPcd]
   gRK3588TokenSpaceGuid.PcdAudioAmpEnableMask
+  gRK3588TokenSpaceGuid.PcdHdmiRxSupported
   gRockchipTokenSpaceGuid.PcdDsiPanelForcePresent

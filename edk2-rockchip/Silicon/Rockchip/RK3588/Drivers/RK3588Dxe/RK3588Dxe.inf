@@ -27,6 +27,7 @@
   DebugSerialPort.c
   Display.c
   Gpu.c
+  HdmiRx.c
   Npu.c
   Tsadc.c
   UsbDebugMonitor.c
@@ -144,6 +145,7 @@
   gRK3588TokenSpaceGuid.PcdI2S1Supported
 
   gRK3588TokenSpaceGuid.PcdGpuPowerOnAtBoot
+  gRK3588TokenSpaceGuid.PcdHdmiRxSupported
 
   gRK3588TokenSpaceGuid.PcdAcpiNpuSupported
   gRK3588TokenSpaceGuid.PcdAcpiNpuDefault

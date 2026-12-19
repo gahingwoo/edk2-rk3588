@@ -33,6 +33,12 @@
 #define BOARD_SARADC_KEYS_CODE       0x168
 #define BOARD_SARADC_KEYS_HID_USAGE  0x00010081
 
+// HDMI IN (rk3588-lckfb-tspi-4m-hdmi-rx.dtsi of the LCKFB 6.1 kernel):
+// 5V detect GPIO2_C5 active low; the vendor sets hpd-trigger-level = 1.
+#define BOARD_HDMIRX_DET_GPIO   "\\_SB.GPI2"
+#define BOARD_HDMIRX_DET_PIN    GPIO_PIN_PC5
+#define BOARD_HDMIRX_HPD_LEVEL  1
+
 DefinitionBlock ("Dsdt.aml", "DSDT", 2, "RKCP  ", "RK3588  ", 2)
 {
   Scope (\_SB_)
@@ -66,6 +72,10 @@ DefinitionBlock ("Dsdt.aml", "DSDT", 2, "RKCP  ", "RK3588  ", 2)
 #endif
 
     include ("Gpu.asl")
+
+#if FixedPcdGetBool (PcdHdmiRxSupported)
+    include ("HdmiRx.asl")
+#endif
 
     include ("Usb2Host.asl")
     include ("Usb3Host0.asl")

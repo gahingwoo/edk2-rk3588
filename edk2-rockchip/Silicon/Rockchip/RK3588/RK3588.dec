@@ -104,6 +104,11 @@
 
   gRK3588TokenSpaceGuid.PcdGpuPowerOnAtBoot|FALSE|BOOLEAN|0x00010901
 
+  # HDMI receiver for an ACPI OS: the board library sets its pins,
+  # RK3588Dxe (HdmiRx.c) opens its clocks and resets at ReadyToBoot and the
+  # board's DSDT includes AcpiTables/HdmiRx.asl.
+  gRK3588TokenSpaceGuid.PcdHdmiRxSupported|FALSE|BOOLEAN|0x00010905
+
   # NPU (RKNN) for an ACPI OS (RK3588Dxe Npu.c, AcpiTables/Npu.asl): a board
   # that sets PcdAcpiNpuSupported, and lists its vdd_npu_s0 RK860x regulator
   # with the tag SCMI_CLK_NPU, gets "NPU (experimental)" (PcdAcpiNpu,
