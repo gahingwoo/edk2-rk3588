@@ -31,6 +31,10 @@
   # Video decoder SSDT, installed only when "Video decoder (experimental)"
   # is on (PcdAcpiVdec)
   $(RK_COMMON_ACPI_DIR)/Vdec.asl
+  # CPU DVFS SSDT and PCCT, installed only when "CPU Frequency Scaling" is
+  # on (PcdAcpiCpuDvfs) and BL31 serves them
+  $(RK_COMMON_ACPI_DIR)/Cppc.asl
+  $(RK_COMMON_ACPI_DIR)/Pcct.aslc
   $(RK_COMMON_ACPI_DIR)/Madt.aslc
   $(RK_COMMON_ACPI_DIR)/Fadt.aslc
   $(RK_COMMON_ACPI_DIR)/Gtdt.aslc
@@ -49,6 +53,7 @@
   Silicon/Rockchip/RK3588/RK3588.dec
 
 [FixedPcd]
+  gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsDiag
   gArmTokenSpaceGuid.PcdArmArchTimerIntrNum
   gArmTokenSpaceGuid.PcdArmArchTimerHypIntrNum
   gArmTokenSpaceGuid.PcdArmArchTimerSecIntrNum

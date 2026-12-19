@@ -176,6 +176,16 @@
   gRK3588TokenSpaceGuid.PcdAcpiVdecDefault|0
 
   #
+  # CPU frequency scaling for Windows (ACPI CPPC, AcpiTables/Cppc.asl): "CPU
+  # Frequency Scaling", off by default until it is board-tested together
+  # with the rest. The OS picks each cluster's clock, BL31 sets
+  # vdd_cpu_big0_s0/big1_s0 (the RK8602/RK8603 tagged above, I2C0) and
+  # vdd_cpu_lit_s0 (RK806 BUCK2, SPI2) to mainline's OPP voltages.
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsSupported|TRUE
+  gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsDefault|0
+
+  #
   # Audio amplifier enables (RockchipPlatformLib.c): BIT0 speaker
   # (GPIO4_PB2, also CAN1 RX), BIT1 headphone (GPIO1_PD5). Off until a
   # board test with the jumper in each position says what is safe; try
