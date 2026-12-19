@@ -309,6 +309,19 @@ formset
       goto 0x1007,
         prompt = STRING_TOKEN(STR_DEBUG_SERIAL_PORT_FORM_TITLE),
         help = STRING_TOKEN(STR_DEBUG_SERIAL_PORT_FORM_HELP);
+
+#ifdef DEBUG_REPORT_ENABLE
+      //
+      // The Debug Report page (edk2-extras DebugReportDxe) is a formset of
+      // its own under Device Manager; this links to it as well.
+      //
+      goto
+        formsetguid = RK3588DXE_DEBUG_REPORT_FORMSET_GUID,
+        formid      = RK3588DXE_DEBUG_REPORT_FORM_ID,
+        question    = 0x0,
+        prompt      = STRING_TOKEN(STR_DEBUG_REPORT_GOTO),
+        help        = STRING_TOKEN(STR_DEBUG_REPORT_GOTO_HELP);
+#endif
     endform;
 
     form formid = 0x1000,

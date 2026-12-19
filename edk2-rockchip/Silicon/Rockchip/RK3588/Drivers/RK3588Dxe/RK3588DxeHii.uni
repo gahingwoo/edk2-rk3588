@@ -334,6 +334,9 @@
 
 #string STR_DEBUG_SERIAL_PORT_BAUD_RATE_PROMPT             #language en-US "Baud Rate"
 
+#string STR_DEBUG_REPORT_GOTO                              #language en-US "Debug Report"
+#string STR_DEBUG_REPORT_GOTO_HELP                         #language en-US "Save the firmware log, a summary of the machine, the ACPI tables, the device tree and screenshots to a USB stick, to hand over when something goes wrong."
+
 /*
  * Simplified Chinese.
  *
@@ -685,5 +688,7 @@
 #string STR_ACPI_FAN_MODE_OFF                              #language zh-Hans "\wide关闭\narrow"
 #string STR_DEBUG_SERIAL_PORT_FORM_TITLE                   #language zh-Hans "\wide调试串口\narrow"
 #string STR_DEBUG_SERIAL_PORT_FORM_HELP                    #language zh-Hans "\wide配置调试串口（\narrowUART\wide）。\narrow"
+#string STR_DEBUG_REPORT_GOTO                              #language zh-Hans "\wide调试报告\narrow"
+#string STR_DEBUG_REPORT_GOTO_HELP                         #language zh-Hans "\wide把固件日志、机器信息汇总、\narrow ACPI \wide表、设备树和截图保存到\narrow U \wide盘，出问题时交给开发者。\narrow"
 #string STR_DEBUG_SERIAL_PORT_SUBTITLE                     #language zh-Hans "\wide注意：这些设置只在\narrow UEFI \wide中生效，操作系统可能会更改它们。\narrowUEFI \wide之前的启动信息仍以默认设置输出。\narrow"
 #string STR_DEBUG_SERIAL_PORT_BAUD_RATE_PROMPT             #language zh-Hans "\wide波特率\narrow"

@@ -417,6 +417,12 @@ FspiLib|Silicon/Rockchip/Library/FspiLib/FspiLib.inf
   # Compile with symbols to support overlays.
   *_*_*_DTC_FLAGS = -@
 
+!if $(DEBUG_REPORT_ENABLE) == TRUE
+  # Setup pages that link to the Debug Report page (RK3588Dxe's Platform
+  # Configuration) see it in their VFR.
+  *_*_*_VFRPP_FLAGS = -DDEBUG_REPORT_ENABLE
+!endif
+
 [BuildOptions.common.EDKII.DXE_RUNTIME_DRIVER]
   GCC:*_*_ARM_DLINK_FLAGS = -z common-page-size=0x1000
   GCC:*_*_AARCH64_DLINK_FLAGS = -z common-page-size=0x10000
