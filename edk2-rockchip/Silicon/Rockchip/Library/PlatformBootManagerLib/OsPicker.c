@@ -18,8 +18,9 @@
  *  boot order, the hotkeys), "Enter Setup" opens the front page.
  *
  *  The controls are the setup menus' (DisplayEngineDxe with the
- *  edk2-ui-patches, TouchKeysDxe, OnScreenKeyboardDxe), and so is the key
- *  bar at the bottom that names them:
+ *  edk2-ui-patches, TouchKeysDxe, OnScreenKeyboardDxe), and so are the
+ *  words that name them: setup's key bar texts, in three columns on a line
+ *  under the list:
  *
  *    - Up/Down move the highlight, Enter starts the highlighted entry, Esc
  *      leaves the picker for Setup (below).  1 to 9 start that entry (the
@@ -280,14 +281,7 @@ STATIC CHAR16  *mText[PickerTextCount];
 //
 #define PICKER_HEADER_LINES  2    // the title and a blank line
 #define PICKER_ACTION_LINES  3    // a blank line and the two actions
-#define PICKER_FOOTER_LINES  3    // a blank line, PickerWhere and the countdown
-
-//
-// The key bar, placed as CustomizedDisplayLib places the setup menus'
-// (FOOTER_HEIGHT 4, STATUS_BAR_HEIGHT 1): a frame from the fifth row from
-// the bottom to the second, the keys on the third.
-//
-#define PICKER_KEYBAR_ROWS   5
+#define PICKER_FOOTER_LINES  4    // a blank line, PickerWhere, the keys and the countdown
 
 //
 // The actions after the systems, by their place after the last system.
@@ -754,6 +748,21 @@ PickerDraw (
   PickerLine (Column, Y++, L"", Width);
   PickerLine (Column, Y++, PickerText (PickerWhere), Width);
 
+  //
+  // The keys, in three columns as the setup menus' key bar has them
+  // (CustomizedDisplayLib RefreshKeyHelp: the arrows, then the move,
+  // select and Esc texts), on one line of the picker's own width, written
+  // with one OutputString like every other line here.
+  //
+  UnicodeSPrint (Text, sizeof (Text), L"%c%c%s", ARROW_UP, ARROW_DOWN, PickerText (PickerMove));
+  Line[0] = L'\0';
+  PickerAppend (Line, L"", 2);
+  PickerAppend (Line, Text, (Width > 2) ? Width / 3 - 2 : 1);
+  PickerAppend (Line, PickerText (PickerSelect), Width / 3);
+  PickerAppend (Line, PickerText (PickerEsc), Width - Width / 3 * 2);
+  gST->ConOut->SetCursorPosition (gST->ConOut, Column, Y++);
+  gST->ConOut->OutputString (gST->ConOut, Line);
+
   if (Counting && (Default != PICKER_NO_DEFAULT)) {
     UnicodeSPrint (Text, sizeof (Text), PickerText (PickerStarting), Systems[Default].Name, (UINT32)SecondsLeft);
   } else if (Counting) {
@@ -767,87 +776,83 @@ PickerDraw (
 
 STATIC
 VOID
-PickerChar (
-  IN UINTN   Column,
-  IN UINTN   Row,
-  IN CHAR16  Char
-  )
-{
-  CHAR16  Text[2];
-
-  Text[0] = Char;
-  Text[1] = L'\0';
-  gST->ConOut->SetCursorPosition (gST->ConOut, Column, Row);
-  gST->ConOut->OutputString (gST->ConOut, Text);
-}
-
-/**
-  The key bar at the bottom of the screen, drawn as CustomizedDisplayLib
-  draws the setup menus' (PrintFramework, RefreshKeyHelp): a frame across
-  the screen, and in it three columns, at a third and two thirds of the
-  width, for moving, selecting and Esc.  Light grey on black.
-**/
-STATIC
-VOID
-PickerDrawKeyBar (
-  IN UINTN  Columns,
-  IN UINTN  Rows
-  )
-{
-  EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL  *Out;
-  CHAR16                           Line[PICKER_LINE_SIZE];
-  CHAR16                           Move[PICKER_LINE_SIZE];
-  UINTN                            Top;
-  UINTN                            Bottom;
-  UINTN                            Index;
-  UINTN                            SecCol;
-  UINTN                            ThdCol;
-
-  if ((Rows < PICKER_KEYBAR_ROWS + 1) || (Columns < 12) || (Columns + 1 > PICKER_LINE_SIZE)) {
-    return;
-  }
-
-  Out    = gST->ConOut;
-  Top    = Rows - PICKER_KEYBAR_ROWS;
-  Bottom = Rows - 2;
-  SecCol = Columns / 3;
-  ThdCol = Columns / 3 * 2;
-  Out->SetAttribute (Out, EFI_TEXT_ATTR (EFI_LIGHTGRAY, EFI_BLACK));
-
-  for (Index = 0; Index < Columns; Index++) {
-    Line[Index] = BOXDRAW_HORIZONTAL;
-  }
-
-  Line[Columns - 1] = L'\0';
-  Line[0]           = BOXDRAW_DOWN_RIGHT;
-  Out->SetCursorPosition (Out, 0, Top);
-  Out->OutputString (Out, Line);
-  PickerChar (Columns - 1, Top, BOXDRAW_DOWN_LEFT);
-  Line[0] = BOXDRAW_UP_RIGHT;
-  Out->SetCursorPosition (Out, 0, Bottom);
-  Out->OutputString (Out, Line);
-  PickerChar (Columns - 1, Bottom, BOXDRAW_UP_LEFT);
-
-  for (Index = Top + 1; Index < Bottom; Index++) {
-    PickerChar (0, Index, BOXDRAW_VERTICAL);
-    PickerLine (1, Index, L"", Columns - 2);
-    PickerChar (Columns - 1, Index, BOXDRAW_VERTICAL);
-  }
-
-  UnicodeSPrint (Move, sizeof (Move), L"%c%c%s", ARROW_UP, ARROW_DOWN, PickerText (PickerMove));
-  PickerLine (2, Bottom - 1, Move, SecCol - 2);
-  PickerLine (SecCol, Bottom - 1, PickerText (PickerSelect), ThdCol - SecCol);
-  PickerLine (ThdCol, Bottom - 1, PickerText (PickerEsc), Columns - 1 - ThdCol);
-}
-
-STATIC
-VOID
 PickerClear (
   VOID
   )
 {
   gST->ConOut->SetAttribute (gST->ConOut, EFI_TEXT_ATTR (EFI_LIGHTGRAY, EFI_BLACK));
   gST->ConOut->ClearScreen (gST->ConOut);
+}
+
+/**
+  Where the picker's text went, for the log: the console splitter's mode
+  and cursor, and for every graphics console (a GOP handle with a text
+  output, not the splitter's) its mode, size and cursor.  A graphics
+  console that took the picker's lines has its cursor where the
+  splitter's is; one that is not among the consoles has not moved.
+**/
+STATIC
+VOID
+PickerLogConsoles (
+  IN UINTN  Columns,
+  IN UINTN  Rows
+  )
+{
+  EFI_HANDLE                       *Handles;
+  UINTN                            Count;
+  UINTN                            Index;
+  EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL  *Text;
+  EFI_GRAPHICS_OUTPUT_PROTOCOL     *Gop;
+  UINTN                            C;
+  UINTN                            R;
+
+  DEBUG ((
+    DEBUG_INFO,
+    "%a: ConOut mode %d of %d, %ux%u, cursor %d,%d\n",
+    __func__,
+    gST->ConOut->Mode->Mode,
+    gST->ConOut->Mode->MaxMode,
+    (UINT32)Columns,
+    (UINT32)Rows,
+    gST->ConOut->Mode->CursorColumn,
+    gST->ConOut->Mode->CursorRow
+    ));
+
+  if (EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiGraphicsOutputProtocolGuid, NULL, &Count, &Handles))) {
+    DEBUG ((DEBUG_INFO, "%a: no GOP\n", __func__));
+    return;
+  }
+
+  for (Index = 0; Index < Count; Index++) {
+    if ((Handles[Index] == gST->ConsoleOutHandle) ||
+        EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiGraphicsOutputProtocolGuid, (VOID **)&Gop)) ||
+        EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiSimpleTextOutProtocolGuid, (VOID **)&Text)))
+    {
+      continue;
+    }
+
+    if (EFI_ERROR (Text->QueryMode (Text, Text->Mode->Mode, &C, &R))) {
+      C = 0;
+      R = 0;
+    }
+
+    DEBUG ((
+      DEBUG_INFO,
+      "%a: graphics console %p: GOP %ux%u mode %u, text mode %d %ux%u, cursor %d,%d\n",
+      __func__,
+      Handles[Index],
+      (Gop->Mode != NULL) && (Gop->Mode->Info != NULL) ? Gop->Mode->Info->HorizontalResolution : 0,
+      (Gop->Mode != NULL) && (Gop->Mode->Info != NULL) ? Gop->Mode->Info->VerticalResolution : 0,
+      (Gop->Mode != NULL) ? Gop->Mode->Mode : 0,
+      Text->Mode->Mode,
+      (UINT32)C,
+      (UINT32)R,
+      Text->Mode->CursorColumn,
+      Text->Mode->CursorRow
+      ));
+  }
+
+  FreePool (Handles);
 }
 
 UINTN
@@ -1173,12 +1178,8 @@ PlatformPickOs (
 
   Width  = MIN (Columns > 2 ? Columns - 2 : Columns, 78);
   Column = (Columns - Width) / 2;
-  //
-  // Centred in what the key bar leaves.
-  //
   Row    = PICKER_HEADER_LINES + SystemCount + PICKER_ACTION_LINES + PICKER_FOOTER_LINES;
-  Index  = (Rows > PICKER_KEYBAR_ROWS) ? Rows - PICKER_KEYBAR_ROWS : Rows;
-  Row    = (Index > Row) ? (Index - Row) / 2 : 0;
+  Row    = (Rows > Row) ? (Rows - Row) / 2 : 0;
 
   Status = gBS->CreateEvent (EVT_TIMER, TPL_CALLBACK, NULL, NULL, &Timer);
   if (EFI_ERROR (Status)) {
@@ -1220,7 +1221,6 @@ PlatformPickOs (
   PickerLoadTexts ();
   Out->EnableCursor (Out, FALSE);
   PickerClear ();
-  PickerDrawKeyBar (Columns, Rows);
 
   Choice      = (Default != PICKER_NO_DEFAULT) ? Default : 0;
   SecondsLeft = Timeout;
@@ -1239,6 +1239,10 @@ PlatformPickOs (
     //
     if ((Choice != DrawnChoice) || (SecondsLeft != DrawnSeconds) || (Counting != DrawnCounting)) {
       PickerDraw (Systems, SystemCount, Default, Choice, Column, Row, Width, SecondsLeft, Counting);
+      if (DrawnChoice == MAX_UINTN) {
+        PickerLogConsoles (Columns, Rows);
+      }
+
       DrawnChoice   = Choice;
       DrawnSeconds  = SecondsLeft;
       DrawnCounting = Counting;

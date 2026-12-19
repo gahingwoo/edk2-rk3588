@@ -25,8 +25,8 @@
 #string STR_PICKER_TITLE       #language en-US "Choose the system to start"
 #string STR_PICKER_DEFAULT     #language en-US "(default)"
 #string STR_PICKER_WHERE       #language en-US "Change the default in Setup: Boot Settings."
-// The key bar at the bottom, in three columns as the setup menus draw
-// theirs (CustomizedDisplayLib: MOVE_HIGHLIGHT, ENTER_STRING, ESCAPE_STRING
+// The key hints under the list, in three columns as the setup menus draw
+// their key bar (CustomizedDisplayLib: MOVE_HIGHLIGHT, ENTER_STRING, ESCAPE_STRING
 // and their _TOUCH versions), with the same words.  The picker puts the
 // two arrows before STR_PICKER_MOVE.  Esc opens Setup here.
 #string STR_PICKER_MOVE         #language en-US "=Move Highlight"
