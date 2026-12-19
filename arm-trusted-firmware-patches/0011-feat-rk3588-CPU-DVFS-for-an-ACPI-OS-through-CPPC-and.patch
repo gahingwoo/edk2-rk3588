@@ -1,0 +1,1447 @@
+From fa6455db8d032d8ac3c135103a46d4026d2e42cc Mon Sep 17 00:00:00 2001
+From: gahingwoo <gahing@gahingwoo.com>
+Date: Sat, 19 Dec 2026 18:16:11 +1300
+Subject: [PATCH] feat(rk3588): CPU DVFS for an ACPI OS through CPPC and PCC
+
+RK3588's CPU clocks are PVTPLLs, whose frequency follows the supply
+voltage: rk3588_clk.c uses one ring length for every big-core rate from
+1608 to 2400 MHz, so a lower rate without a lower voltage is the same
+rate, and DVFS has to move the regulators. Under Linux the cpufreq
+driver does that. An ACPI OS (Windows) has neither the I2C0 bus of the
+RK8602 big-core regulators nor the SPI2 bus of the RK806, so BL31 does
+it.
+
+Serve the platform side of CPPC with its registers in a PCC subspace:
+the OS writes a desired performance (MHz) per cluster and sends a PCC
+command; BL31 picks the lowest of mainline Linux's OPPs at or above it,
+sets the voltage before raising the clock and the clock before lowering
+the voltage, keeps synthetic reference and delivered counters, and sets
+Command Complete. Voltages never exceed the top OPP's, 0.95 V for the
+A55 cluster and 1.0 V for the A76 clusters, which is what the firmware
+already sets for its default clocks.
+
+- The PCC page (page 14 of the BL31 share) is mapped cacheable: Windows'
+  ACPI.sys maps PCC shared memory cached (MmMapIoSpaceEx, PAGE_READWRITE).
+  BL31 also cleans and invalidates it around every command.
+- Commands are picked up by a poll timer, NSTIMER0 channel 0 (SPI 289,
+  unused by an ACPI OS) made a Group 0 interrupt any core may take:
+  every 500 us while commands arrive, every 2 ms after 32 ms without
+  one (ACPI.sys fails a command after six checks NominalLatency, 1 ms,
+  apart). BL31 sets the command byte to 0xFF after each answer so that
+  a fresh command can be told apart. A timer whose interrupt will not
+  clear, or that ticks far too fast, is stopped again.
+- The PCC doorbell, MAILBOX0 channel 1's B2A_DAT (SPI 62, routed to any
+  core), is served as well. The firmware's own write to it raises the
+  interrupt, but Windows' identical write does not: on the board the
+  register held the 1 Windows wrote and B2A_STATUS stayed clear. Hence
+  the poll.
+- Counters of interrupts and commands in page 13 of the share, readable
+  by the OS, and RK_SIP_CPPC_STATUS (0x82000033) to read them.
+- RK_SIP_CPPC_ENABLE (0x82000032; 0x30/0x31 belong to the UEFI variable
+  store of patch 0010): the normal-world firmware names the regulators
+  and turns the service on when it installs the matching ACPI tables.
+  Off until then.
+- A polled Rockchip I2C register accessor for the RK8602/RK8603 and a
+  lock around the RK806 driver, now reached from SMCs and from BL31's
+  own interrupts.
+- RK3588_CPPC_TRACE=1 (build option, default 0) keeps the debug console
+  in the runtime scope and prints PCC commands.
+
+Signed-off-by: gahingwoo <gahing@gahingwoo.com>
+---
+ plat/rockchip/common/bl31_plat_setup.c        |  11 +
+ plat/rockchip/common/drivers/i2c/rk_i2c.c     | 160 ++++
+ plat/rockchip/common/drivers/i2c/rk_i2c.h     |  22 +
+ plat/rockchip/common/drivers/rk806/rk806.c    |  15 +
+ .../common/include/rockchip_sip_svc.h         |   4 +
+ .../boards/rk3588_reference_pmic/platform.mk  |  16 +-
+ .../rk3588_reference_pmic/scmi/rk3588_voltd.c |   6 +
+ .../rk3588/drivers/cppc/rk3588_cppc.c         | 834 ++++++++++++++++++
+ .../rk3588/drivers/cppc/rk3588_cppc.h         |  46 +
+ plat/rockchip/rk3588/drivers/soc/soc.c        |  33 +-
+ plat/rockchip/rk3588/plat_sip_calls.c         |  28 +
+ plat/rockchip/rk3588/rk3588_def.h             |  15 +
+ 12 files changed, 1187 insertions(+), 3 deletions(-)
+ create mode 100644 plat/rockchip/common/drivers/i2c/rk_i2c.c
+ create mode 100644 plat/rockchip/common/drivers/i2c/rk_i2c.h
+ create mode 100644 plat/rockchip/rk3588/drivers/cppc/rk3588_cppc.c
+ create mode 100644 plat/rockchip/rk3588/drivers/cppc/rk3588_cppc.h
+
+diff --git a/plat/rockchip/common/bl31_plat_setup.c b/plat/rockchip/common/bl31_plat_setup.c
+index 5448e47..999273e 100644
+--- a/plat/rockchip/common/bl31_plat_setup.c
++++ b/plat/rockchip/common/bl31_plat_setup.c
+@@ -66,6 +66,17 @@ void bl31_early_platform_setup2(u_register_t arg0, u_register_t arg1,
+ 				       rockchip_get_uart_clock(),
+ 				       rockchip_get_uart_baudrate(), &console);
+ 
++#if RK3588_CPPC_TRACE
++	/*
++	 * With RK3588_CPPC_TRACE=1, keep printing after the normal world
++	 * starts (runtime SMCs, the RK3588 CPPC commands), not only during
++	 * boot.  Off by default: an OS may use this UART itself.
++	 */
++	if (rockchip_get_uart_base() != 0)
++		console_set_scope(&console, CONSOLE_FLAG_BOOT |
++				  CONSOLE_FLAG_RUNTIME | CONSOLE_FLAG_CRASH);
++#endif
++
+ 	VERBOSE("bl31_setup\n");
+ 
+ 	bl31_params_parse_helper(arg0, &bl32_ep_info, &bl33_ep_info);
+diff --git a/plat/rockchip/common/drivers/i2c/rk_i2c.c b/plat/rockchip/common/drivers/i2c/rk_i2c.c
+new file mode 100644
+index 0000000..b02deff
+--- /dev/null
++++ b/plat/rockchip/common/drivers/i2c/rk_i2c.c
+@@ -0,0 +1,160 @@
++/*
++ * Copyright (c) 2026, Ga Hing Woo <gahing@gahingwoo.com>
++ *
++ * SPDX-License-Identifier: BSD-3-Clause
++ */
++
++#include <errno.h>
++
++#include <drivers/delay_timer.h>
++#include <lib/mmio.h>
++
++#include "rk_i2c.h"
++
++#define I2C_CON			0x000
++#define I2C_CLKDIV		0x004
++#define I2C_MRXADDR		0x008
++#define I2C_MRXRADDR		0x00c
++#define I2C_MTXCNT		0x010
++#define I2C_MRXCNT		0x014
++#define I2C_IEN			0x018
++#define I2C_IPD			0x01c
++#define I2C_TXDATA0		0x100
++#define I2C_RXDATA0		0x200
++
++#define I2C_CON_EN		(1U << 0)
++#define I2C_CON_MOD_TX		(0U << 1)
++#define I2C_CON_MOD_TRX		(1U << 1)
++#define I2C_CON_START		(1U << 3)
++#define I2C_CON_STOP		(1U << 4)
++#define I2C_CON_LASTACK		(1U << 5)
++#define I2C_CON_ACTACK		(1U << 6)
++/* 1 cycle of data hold/setup and of START setup: what EDK2 and Linux use */
++#define I2C_CON_TIMING		((1U << 8) | (1U << 12))
++
++#define I2C_IPD_MBTF		(1U << 2)
++#define I2C_IPD_MBRF		(1U << 3)
++#define I2C_IPD_START		(1U << 4)
++#define I2C_IPD_STOP		(1U << 5)
++#define I2C_IPD_NAKRCV		(1U << 6)
++#define I2C_IPD_ALL		0x7fU
++
++#define I2C_ADDR_VALID		(1U << 24)
++
++/*
++ * 100 kHz from the 198 MHz the firmware gives every RK3588 I2C controller
++ * (PcdI2cClockFrequency): div = clk / (8 * 100 kHz) - 2 = 245, split
++ * evenly.  Should the clock be slower, the bus is only slower.
++ */
++#define I2C_CLKDIV_100K		((122U << 16) | 123U)
++
++#define I2C_TIMEOUT_US		10000U
++
++static int rk_i2c_wait(uintptr_t base, uint32_t bit)
++{
++	uint32_t ipd;
++	uint32_t t;
++
++	for (t = 0; t < I2C_TIMEOUT_US; t++) {
++		ipd = mmio_read_32(base + I2C_IPD);
++		if ((ipd & I2C_IPD_NAKRCV) != 0U) {
++			mmio_write_32(base + I2C_IPD, I2C_IPD_NAKRCV);
++			return -EIO;
++		}
++		if ((ipd & bit) != 0U) {
++			mmio_write_32(base + I2C_IPD, bit);
++			return 0;
++		}
++		udelay(1);
++	}
++
++	return -ETIMEDOUT;
++}
++
++static int rk_i2c_start(uintptr_t base, uint32_t mode)
++{
++	int ret;
++
++	mmio_write_32(base + I2C_IPD, I2C_IPD_ALL);
++	mmio_write_32(base + I2C_CON, I2C_CON_EN | I2C_CON_START |
++		      I2C_CON_ACTACK | mode | I2C_CON_TIMING);
++	ret = rk_i2c_wait(base, I2C_IPD_START);
++	mmio_write_32(base + I2C_CON,
++		      mmio_read_32(base + I2C_CON) & ~I2C_CON_START);
++	return ret;
++}
++
++static void rk_i2c_stop(uintptr_t base)
++{
++	mmio_write_32(base + I2C_IPD, I2C_IPD_ALL);
++	mmio_write_32(base + I2C_CON, I2C_CON_EN | I2C_CON_STOP |
++		      I2C_CON_TIMING);
++	(void)rk_i2c_wait(base, I2C_IPD_STOP);
++	mmio_write_32(base + I2C_IPD, I2C_IPD_ALL);
++	mmio_write_32(base + I2C_CON, 0);
++}
++
++static uint32_t rk_i2c_begin(uintptr_t base)
++{
++	uint32_t clkdiv = mmio_read_32(base + I2C_CLKDIV);
++
++	mmio_write_32(base + I2C_CON, 0);
++	mmio_write_32(base + I2C_IEN, 0);
++	mmio_write_32(base + I2C_IPD, I2C_IPD_ALL);
++	mmio_write_32(base + I2C_CLKDIV, I2C_CLKDIV_100K);
++	return clkdiv;
++}
++
++static void rk_i2c_end(uintptr_t base, uint32_t clkdiv)
++{
++	rk_i2c_stop(base);
++	mmio_write_32(base + I2C_MRXADDR, 0);
++	mmio_write_32(base + I2C_MRXRADDR, 0);
++	if (clkdiv != 0U) {
++		mmio_write_32(base + I2C_CLKDIV, clkdiv);
++	}
++}
++
++int rk_i2c_write_reg(uintptr_t base, uint8_t addr, uint8_t reg, uint8_t val)
++{
++	uint32_t clkdiv;
++	int ret;
++
++	clkdiv = rk_i2c_begin(base);
++
++	mmio_write_32(base + I2C_TXDATA0, ((uint32_t)addr << 1) |
++		      ((uint32_t)reg << 8) | ((uint32_t)val << 16));
++	ret = rk_i2c_start(base, I2C_CON_MOD_TX);
++	if (ret == 0) {
++		mmio_write_32(base + I2C_MTXCNT, 3);
++		ret = rk_i2c_wait(base, I2C_IPD_MBTF);
++	}
++
++	rk_i2c_end(base, clkdiv);
++	return ret;
++}
++
++int rk_i2c_read_reg(uintptr_t base, uint8_t addr, uint8_t reg, uint8_t *val)
++{
++	uint32_t clkdiv;
++	int ret;
++
++	clkdiv = rk_i2c_begin(base);
++
++	/* TRX: address + register, repeated START, address | R, one byte */
++	mmio_write_32(base + I2C_MRXADDR,
++		      I2C_ADDR_VALID | ((uint32_t)addr << 1) | 1U);
++	mmio_write_32(base + I2C_MRXRADDR, I2C_ADDR_VALID | reg);
++	ret = rk_i2c_start(base, I2C_CON_MOD_TRX | I2C_CON_LASTACK);
++	if (ret == 0) {
++		mmio_write_32(base + I2C_MRXCNT, 1);
++		ret = rk_i2c_wait(base, I2C_IPD_MBRF);
++		if (ret == 0) {
++			*val = (uint8_t)(mmio_read_32(base + I2C_RXDATA0) &
++					 0xffU);
++		}
++	}
++
++	rk_i2c_end(base, clkdiv);
++	return ret;
++}
+diff --git a/plat/rockchip/common/drivers/i2c/rk_i2c.h b/plat/rockchip/common/drivers/i2c/rk_i2c.h
+new file mode 100644
+index 0000000..ca15447
+--- /dev/null
++++ b/plat/rockchip/common/drivers/i2c/rk_i2c.h
+@@ -0,0 +1,22 @@
++/*
++ * Copyright (c) 2026, Ga Hing Woo <gahing@gahingwoo.com>
++ *
++ * SPDX-License-Identifier: BSD-3-Clause
++ */
++
++#ifndef RK_I2C_H
++#define RK_I2C_H
++
++#include <stdint.h>
++
++/*
++ * Single-register access on a Rockchip RK3x I2C controller (v1, RK3399 and
++ * later), polled, one byte at a time.  For BL31 use on a bus no other agent
++ * drives at the same time.  The controller's CLKDIV is set for the call and
++ * put back afterwards, so a driver in the normal world that programmed its
++ * own bus speed keeps it.
++ */
++int rk_i2c_read_reg(uintptr_t base, uint8_t addr, uint8_t reg, uint8_t *val);
++int rk_i2c_write_reg(uintptr_t base, uint8_t addr, uint8_t reg, uint8_t val);
++
++#endif /* RK_I2C_H */
+diff --git a/plat/rockchip/common/drivers/rk806/rk806.c b/plat/rockchip/common/drivers/rk806/rk806.c
+index 023884d..34b45f7 100644
+--- a/plat/rockchip/common/drivers/rk806/rk806.c
++++ b/plat/rockchip/common/drivers/rk806/rk806.c
+@@ -10,11 +10,18 @@
+ 
+ #include <common/debug.h>
+ #include <drivers/delay_timer.h>
++#include <lib/spinlock.h>
+ 
+ #include <rockchip_spi.h>
+ 
+ #include "rk806.h"
+ 
++/*
++ * BL31 reaches the RK806 from more than one CPU: SMCs (the SD/MMC service
++ * through the SCMI voltage domains) and the RK3588 CPPC doorbell interrupt.
++ */
++static spinlock_t rk806_lock;
++
+ static const struct rk8xx_reg_info rk806_buck[] = {
+ 	/* buck 1 */
+ 	{  500000,   6250, RK806_BUCK_ON_VSEL(1), RK806_BUCK_SLP_VSEL(1), RK806_BUCK_CONFIG(1), RK806_BUCK_VSEL_MASK, 0x00, 0xa0, 3},
+@@ -352,6 +359,8 @@ int rk806_regulator_set_voltage(struct rk806_regulator *dev, uint32_t reg_id, ui
+ 	uint32_t num = (reg_id & REGULATOR_ID_MASK) >> REGULATOR_ID_SHIFT;
+ 	int ret = 0;
+ 
++	spin_lock(&rk806_lock);
++
+ 	switch (reg_id & REGULATOR_TYPE_MASK) {
+ 	case BUCK:
+ 		ret = common_set_voltage(dev, reg_id, uvolt, get_buck_reg(num, uvolt));
+@@ -367,6 +376,8 @@ int rk806_regulator_set_voltage(struct rk806_regulator *dev, uint32_t reg_id, ui
+ 		break;
+ 	}
+ 
++	spin_unlock(&rk806_lock);
++
+ 	return ret;
+ }
+ 
+@@ -374,6 +385,8 @@ int rk806_regulator_set_state(struct rk806_regulator *dev, uint32_t reg_id, bool
+ {
+ 	int ret = 0;
+ 
++	spin_lock(&rk806_lock);
++
+ 	switch (reg_id & REGULATOR_TYPE_MASK) {
+ 	case BUCK:
+ 		ret = buck_set_enable(dev, reg_id, enable);
+@@ -389,6 +402,8 @@ int rk806_regulator_set_state(struct rk806_regulator *dev, uint32_t reg_id, bool
+ 		break;
+ 	}
+ 
++	spin_unlock(&rk806_lock);
++
+ 	return ret;
+ }
+ 
+diff --git a/plat/rockchip/common/include/rockchip_sip_svc.h b/plat/rockchip/common/include/rockchip_sip_svc.h
+index cde9b35..f9f9853 100644
+--- a/plat/rockchip/common/include/rockchip_sip_svc.h
++++ b/plat/rockchip/common/include/rockchip_sip_svc.h
+@@ -27,6 +27,10 @@
+ #define RK_SIP_NVSTORE_ARM			0x82000030
+ #define RK_SIP_NVSTORE_SET_EPOCH		0x82000031
+ 
++/* RK3588 CPU DVFS through CPPC for an ACPI OS (rk3588_cppc.c) */
++#define RK_SIP_CPPC_ENABLE			0x82000032
++#define RK_SIP_CPPC_STATUS			0x82000033
++
+ /* rockchip SiP Service Calls version numbers */
+ #define RK_SIP_SVC_VERSION_MAJOR	0x1
+ #define RK_SIP_SVC_VERSION_MINOR	0x0
+diff --git a/plat/rockchip/rk3588/boards/rk3588_reference_pmic/platform.mk b/plat/rockchip/rk3588/boards/rk3588_reference_pmic/platform.mk
+index 54f91ff..e62e99b 100644
+--- a/plat/rockchip/rk3588/boards/rk3588_reference_pmic/platform.mk
++++ b/plat/rockchip/rk3588/boards/rk3588_reference_pmic/platform.mk
+@@ -12,9 +12,21 @@ BL31_SOURCES		+=	drivers/scmi-msg/voltage_domain.c		\
+ 				${RK_PLAT_COMMON}/drivers/rk806/rk806.c		\
+ 				${RK_PLAT_COMMON}/scmi/scmi_voltd.c		\
+ 				${RK_PLAT_BOARD}/scmi/rk3588_voltd.c		\
+-				${RK_PLAT_BOARD}/board.c
++				${RK_PLAT_BOARD}/board.c			\
++				${RK_PLAT_COMMON}/drivers/i2c/rk_i2c.c		\
++				plat/rockchip/rk3588/drivers/cppc/rk3588_cppc.c
+ 
+-PLAT_INCLUDES		+=	-I${RK_PLAT_BOARD}/
++PLAT_INCLUDES		+=	-I${RK_PLAT_BOARD}/				\
++				-I${RK_PLAT_COMMON}/drivers/i2c/		\
++				-Iplat/rockchip/rk3588/drivers/cppc/
++
++# CPU DVFS for an ACPI OS through CPPC/PCC (drivers/cppc/rk3588_cppc.c),
++# needs the RK806 driver above.  Dormant until RK_SIP_CPPC_ENABLE.
++$(eval $(call add_define,RK3588_CPPC))
++
++# RK3588_CPPC_TRACE=1: print PCC commands on the debug UART at runtime.
++RK3588_CPPC_TRACE	?= 0
++$(eval $(call add_define,RK3588_CPPC_TRACE))
+ 
+ $(eval $(call add_define_val,BOARD,'"${BOARD}"'))
+ 
+diff --git a/plat/rockchip/rk3588/boards/rk3588_reference_pmic/scmi/rk3588_voltd.c b/plat/rockchip/rk3588/boards/rk3588_reference_pmic/scmi/rk3588_voltd.c
+index 491fd33..49b459f 100644
+--- a/plat/rockchip/rk3588/boards/rk3588_reference_pmic/scmi/rk3588_voltd.c
++++ b/plat/rockchip/rk3588/boards/rk3588_reference_pmic/scmi/rk3588_voltd.c
+@@ -14,6 +14,7 @@
+ #include <scmi_voltd.h>
+ 
+ #include "rk3588_voltd.h"
++#include <rk3588_cppc.h>
+ 
+ static struct rk_spi_controller spi_instance;
+ static struct rk806_regulator rk806_instance;
+@@ -86,3 +87,8 @@ void rk3588_reference_voltd_init(void)
+ 	rk_spi_init(&spi_instance, SPI2_BASE, 24000000);
+ 	rk806_init(&rk806_instance, &spi_instance);
+ }
++
++int rk3588_board_rk806_set_voltage(uint32_t reg_id, uint32_t microvolts)
++{
++	return rk806_regulator_set_voltage(&rk806_instance, reg_id, microvolts);
++}
+diff --git a/plat/rockchip/rk3588/drivers/cppc/rk3588_cppc.c b/plat/rockchip/rk3588/drivers/cppc/rk3588_cppc.c
+new file mode 100644
+index 0000000..b632e76
+--- /dev/null
++++ b/plat/rockchip/rk3588/drivers/cppc/rk3588_cppc.c
+@@ -0,0 +1,834 @@
++/*
++ * Copyright (c) 2026, Ga Hing Woo <gahing@gahingwoo.com>
++ *
++ * SPDX-License-Identifier: BSD-3-Clause
++ */
++
++/*
++ * RK3588 CPU DVFS for an ACPI OS: the platform side of CPPC (ACPI 6.5,
++ * 8.4.6) with its registers in a PCC subspace (ACPI 6.5, 14).
++ *
++ * Why BL31
++ * --------
++ * The CPU clocks of RK3588 are PVTPLLs: ring oscillators whose frequency
++ * follows the supply voltage.  rk3588_clk.c gives every big-core rate from
++ * 1608 to 2400 MHz the same ring length, so the frequency there is set by
++ * the voltage alone, and a lower rate without a lower voltage is the same
++ * rate.  DVFS on this SoC therefore has to move the regulators, in order:
++ * voltage up before the clock goes up, clock down before the voltage goes
++ * down.  Under Linux the cpufreq driver does that (scmi-cpufreq plus the
++ * cpu-supply regulators).  Under Windows nothing in the OS can: the
++ * regulators sit on I2C0 (RK8602 x2) and SPI2 (RK806), neither of which an
++ * ACPI OS is given.  BL31 already owns the RK806 for the SCMI voltage
++ * domains and the SD/MMC service, so it does the whole step here.
++ *
++ * The interface
++ * -------------
++ * One PCC subspace (type 1, polled, no platform interrupt).  Its shared
++ * memory holds the generic PCC header and, in the communication space, one
++ * block per frequency domain (CPUL = CPU0-3, CPUB01 = CPU4-5, CPUB23 =
++ * CPU6-7):
++ *
++ *   +0x00  Desired Performance      u32  OS writes, MHz
++ *   +0x04  Performance Limited      u32  platform sets bit 0, OS clears
++ *   +0x08  Reference Perf. Counter  u64  platform, nominal MHz x ticks
++ *   +0x10  Delivered Perf. Counter  u64  platform, current MHz x ticks
++ *   +0x18  current rate, MHz        u32  platform, for debugging
++ *   +0x1c  current voltage, uV      u32  platform, for debugging
++ *
++ * Every CPU of a domain points its _CPC at the domain's block and the
++ * domains are _PSD SW_ANY, so the OS writes one coordinated request per
++ * domain.  Performance is in MHz: Highest = Nominal = the top OPP, Lowest
++ * = Lowest Nonlinear = the bottom one.
++ *
++ * The OS writes registers, puts the PCC command in the header (0 Read,
++ * 1 Write), clears Command Complete and writes the doorbell, MAILBOX0
++ * channel 1's B2A_DAT.  That raises SPI 62, a Group 0 interrupt routed
++ * here.  For either command the counters are brought up to date; for a
++ * Write the domains whose request changed are moved.  Command Complete is
++ * set last.
++ *
++ * The counters are synthetic: the system counter ticks, scaled by the
++ * nominal rate (reference) and by the rate the domain was set to
++ * (delivered).  Their ratio is what the OS uses to tell the delivered
++ * performance; they keep running in WFI, which the OS accounts for itself.
++ *
++ * Operating points
++ * ----------------
++ * Only mainline Linux's (arch/arm64/boot/dts/rockchip/rk3588-opp.dtsi,
++ * opp-microvolt target) for RK3588 (not RK3588J/M), and only rates
++ * rk3588_clk.c has a PVTPLL setting for.  The highest voltages are the
++ * ones the firmware already sets at boot for its default "Max" clocks
++ * (EDK2 CpuPerformance.c), so nothing here goes above what the board runs
++ * at today: 1.000 V big, 0.950 V little, enforced again where the
++ * regulators are written.
++ *
++ * Off until the normal-world firmware asks for it (RK_SIP_CPPC_ENABLE),
++ * which it does only when it installs the matching ACPI tables.
++ */
++
++#include <assert.h>
++#include <errno.h>
++#include <stdbool.h>
++
++#include <arch_helpers.h>
++#include <common/debug.h>
++#include <drivers/arm/gicv3.h>
++#include <drivers/delay_timer.h>
++#include <drivers/rk806/rk806.h>
++#include <lib/mmio.h>
++#include <lib/spinlock.h>
++#include <lib/utils.h>
++#include <plat/common/platform.h>
++#include <platform_def.h>
++
++#include <rk_i2c.h>
++#include <rockchip_sip_svc.h>
++#include <scmi_clock.h>
++#include <soc.h>
++
++#include "rk3588_clk.h"
++#include "rk3588_cppc.h"
++
++/*
++ * Shared memory: page 14 of the 1 MiB BL31/normal-world share, mapped
++ * cacheable (rk3588_def.h CPPC_PCC_PAGE_BASE) because Windows maps PCC
++ * shared memory cached.  BL31 also cleans and invalidates it around every
++ * command, for an OS that maps it uncached instead.
++ */
++#define CPPC_PCC_BASE		CPPC_PCC_PAGE_BASE
++#define CPPC_PCC_SIZE		0x100U
++#define CPPC_PCC_SIGNATURE	0x50434300U	/* "PCC" | subspace 0 */
++
++#define PCC_HDR_SIGNATURE	0x0U
++#define PCC_HDR_COMMAND		0x4U
++#define PCC_HDR_STATUS		0x6U
++#define PCC_COMM_SPACE		0x8U
++
++#define PCC_CMD_READ		0x00U
++#define PCC_CMD_WRITE		0x01U
++#define PCC_CMD_NONE		0xffU	/* answered; set by the platform */
++#define PCC_STATUS_COMPLETE	(1U << 0)
++#define PCC_STATUS_ERROR	(1U << 2)
++
++#define DOM_BLOCK(d)		(CPPC_PCC_BASE + PCC_COMM_SPACE + (d) * 0x20U)
++#define DOM_DESIRED		0x00U
++#define DOM_LIMITED		0x04U
++#define DOM_REF_CTR		0x08U
++#define DOM_DEL_CTR		0x10U
++#define DOM_CUR_MHZ		0x18U
++#define DOM_CUR_UV		0x1cU
++
++#define PERF_LIMITED_DESIRED	(1U << 0)
++
++#define CPPC_DOORBELL_DAT	(MAILBOX0_BASE + MAILBOX_B2A_DAT(RK3588_CPPC_MBOX_CHANNEL))
++#define CPPC_DOORBELL_CMD	(MAILBOX0_BASE + MAILBOX_B2A_CMD(RK3588_CPPC_MBOX_CHANNEL))
++
++/*
++ * Diagnostics, readable by the OS without a serial console: page 13 of the
++ * share, a device mapping like the rest of it (not the cacheable PCC page),
++ * u32 fields:
++ *   0x00 magic "CPDG"    0x04 version        0x08 enable calls
++ *   0x0c doorbell IRQs   0x10 Read commands  0x14 Write commands
++ *   0x18 other commands  0x1c last command   0x20 last status
++ *   0x24 doorbell probe (bit 0 a DAT write raises B2A status, bit 1 a CMD
++ *        write does, bit 8 the probe ran)
++ *   0x28 regulator/clock errors
++ *   0x2c + 4*d domain d's current MHz, 0x38 + 4*d its current uV
++ *   0x44 + 4*d domain d's last request (MHz)
++ *   0x50 doorbell register in use
++ * The firmware's Cppc.asl reads two of them back as thermal zones.
++ */
++#define CPPC_DIAG_BASE		CPPC_DIAG_PAGE_BASE
++#define CPPC_DIAG_MAGIC		0x47445043U	/* "CPDG" */
++#define DIAG_MAGIC		0x00U
++#define DIAG_VERSION		0x04U
++#define DIAG_ENABLES		0x08U
++#define DIAG_IRQS		0x0cU
++#define DIAG_READS		0x10U
++#define DIAG_WRITES		0x14U
++#define DIAG_OTHERS		0x18U
++#define DIAG_LAST_CMD		0x1cU
++#define DIAG_LAST_STATUS	0x20U
++#define DIAG_PROBE		0x24U
++#define DIAG_ERRORS		0x28U
++#define DIAG_CUR_MHZ(d)		(0x2cU + 4U * (d))
++#define DIAG_CUR_UV(d)		(0x38U + 4U * (d))
++#define DIAG_DESIRED(d)		(0x44U + 4U * (d))
++#define DIAG_DOORBELL		0x50U
++#define DIAG_TICKS		0x54U	/* poll timer interrupts */
++#define DIAG_POLLED		0x58U	/* commands found by the poll */
++
++/*
++ * Poll timer: NSTIMER0 channel 0 (Rockchip timer, 24 MHz, SPI 289), unused
++ * by an ACPI OS, made a Group 0 interrupt here.  Every 500 us BL31 looks
++ * for a PCC command the OS wrote, so completion does not hang on the
++ * doorbell interrupt alone: on the board Windows' doorbell writes never
++ * raised it (the firmware's own did).
++ */
++#define CPPC_POLL_TIMER		NSTIMER0_BASE
++#define CPPC_POLL_IRQ		(32U + 289U)
++#define CPPC_POLL_FAST		12000U	/* 500 us at 24 MHz, while commands come */
++#define CPPC_POLL_SLOW		48000U	/* 2 ms, after 32 ms without one */
++#define CPPC_POLL_BUSY_CNT	(24000000U / 1000U * 32U)	/* 32 ms of CNTPCT */
++#define RK_TIMER_LOAD_COUNT0	0x00U
++#define RK_TIMER_LOAD_COUNT1	0x04U
++#define RK_TIMER_CURRENT0	0x08U
++#define RK_TIMER_CONTROL	0x10U
++#define RK_TIMER_INT_STATUS	0x18U
++#define RK_TIMER_ENABLE		(1U << 0)
++#define RK_TIMER_INT_UNMASK	(1U << 2)
++
++static uintptr_t cppc_doorbell = CPPC_DOORBELL_DAT;
++
++static void diag_inc(uint32_t off)
++{
++	mmio_write_32(CPPC_DIAG_BASE + off, mmio_read_32(CPPC_DIAG_BASE + off) + 1U);
++}
++
++#define MHZ			1000000UL
++
++/* RK8602/RK8603 (Linux fan53555.c, EDK2 Rk860xRegulatorDxe) */
++#define RK860X_VSEL0_A		0x00U
++#define RK860X_VSEL0_B		0x06U
++#define RK860X_ID1		0x03U
++#define RK860X_DIE_ID_MASK	0x0fU
++#define RK860X_CHIP_ID_00_01	8U
++#define RK860X_CHIP_ID_02_03	10U
++
++/*
++ * Slew rates assumed when waiting for a rising rail, below what the
++ * board's device tree gives (RK8602 2300 uV/us, RK806 BUCK2 12500 uV/us)
++ * so that a slower reset default of the PMIC is covered too.
++ */
++#define RK860X_SLEW_UV_PER_US	1000U
++#define RK806_SLEW_UV_PER_US	3125U
++#define RAIL_SETTLE_US		20U
++
++#define I2C_BUS_COUNT		9U
++
++static const uintptr_t i2c_bases[I2C_BUS_COUNT] = {
++	0xfd880000, 0xfea90000, 0xfeaa0000, 0xfeab0000, 0xfeac0000,
++	0xfead0000, 0xfec80000, 0xfec90000, 0xfeca0000,
++};
++
++struct cppc_opp {
++	uint32_t mhz;
++	uint32_t uv;
++};
++
++/* rk3588-opp.dtsi cluster0_opp_table */
++static const struct cppc_opp cpul_opps[] = {
++	{ 1008, 675000 },
++	{ 1200, 712500 },
++	{ 1416, 762500 },
++	{ 1608, 850000 },
++	{ 1800, 950000 },
++};
++
++/* rk3588-opp.dtsi cluster1_opp_table / cluster2_opp_table */
++static const struct cppc_opp cpub_opps[] = {
++	{ 1200, 675000 },
++	{ 1416, 725000 },
++	{ 1608, 762500 },
++	{ 1800, 850000 },
++	{ 2016, 925000 },
++	{ 2208, 987500 },
++	{ 2400, 1000000 },
++};
++
++enum cppc_rail_type {
++	RAIL_RK806,
++	RAIL_RK860X,
++};
++
++struct cppc_domain {
++	const char *name;
++	uint32_t clk_id;
++	const struct cppc_opp *opps;
++	uint32_t opp_count;
++	uint32_t uv_max;
++
++	enum cppc_rail_type rail;
++	uint32_t rk806_id;	/* RAIL_RK806 */
++	uintptr_t i2c_base;	/* RAIL_RK860X */
++	uint8_t i2c_addr;
++	uint8_t vsel_reg;
++	uint8_t vsel_mask;
++	uint32_t vsel_min;
++	uint32_t vsel_step;	/* 0 until probed */
++	bool rail_broken;
++
++	uint32_t desired;	/* last request handled, MHz */
++	uint32_t cur_mhz;
++	uint32_t cur_uv;	/* 0: not known */
++	uint64_t ref_ctr;
++	uint64_t del_ctr;
++};
++
++static struct cppc_domain domains[] = {
++	{
++		.name = "cpul", .clk_id = SCMI_CLK_CPUL,
++		.opps = cpul_opps, .opp_count = ARRAY_SIZE(cpul_opps),
++		.uv_max = 950000, .rail = RAIL_RK806,
++	},
++	{
++		.name = "cpub01", .clk_id = SCMI_CLK_CPUB01,
++		.opps = cpub_opps, .opp_count = ARRAY_SIZE(cpub_opps),
++		.uv_max = 1000000, .rail = RAIL_RK860X,
++	},
++	{
++		.name = "cpub23", .clk_id = SCMI_CLK_CPUB23,
++		.opps = cpub_opps, .opp_count = ARRAY_SIZE(cpub_opps),
++		.uv_max = 1000000, .rail = RAIL_RK860X,
++	},
++};
++
++static spinlock_t cppc_lock;
++static bool cppc_enabled;
++static uint64_t cppc_last_cnt;
++static uint64_t cppc_last_cmd_cnt;
++static uint32_t cppc_poll_period = CPPC_POLL_FAST;
++
++static uint32_t dom_nominal(const struct cppc_domain *d)
++{
++	return d->opps[d->opp_count - 1].mhz;
++}
++
++static int rk860x_probe(struct cppc_domain *d)
++{
++	uint8_t id;
++	int ret;
++
++	ret = rk_i2c_read_reg(d->i2c_base, d->i2c_addr, RK860X_ID1, &id);
++	if (ret != 0) {
++		return ret;
++	}
++
++	switch (id & RK860X_DIE_ID_MASK) {
++	case RK860X_CHIP_ID_00_01:
++		d->vsel_reg = RK860X_VSEL0_A;
++		d->vsel_mask = 0x3f;
++		d->vsel_min = 712500;
++		d->vsel_step = 12500;
++		break;
++	case RK860X_CHIP_ID_02_03:
++		d->vsel_reg = RK860X_VSEL0_B;
++		d->vsel_mask = 0xff;
++		d->vsel_min = 500000;
++		d->vsel_step = 6250;
++		break;
++	default:
++		return -ENODEV;
++	}
++
++	return 0;
++}
++
++static int rk860x_set(struct cppc_domain *d, uint32_t uv)
++{
++	uint32_t sel;
++	uint8_t val;
++	int ret;
++
++	if (d->vsel_step == 0U) {
++		ret = rk860x_probe(d);
++		if (ret != 0) {
++			return ret;
++		}
++	}
++
++	/* Round up to the regulator's step: never below the OPP voltage. */
++	if (uv < d->vsel_min) {
++		uv = d->vsel_min;
++	}
++	sel = (uv - d->vsel_min + d->vsel_step - 1U) / d->vsel_step;
++	if ((d->vsel_min + sel * d->vsel_step) > d->uv_max || sel > d->vsel_mask) {
++		return -ERANGE;
++	}
++
++	ret = rk_i2c_read_reg(d->i2c_base, d->i2c_addr, d->vsel_reg, &val);
++	if (ret != 0) {
++		return ret;
++	}
++
++	/* Keep the enable bit and anything else outside the selector. */
++	val = (uint8_t)((val & ~d->vsel_mask) | sel);
++	return rk_i2c_write_reg(d->i2c_base, d->i2c_addr, d->vsel_reg, val);
++}
++
++static int dom_set_voltage(struct cppc_domain *d, uint32_t uv)
++{
++	uint32_t from;
++	uint32_t slew;
++	int ret;
++
++	if (uv > d->uv_max) {
++		return -ERANGE;
++	}
++
++	if (d->rail == RAIL_RK806) {
++		ret = rk3588_board_rk806_set_voltage(d->rk806_id, uv);
++		slew = RK806_SLEW_UV_PER_US;
++	} else {
++		ret = rk860x_set(d, uv);
++		slew = RK860X_SLEW_UV_PER_US;
++	}
++
++	if (ret != 0) {
++		return ret;
++	}
++
++	/* Rising: wait for the rail.  Unknown start: from the lowest OPP. */
++	from = (d->cur_uv != 0U) ? d->cur_uv : d->opps[0].uv;
++	if (uv > from) {
++		udelay((uv - from) / slew + RAIL_SETTLE_US);
++	}
++
++	d->cur_uv = uv;
++	return 0;
++}
++
++static int dom_set_rate(struct cppc_domain *d, uint32_t mhz)
++{
++	rk_scmi_clock_t *clk = rockchip_scmi_get_clock(0, d->clk_id);
++	int ret;
++
++	if (clk == NULL || clk->clk_ops == NULL || clk->clk_ops->set_rate == NULL) {
++		return -ENODEV;
++	}
++
++	ret = clk->clk_ops->set_rate(clk, (unsigned long)mhz * MHZ);
++	if (ret != 0) {
++		return -EIO;
++	}
++
++	d->cur_mhz = mhz;
++	return 0;
++}
++
++/* Move a domain to an OPP, voltage first on the way up, clock first down. */
++static int dom_apply(struct cppc_domain *d, const struct cppc_opp *opp)
++{
++	int ret;
++
++	if (opp->mhz == d->cur_mhz && opp->uv == d->cur_uv) {
++		return 0;
++	}
++
++	if (d->rail_broken) {
++		return -EIO;
++	}
++
++	if (opp->mhz > d->cur_mhz || d->cur_uv == 0U) {
++		/*
++		 * Up, or the voltage is not known yet (the first request).
++		 * A clock that has to come down anyway comes down first, so
++		 * it never runs on less than its own OPP voltage.
++		 */
++		if (opp->mhz < d->cur_mhz) {
++			ret = dom_set_rate(d, opp->mhz);
++			if (ret != 0) {
++				return ret;
++			}
++		}
++
++		ret = dom_set_voltage(d, opp->uv);
++		if (ret != 0) {
++			/* Never raise the clock without its voltage. */
++			d->rail_broken = (ret == -ENODEV || ret == -ERANGE);
++			return ret;
++		}
++
++		if (opp->mhz > d->cur_mhz) {
++			ret = dom_set_rate(d, opp->mhz);
++		}
++
++		return ret;
++	}
++
++	/* Down: clock first, then the voltage (a failure leaves it higher). */
++	ret = dom_set_rate(d, opp->mhz);
++	if (ret != 0) {
++		return ret;
++	}
++
++	(void)dom_set_voltage(d, opp->uv);
++	return 0;
++}
++
++static const struct cppc_opp *dom_pick(const struct cppc_domain *d,
++				       uint32_t desired)
++{
++	uint32_t i;
++
++	/* The lowest OPP at or above the request, so as not to under-deliver. */
++	for (i = 0; i < d->opp_count; i++) {
++		if (d->opps[i].mhz >= desired) {
++			return &d->opps[i];
++		}
++	}
++
++	return &d->opps[d->opp_count - 1];
++}
++
++static void cppc_update_counters(void)
++{
++	uint64_t now = read_cntpct_el0();
++	uint64_t dt = now - cppc_last_cnt;
++	uint32_t i;
++
++	cppc_last_cnt = now;
++
++	for (i = 0; i < ARRAY_SIZE(domains); i++) {
++		struct cppc_domain *d = &domains[i];
++		uintptr_t blk = DOM_BLOCK(i);
++
++		d->ref_ctr += dt * dom_nominal(d);
++		d->del_ctr += dt * d->cur_mhz;
++
++		mmio_write_64(blk + DOM_REF_CTR, d->ref_ctr);
++		mmio_write_64(blk + DOM_DEL_CTR, d->del_ctr);
++		mmio_write_32(blk + DOM_CUR_MHZ, d->cur_mhz);
++		mmio_write_32(blk + DOM_CUR_UV, d->cur_uv);
++		mmio_write_32(CPPC_DIAG_BASE + DIAG_CUR_MHZ(i), d->cur_mhz);
++		mmio_write_32(CPPC_DIAG_BASE + DIAG_CUR_UV(i), d->cur_uv);
++	}
++}
++
++static void cppc_apply_requests(void)
++{
++	uint32_t i;
++
++	for (i = 0; i < ARRAY_SIZE(domains); i++) {
++		struct cppc_domain *d = &domains[i];
++		uintptr_t blk = DOM_BLOCK(i);
++		uint32_t desired = mmio_read_32(blk + DOM_DESIRED);
++		const struct cppc_opp *opp;
++
++		if (desired == d->desired) {
++			continue;
++		}
++
++		opp = dom_pick(d, desired);
++		if (dom_apply(d, opp) != 0) {
++			WARN("CPPC: %s: %u MHz not applied, staying at %u MHz\n",
++			     d->name, opp->mhz, d->cur_mhz);
++			diag_inc(DIAG_ERRORS);
++			mmio_write_32(blk + DOM_LIMITED,
++				      mmio_read_32(blk + DOM_LIMITED) |
++				      PERF_LIMITED_DESIRED);
++		}
++
++		/* Retry a failed request only when the OS changes it. */
++		d->desired = desired;
++		mmio_write_32(CPPC_DIAG_BASE + DIAG_DESIRED(i), desired);
++	}
++}
++
++/*
++ * One PCC command.  From the doorbell interrupt always; from the poll timer
++ * only when the OS has written a command since the last one was answered
++ * (the command byte is set back to PCC_CMD_NONE after each answer: the OS
++ * writes it before every doorbell, and keeps Command Complete clear
++ * between commands, so Command Complete alone cannot tell).
++ */
++static bool cppc_service(bool polled)
++{
++	uint16_t status = PCC_STATUS_COMPLETE;
++	uint32_t cmd;
++
++	spin_lock(&cppc_lock);
++
++	/* Drop any stale copy before reading what the OS wrote. */
++	flush_dcache_range(CPPC_PCC_BASE, CPPC_PCC_SIZE);
++
++	cmd = mmio_read_16(CPPC_PCC_BASE + PCC_HDR_COMMAND) & 0xffU;
++	if (cmd == PCC_CMD_NONE) {
++		if (polled) {
++			spin_unlock(&cppc_lock);
++			return false;
++		}
++		/* A doorbell with no command written (the firmware's test). */
++		cmd = PCC_CMD_READ;
++	}
++	if (polled) {
++		diag_inc(DIAG_POLLED);
++	}
++
++	/* Account the time spent at the old rates before changing them. */
++	cppc_update_counters();
++
++	if (cmd == PCC_CMD_WRITE) {
++		diag_inc(DIAG_WRITES);
++		cppc_apply_requests();
++		cppc_update_counters();
++	} else if (cmd == PCC_CMD_READ) {
++		diag_inc(DIAG_READS);
++	} else {
++		diag_inc(DIAG_OTHERS);
++		status |= PCC_STATUS_ERROR;
++	}
++
++	mmio_write_32(CPPC_DIAG_BASE + DIAG_LAST_CMD, cmd);
++	mmio_write_32(CPPC_DIAG_BASE + DIAG_LAST_STATUS, status);
++
++#if RK3588_CPPC_TRACE
++	/* The first 32 commands, then one in 1024 (debug console). */
++	{
++		uint32_t n = mmio_read_32(CPPC_DIAG_BASE + DIAG_READS) +
++			     mmio_read_32(CPPC_DIAG_BASE + DIAG_WRITES) +
++			     mmio_read_32(CPPC_DIAG_BASE + DIAG_OTHERS);
++
++		if (n <= 32U || (n % 1024U) == 0U) {
++			NOTICE("CPPC: #%u cmd %u status 0x%x (%s), desired %u/%u/%u, now %u/%u/%u MHz\n",
++			       n, cmd, status, polled ? "poll" : "doorbell",
++			       mmio_read_32(DOM_BLOCK(0) + DOM_DESIRED),
++			       mmio_read_32(DOM_BLOCK(1) + DOM_DESIRED),
++			       mmio_read_32(DOM_BLOCK(2) + DOM_DESIRED),
++			       domains[0].cur_mhz, domains[1].cur_mhz,
++			       domains[2].cur_mhz);
++		}
++	}
++#endif
++
++	dsbsy();
++	mmio_write_16(CPPC_PCC_BASE + PCC_HDR_COMMAND, PCC_CMD_NONE);
++	mmio_write_16(CPPC_PCC_BASE + PCC_HDR_STATUS, status);
++	flush_dcache_range(CPPC_PCC_BASE, CPPC_PCC_SIZE);
++	dsbsy();
++
++	cppc_last_cmd_cnt = read_cntpct_el0();
++	spin_unlock(&cppc_lock);
++	return true;
++}
++
++void rk3588_cppc_doorbell(void)
++{
++	if (mmio_read_32(CPPC_DIAG_BASE + DIAG_MAGIC) == CPPC_DIAG_MAGIC) {
++		diag_inc(DIAG_IRQS);
++	}
++
++	if (!cppc_enabled) {
++		return;
++	}
++
++	(void)cppc_service(false);
++}
++
++static void cppc_poll_stop(const char *why)
++{
++	mmio_write_32(CPPC_POLL_TIMER + RK_TIMER_CONTROL, 0U);
++	mmio_write_32(CPPC_POLL_TIMER + RK_TIMER_INT_STATUS, 1U);
++	gicv3_disable_interrupt(CPPC_POLL_IRQ, plat_my_core_pos());
++	NOTICE("CPPC: poll timer stopped: %s\n", why);
++}
++
++void rk3588_cppc_poll_tick(void)
++{
++	static uint64_t last;
++	static uint32_t fast;
++	uint64_t now = read_cntpct_el0();
++
++	mmio_write_32(CPPC_POLL_TIMER + RK_TIMER_INT_STATUS, 1U);
++	dsbsy();
++
++	/*
++	 * Never let a timer that does not behave flood EL3: a status that
++	 * will not clear, or ticks far closer together than 500 us, stops it
++	 * (the doorbell path still works without it).
++	 */
++	if ((mmio_read_32(CPPC_POLL_TIMER + RK_TIMER_INT_STATUS) & 1U) != 0U) {
++		cppc_poll_stop("interrupt status does not clear");
++		return;
++	}
++	if ((now - last) < 2400U) {	/* < 100 us */
++		if (++fast > 1000U) {
++			cppc_poll_stop("ticking too fast");
++			return;
++		}
++	} else {
++		fast = 0;
++	}
++	last = now;
++
++	if (!cppc_enabled) {
++		return;
++	}
++
++	diag_inc(DIAG_TICKS);
++	(void)cppc_service(true);
++
++	/*
++	 * Poll every 500 us while the OS is sending commands, every 2 ms
++	 * after 32 ms without one.  Not slower: ACPI.sys gives a command
++	 * six checks one NominalLatency (1 ms) apart before it fails it.
++	 * The new count takes effect at the next reload.
++	 */
++	{
++		uint32_t want = ((read_cntpct_el0() - cppc_last_cmd_cnt) <
++				 CPPC_POLL_BUSY_CNT) ? CPPC_POLL_FAST : CPPC_POLL_SLOW;
++
++		if (want != cppc_poll_period) {
++			cppc_poll_period = want;
++			mmio_write_32(CPPC_POLL_TIMER + RK_TIMER_LOAD_COUNT0, want);
++		}
++	}
++}
++
++static int cppc_set_i2c_rail(struct cppc_domain *d, uint32_t arg)
++{
++	uint32_t bus = (arg >> 8) & 0xffU;
++	uint32_t addr = arg & 0x7fU;
++
++	if (bus >= I2C_BUS_COUNT || addr == 0U || (arg & ~0xff7fU) != 0U) {
++		return -EINVAL;
++	}
++
++	d->i2c_base = i2c_bases[bus];
++	d->i2c_addr = (uint8_t)addr;
++	return 0;
++}
++
++int rk3588_cppc_enable(uint32_t big0, uint32_t big1, uint32_t lit,
++		       uint64_t *base, uint64_t *size, uint64_t *doorbell)
++{
++	uint32_t i;
++	uint32_t value;
++
++	if ((lit & ~REGULATOR_ID_MASK) != (MASTER | BUCK)) {
++		return RK_SIP_E_INVALID_PARAM;
++	}
++
++	spin_lock(&cppc_lock);
++
++	if (!cppc_enabled) {
++		/* Fresh counters each boot (DRAM keeps them over a reset). */
++		zeromem((void *)CPPC_DIAG_BASE, 0x100U);
++		mmio_write_32(CPPC_DIAG_BASE + DIAG_MAGIC, CPPC_DIAG_MAGIC);
++		mmio_write_32(CPPC_DIAG_BASE + DIAG_VERSION, 2U);
++	}
++	diag_inc(DIAG_ENABLES);
++
++	if (!cppc_enabled) {
++		if (cppc_set_i2c_rail(&domains[1], big0) != 0 ||
++		    cppc_set_i2c_rail(&domains[2], big1) != 0) {
++			spin_unlock(&cppc_lock);
++			return RK_SIP_E_INVALID_PARAM;
++		}
++		domains[0].rk806_id = lit;
++
++		zeromem((void *)CPPC_PCC_BASE, CPPC_PCC_SIZE);
++
++		for (i = 0; i < ARRAY_SIZE(domains); i++) {
++			struct cppc_domain *d = &domains[i];
++			rk_scmi_clock_t *clk = rockchip_scmi_get_clock(0, d->clk_id);
++
++			/*
++			 * Where the firmware left the clock (its "CPU clocks"
++			 * presets), measured for a PVTPLL.  The voltage it
++			 * set is not known here; the first change sets one.
++			 */
++			d->cur_mhz = dom_nominal(d);
++			if (clk != NULL && clk->clk_ops != NULL &&
++			    clk->clk_ops->get_rate != NULL) {
++				d->cur_mhz = (uint32_t)(clk->clk_ops->get_rate(clk) / MHZ);
++			}
++			d->cur_uv = 0;
++			/* None applied yet: the OS's first request always is. */
++			d->desired = UINT32_MAX;
++			mmio_write_32(DOM_BLOCK(i) + DOM_DESIRED, dom_nominal(d));
++		}
++
++		cppc_last_cnt = read_cntpct_el0();
++		cppc_update_counters();
++
++		mmio_write_32(CPPC_PCC_BASE + PCC_HDR_SIGNATURE, CPPC_PCC_SIGNATURE);
++		mmio_write_16(CPPC_PCC_BASE + PCC_HDR_COMMAND, PCC_CMD_NONE);
++		mmio_write_16(CPPC_PCC_BASE + PCC_HDR_STATUS, PCC_STATUS_COMPLETE);
++		flush_dcache_range(CPPC_PCC_BASE, CPPC_PCC_SIZE);
++		dsbsy();
++
++		/*
++		 * Which write raises the channel's B2A status: the data
++		 * register (what the Rockchip drivers write last) or the
++		 * command register.  Probed with the interrupt still masked;
++		 * the subspace then gets the one that works.
++		 */
++		value = 1U << 8;
++		mmio_write_32(MAILBOX0_BASE + MAILBOX_B2A_STATUS,
++			      1U << RK3588_CPPC_MBOX_CHANNEL);
++		mmio_write_32(CPPC_DOORBELL_DAT, 1U);
++		dsbsy();
++		if ((mmio_read_32(MAILBOX0_BASE + MAILBOX_B2A_STATUS) &
++		     (1U << RK3588_CPPC_MBOX_CHANNEL)) != 0U) {
++			value |= 1U << 0;
++		}
++		mmio_write_32(MAILBOX0_BASE + MAILBOX_B2A_STATUS,
++			      1U << RK3588_CPPC_MBOX_CHANNEL);
++		mmio_write_32(CPPC_DOORBELL_CMD, 1U);
++		dsbsy();
++		if ((mmio_read_32(MAILBOX0_BASE + MAILBOX_B2A_STATUS) &
++		     (1U << RK3588_CPPC_MBOX_CHANNEL)) != 0U) {
++			value |= 1U << 1;
++		}
++		mmio_write_32(CPPC_DIAG_BASE + DIAG_PROBE, value);
++		cppc_doorbell = ((value & 3U) == (1U << 1)) ?
++				CPPC_DOORBELL_CMD : CPPC_DOORBELL_DAT;
++		mmio_write_32(CPPC_DIAG_BASE + DIAG_DOORBELL, (uint32_t)cppc_doorbell);
++
++		/* Unmask MAILBOX0 channel 1 towards us. */
++		mmio_write_32(MAILBOX0_BASE + MAILBOX_B2A_STATUS,
++			      1U << RK3588_CPPC_MBOX_CHANNEL);
++		i = mmio_read_32(MAILBOX0_BASE + MAILBOX_B2A_INTEN);
++		i |= 1U << RK3588_CPPC_MBOX_CHANNEL;
++		mmio_write_32(MAILBOX0_BASE + MAILBOX_B2A_INTEN, i);
++
++		/*
++		 * Any core takes the doorbell, not only the boot core it was
++		 * routed to at boot: under Windows the OS rings from whichever
++		 * core runs its processor driver, and the firmware's own test
++		 * ring (from the boot core) was the only one that ever arrived.
++		 */
++		gicv3_set_spi_routing(RK_IRQ_MAILBOX0_AP1, GICV3_IRM_ANY, 0);
++
++		/* The poll timer, a Group 0 SPI that any core may take. */
++		mmio_write_32(CPPC_POLL_TIMER + RK_TIMER_CONTROL, 0U);
++		mmio_write_32(CPPC_POLL_TIMER + RK_TIMER_LOAD_COUNT0, CPPC_POLL_FAST);
++		mmio_write_32(CPPC_POLL_TIMER + RK_TIMER_LOAD_COUNT1, 0U);
++		mmio_write_32(CPPC_POLL_TIMER + RK_TIMER_INT_STATUS, 1U);
++		gicv3_set_interrupt_group(CPPC_POLL_IRQ, plat_my_core_pos(), INTR_GROUP0);
++		gicv3_set_interrupt_priority(CPPC_POLL_IRQ, plat_my_core_pos(),
++					     GIC_HIGHEST_SEC_PRIORITY);
++		gicv3_set_spi_routing(CPPC_POLL_IRQ, GICV3_IRM_ANY, 0);
++		gicv3_enable_interrupt(CPPC_POLL_IRQ, plat_my_core_pos());
++		mmio_write_32(CPPC_POLL_TIMER + RK_TIMER_CONTROL,
++			      RK_TIMER_ENABLE | RK_TIMER_INT_UNMASK);
++
++		cppc_enabled = true;
++		NOTICE("CPPC: on, PCC at 0x%lx, doorbell 0x%lx (probe 0x%x)\n",
++		       (unsigned long)CPPC_PCC_BASE, (unsigned long)cppc_doorbell,
++		       value);
++	}
++
++	spin_unlock(&cppc_lock);
++
++	*base = CPPC_PCC_BASE;
++	*size = CPPC_PCC_SIZE;
++	*doorbell = cppc_doorbell;
++	return RK_SIP_E_SUCCESS;
++}
++
++int rk3588_cppc_status(uint64_t *irqs, uint64_t *probe, uint64_t *cmds)
++{
++	if (mmio_read_32(CPPC_DIAG_BASE + DIAG_MAGIC) != CPPC_DIAG_MAGIC) {
++		return RK_SIP_E_NOT_SUPPORTED;
++	}
++
++	*irqs = mmio_read_32(CPPC_DIAG_BASE + DIAG_IRQS);
++	*probe = mmio_read_32(CPPC_DIAG_BASE + DIAG_PROBE) |
++		 ((uint64_t)mmio_read_32(CPPC_DIAG_BASE + DIAG_TICKS) << 32);
++	*cmds = ((uint64_t)mmio_read_32(CPPC_DIAG_BASE + DIAG_WRITES) << 32) |
++		mmio_read_32(CPPC_DIAG_BASE + DIAG_READS);
++	return RK_SIP_E_SUCCESS;
++}
+diff --git a/plat/rockchip/rk3588/drivers/cppc/rk3588_cppc.h b/plat/rockchip/rk3588/drivers/cppc/rk3588_cppc.h
+new file mode 100644
+index 0000000..96d5b12
+--- /dev/null
++++ b/plat/rockchip/rk3588/drivers/cppc/rk3588_cppc.h
+@@ -0,0 +1,46 @@
++/*
++ * Copyright (c) 2026, Ga Hing Woo <gahing@gahingwoo.com>
++ *
++ * SPDX-License-Identifier: BSD-3-Clause
++ */
++
++#ifndef RK3588_CPPC_H
++#define RK3588_CPPC_H
++
++#include <stdint.h>
++
++/*
++ * CPU DVFS for an ACPI OS through CPPC (_CPC) registers in a PCC subspace.
++ * See rk3588_cppc.c.
++ */
++
++#define RK3588_CPPC_MBOX_CHANNEL	1
++
++/*
++ * RK_SIP_CPPC_ENABLE arguments, from the normal-world firmware:
++ *   x1, x2  the vdd_cpu_big0_s0 and vdd_cpu_big1_s0 regulators, each
++ *           (I2C bus << 8) | 7-bit address of an RK8602/RK8603
++ *   x3      the RK806 regulator of vdd_cpu_lit_s0 (rk806.h MASTER_BUCKn)
++ * Returns 0 and the subspace's shared memory base, size and doorbell
++ * register in x1..x3, or an RK_SIP_E_* error.
++ */
++int rk3588_cppc_enable(uint32_t big0, uint32_t big1, uint32_t lit,
++		       uint64_t *base, uint64_t *size, uint64_t *doorbell);
++
++/*
++ * RK_SIP_CPPC_STATUS: doorbell interrupts taken, the doorbell probe
++ * (see rk3588_cppc.c) and Write << 32 | Read commands handled.
++ */
++int rk3588_cppc_status(uint64_t *irqs, uint64_t *probe, uint64_t *cmds);
++
++/* The poll timer interrupt (CPPC_POLL_IRQ): services a pending command. */
++void rk3588_cppc_poll_tick(void);
++#define RK3588_CPPC_POLL_IRQ	(32U + 289U)
++
++/* The doorbell interrupt: one PCC command. */
++void rk3588_cppc_doorbell(void);
++
++/* Board hook: set an RK806 regulator, serialised with every other user. */
++int rk3588_board_rk806_set_voltage(uint32_t reg_id, uint32_t microvolts);
++
++#endif /* RK3588_CPPC_H */
+diff --git a/plat/rockchip/rk3588/drivers/soc/soc.c b/plat/rockchip/rk3588/drivers/soc/soc.c
+index 0c7cf65..bdf224e 100644
+--- a/plat/rockchip/rk3588/drivers/soc/soc.c
++++ b/plat/rockchip/rk3588/drivers/soc/soc.c
+@@ -17,6 +17,10 @@
+ #include <lib/mmio.h>
+ #include <lib/xlat_tables/xlat_tables_compat.h>
+ #include <platform.h>
++
++#ifdef RK3588_CPPC
++#include <rk3588_cppc.h>
++#endif
+ #include <platform_def.h>
+ #include <pmu.h>
+ 
+@@ -37,7 +41,13 @@
+ const mmap_region_t plat_rk_mmap[] = {
+ 	MAP_REGION_FLAT(RK3588_DEV_RNG0_BASE, RK3588_DEV_RNG0_SIZE,
+ 			MT_DEVICE | MT_RW | MT_SECURE),
+-	MAP_REGION_FLAT(DDR_SHARE_MEM, DDR_SHARE_SIZE,
++	MAP_REGION_FLAT(DDR_SHARE_MEM, CPPC_PCC_PAGE_BASE - DDR_SHARE_MEM,
++			MT_DEVICE | MT_RW | MT_NS),
++	MAP_REGION_FLAT(CPPC_PCC_PAGE_BASE, CPPC_PCC_PAGE_SIZE,
++			MT_MEMORY | MT_RW | MT_NS),
++	MAP_REGION_FLAT(CPPC_PCC_PAGE_BASE + CPPC_PCC_PAGE_SIZE,
++			DDR_SHARE_MEM + DDR_SHARE_SIZE -
++			(CPPC_PCC_PAGE_BASE + CPPC_PCC_PAGE_SIZE),
+ 			MT_DEVICE | MT_RW | MT_NS),
+ 	/* UEFI variable store, read by the reset-time flush (plat_nvstore.c) */
+ 	MAP_REGION_FLAT(RK_NVSTORE_MAP_BASE, RK_NVSTORE_MAP_SIZE,
+@@ -120,6 +130,27 @@ static uint64_t scmi_mailbox_doorbell_handler(uint32_t id, uint32_t flags,
+ 			      0x1 << SCMI_MAILBOX_CHANNEL);
+ 	}
+ 
++#ifdef RK3588_CPPC
++	/* The CPPC poll timer (rk3588_cppc.c). */
++	if (intr == RK3588_CPPC_POLL_IRQ) {
++		rk3588_cppc_poll_tick();
++	}
++
++	/* Channel 1: the PCC doorbell of the CPPC subspace (rk3588_cppc.c). */
++#if RK3588_CPPC_TRACE
++	if ((intr == RK_IRQ_MAILBOX0_AP1) &&
++	    ((status & (0x1 << RK3588_CPPC_MBOX_CHANNEL)) == 0)) {
++		NOTICE("CPPC: SPI 62 with B2A status 0x%x\n", status);
++	}
++#endif
++	if ((intr == RK_IRQ_MAILBOX0_AP1) &&
++	    ((status & (0x1 << RK3588_CPPC_MBOX_CHANNEL)) != 0)) {
++		mmio_write_32(SCMI_MAILBOX_BASE + MAILBOX_B2A_STATUS,
++			      0x1 << RK3588_CPPC_MBOX_CHANNEL);
++		rk3588_cppc_doorbell();
++	}
++#endif
++
+ 	plat_ic_end_of_interrupt(irq);
+ 	return 0;
+ }
+diff --git a/plat/rockchip/rk3588/plat_sip_calls.c b/plat/rockchip/rk3588/plat_sip_calls.c
+index c6e676c..3a65b2f 100644
+--- a/plat/rockchip/rk3588/plat_sip_calls.c
++++ b/plat/rockchip/rk3588/plat_sip_calls.c
+@@ -14,6 +14,10 @@
+ #include "plat_nvstore.h"
+ #include "plat_sip_sdmmc.h"
+ 
++#ifdef RK3588_CPPC
++#include <rk3588_cppc.h>
++#endif
++
+ uintptr_t rockchip_plat_sip_handler(uint32_t smc_fid,
+ 				    u_register_t x1,
+ 				    u_register_t x2,
+@@ -57,6 +61,30 @@ uintptr_t rockchip_plat_sip_handler(uint32_t smc_fid,
+ 	case RK_SIP_NVSTORE_SET_EPOCH:
+ 		return rk_sip_nvstore_handler(smc_fid, x1, x2, x3, x4, handle);
+ 
++#ifdef RK3588_CPPC
++	case RK_SIP_CPPC_ENABLE: {
++		uint64_t base, size, doorbell;
++		int ret;
++
++		ret = rk3588_cppc_enable(x1, x2, x3, &base, &size, &doorbell);
++		if (ret != RK_SIP_E_SUCCESS) {
++			SMC_RET1(handle, ret);
++		}
++		SMC_RET4(handle, RK_SIP_E_SUCCESS, base, size, doorbell);
++	}
++
++	case RK_SIP_CPPC_STATUS: {
++		uint64_t irqs, probe, cmds;
++		int ret;
++
++		ret = rk3588_cppc_status(&irqs, &probe, &cmds);
++		if (ret != RK_SIP_E_SUCCESS) {
++			SMC_RET1(handle, ret);
++		}
++		SMC_RET4(handle, RK_SIP_E_SUCCESS, irqs, probe, cmds);
++	}
++#endif
++
+ 	default:
+ 		ERROR("%s: unhandled SMC (0x%x)\n", __func__, smc_fid);
+ 		SMC_RET1(handle, SMC_UNK);
+diff --git a/plat/rockchip/rk3588/rk3588_def.h b/plat/rockchip/rk3588/rk3588_def.h
+index 09b5d5c..cbb450b 100644
+--- a/plat/rockchip/rk3588/rk3588_def.h
++++ b/plat/rockchip/rk3588/rk3588_def.h
+@@ -170,6 +170,18 @@
+ #define	SCMI_SHARE_MEM_SIZE	SIZE_K(4)
+ 
+ #define SMT_BUFFER_BASE		SCMI_SHARE_MEM_BASE
++
++/*
++ * Page 14 of the share: the shared memory of the CPPC PCC subspace
++ * (drivers/cppc/rk3588_cppc.c).  Mapped as normal cacheable memory, not
++ * as a device like the rest: Windows' ACPI driver maps PCC shared memory
++ * cached (MmMapIoSpaceEx, PAGE_READWRITE), so only a cacheable mapping
++ * here is coherent with what the OS writes and reads.
++ */
++#define CPPC_PCC_PAGE_BASE	(SHARE_MEM_BASE + SIZE_K(56))
++/* Page 13: CPPC diagnostics (rk3588_cppc.c), device-mapped like the rest. */
++#define CPPC_DIAG_PAGE_BASE	(SHARE_MEM_BASE + SIZE_K(52))
++#define CPPC_PCC_PAGE_SIZE	SIZE_K(4)
+ #define SMT_BUFFER0_BASE	SMT_BUFFER_BASE
+ 
+ /**************************************************************************
+@@ -209,6 +221,7 @@
+ #define RK_IRQ_SEC_SGI_7		15
+ #define RK_IRQ_SEC_PHY_TIMER		29
+ #define RK_IRQ_MAILBOX0_AP0		93
++#define RK_IRQ_MAILBOX0_AP1		94
+ 
+ /*
+  * Define a list of Group 1 Secure and Group 0 interrupts as per GICv3
+@@ -224,6 +237,8 @@
+ 	INTR_PROP_DESC(RK_IRQ_SEC_SGI_6, GIC_HIGHEST_SEC_PRIORITY,	\
+ 		       INTR_GROUP0, GIC_INTR_CFG_LEVEL),		\
+ 	INTR_PROP_DESC(RK_IRQ_MAILBOX0_AP0, GIC_HIGHEST_SEC_PRIORITY,	\
++		       INTR_GROUP0, GIC_INTR_CFG_LEVEL),		\
++	INTR_PROP_DESC(RK_IRQ_MAILBOX0_AP1, GIC_HIGHEST_SEC_PRIORITY,	\
+ 		       INTR_GROUP0, GIC_INTR_CFG_LEVEL)
+ 
+ /******************************************************************************
+-- 
+2.43.0
+
