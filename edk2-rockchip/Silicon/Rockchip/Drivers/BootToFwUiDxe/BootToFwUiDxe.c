@@ -14,19 +14,14 @@
  *  option that was entered" (203, ERROR_ENVVAR_NOT_FOUND).  This driver
  *  creates it at boot, 0, NV+BS+RT, and logs both variables at ReadyToBoot.
  *
- *  What it cannot do on a board whose variable store is on the boot disk:
- *  keep a request the OS makes at runtime.  The OS's write only reaches the
- *  store's copy in DRAM (the disk is the OS's), the OS resets through PSCI,
- *  and the next boot loads the store from the disk again.  Carrying the
- *  request over the reset in a register did not work on the TaishanPi 4M:
- *  PMU0 GRF is cleared by TF-A's first global reset, and the PMU1 GRF OS
- *  registers, which that reset keeps, are all written again early in boot
- *  (before DXE, most likely by the DDR init, which leaves the DRAM size in
- *  OS_REG2..5): after the reset OS_REG0..7 read exactly their power-on
- *  values.  The ways left are in the commit that left this driver in this
- *  state: a reset that keeps a register (TF-A's second global reset) or a
- *  save of it before the DDR init, a mailbox in DRAM, or variables that an
- *  OS writes at runtime reaching the disk store.
+ *  On a board whose variable store is on the boot disk, the OS's write only
+ *  reaches the store's copy in DRAM (the disk is the OS's), and the OS
+ *  resets through PSCI.  On eMMC, TF-A writes that change to the disk in
+ *  the reset itself (RkFvbDxe/RkFvbRt.c, arm-trusted-firmware-patches/0010),
+ *  so the request reaches the next boot.  Registers cannot carry it on
+ *  RK3588: PMU0 GRF is cleared by TF-A's global reset and the PMU1 GRF OS
+ *  registers are written again by the DDR init.  On an SD card the request
+ *  is still lost.
  *
  *  Copyright (c) 2026, Ga Hing Woo <gahing@gahingwoo.com>
  *
