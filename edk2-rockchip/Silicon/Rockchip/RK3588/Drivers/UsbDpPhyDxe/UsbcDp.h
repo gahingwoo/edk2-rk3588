@@ -55,6 +55,15 @@ UsbDpPhyDpState (
   OUT UINT32  *DpRstn
   );
 
+/**
+  The DP controller of PHY Id left to an OS display driver: PD_VO0 on, its
+  clocks open, clk_aux16m at 16 MHz, its reset released (ExitBootServices).
+**/
+VOID
+UsbDpPhyDpControllerForOs (
+  IN UINT32  Id
+  );
+
 //
 // UsbcDp.c
 //

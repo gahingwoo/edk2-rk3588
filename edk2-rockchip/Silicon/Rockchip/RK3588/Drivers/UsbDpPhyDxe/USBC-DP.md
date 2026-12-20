@@ -15,7 +15,7 @@ on the 4M). Off: the PHY gets the fixed `PcdDp0LaneMux` as before.
 | Boot (UsbDpPhyDxe entry) | FUSB302 measures CC. A sink: VBUS on, PD 2.0 contract (5 V source, DFP), Discover Identity/SVIDs/Modes, Enter Mode, DP Status, DP Configure. Pin D if offered (2 DP lanes + USB3), else C or E (4 lanes, no USB3). PHY lanes, AUX polarity and SBU bias follow the orientation. HPD into DP0 from the GRF: the partner's HPD, else forced low. |
 | GOP (EndOfDxe) | DP0 is a normal connector. Detect needs HPD and an AUX answer; the EDID modes are capped to what the link carries. Connector Priority and Duplicate Output decide as for any connector (default order HDMI0, HDMI1, DP0). |
 | While UEFI runs | 200 ms poll. Plug-in: negotiated as at boot, PHY re-mapped, DP0 lit with the current GOP mode (`gRockchipDisplayHotplugEventGuid`). Partner HPD changes go to the GRF. Unplug: HPD low. |
-| ExitBootServices | Alt mode entered: FUSB302 left running (no reset), DP powered in the PHY, HPD forced high. Otherwise GRF HPD bits back to 00, an idle FUSB302 reset to power-on state. |
+| ExitBootServices | Alt mode entered: FUSB302 left running (no reset), DP powered in the PHY, HPD forced high, DP0 for the OS (PD_VO0 on, VO0/DP0 gates open, clk_aux16m_0 16 MHz, SRST_DP0 released). Otherwise GRF HPD bits back to 00, an idle FUSB302 reset to power-on state. |
 
 Nothing plugged in: the same PHY mapping and HPD as before (plus a ~30 ms CC
 probe). A USB disk: no PD answer, about 1 s of caps at boot, no VBUS cycle.
@@ -59,7 +59,7 @@ the OS: the alt mode is still entered at boot and kept at ExitBootServices.
 | DP lane enables, DP mux | PHY0 PMA 0xFED88288 bits 3:0, 7:4 | PMA 0x288 |
 | DP_INIT_RSTN | PMA 0xFED8838C bit 3 | same |
 | Lanes | 2 (pin D) or **4** (C, E) | always 2 |
-| Controller | DP0 0xFDE50000 (DW DP, `rockchip,rk3588-dp`), PD_VO0, quad pixel mode | DP0 0x27E40000, PD_VO1, dual pixel |
+| Controller | DP0 0xFDE50000 (DW DP, `rockchip,rk3588-dp`), PD_VO0 on (repair status 0x290 bit 17), CLKGATE_CON55 bits 0 1 3 5 10 and CON56 bits 2 4 8 open, CLKSEL_CON117 [7:0] 74, quad pixel mode | DP0 0x27E40000, PD_VO1, dual pixel |
 | CRTC | UEFI drives every output from **VP2** (V0PLL). DP the GOP screen: VP2 to DP0. HDMI boot: VP2 to HDMI0, DP0 unclaimed | DP on VP1 (VPLL) |
 
 Without the alt mode the GRF HPD bits are 00 at ExitBootServices, so `11`

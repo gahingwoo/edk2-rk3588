@@ -1470,6 +1470,107 @@ UsbDpPhyDpState (
 	return TRUE;
 }
 
+/*
+ * The DP controller of USBDP PHY Id (DP0 for PHY0, DP1 for PHY1) left to an
+ * OS display driver at ExitBootServices, when the alt mode is kept: an ACPI
+ * OS has no power domain or clock driver for it. Mainline Linux:
+ *  - pm-domains.c rk3588_pm_domains[RK3588_PD_VO0] = DOMAIN_RK3588("vo0",
+ *    0x4, BIT(2), 0, 0x0, BIT(26), BIT(17), 0x0, BIT(15), BIT(15), ...) and
+ *    rk3588_pmu: rockchip_pd_power(on) = power bit cleared, memory reset
+ *    (mem_status_mask), repair status, idle request released.
+ *  - clk-rk3588.c: aclk/hclk/pclk_vo0_root, hclk_vo0, pclk_vo0grf
+ *    (CLKGATE_CON(55) bits 0 1 3 5 10), clk_aux16m_N (CON(56) bit 2 + N,
+ *    CLKSEL_CON(117) [7:0] / [15:8], gpll / (div + 1)), pclk_dpN (bit 4 + N),
+ *    clk_dpN (bit 8 + N); rst-rk3588.c SRST_DPN (SOFTRST_CON(56) bit 8 + N).
+ *  - rk3588-base.dtsi dp0/dp1: assigned-clock-rates 16 MHz for aux.
+ * The OS driver (wddm-mali docs/USBC-DP.md) reads PD_VO0 from the repair
+ * status and does not touch the PMU.
+ */
+#define PMU_PWR_OFFSET            0x14C
+#define PMU_REQ_OFFSET            0x10C
+#define PMU_ACK_OFFSET            0x118
+#define PMU_IDLE_OFFSET           0x120
+#define PMU_MEM_PWR_OFFSET        0x1A0
+#define PMU_CHAIN_STATUS_OFFSET   0x1F0
+#define PMU_MEM_STATUS_OFFSET     0x1F8
+#define PMU_REPAIR_STATUS_OFFSET  0x290
+#define PD_VO0_P_OFFSET           0x4
+#define PD_VO0_PWR                BIT2
+#define PD_VO0_MEM                BIT26
+#define PD_VO0_REPAIR             BIT17
+#define PD_VO0_REQ                BIT15
+#define DP_CRU_GATE(x)            ((x) * 4 + 0x800)
+#define DP_CRU_CLKSEL(x)          ((x) * 4 + 0x300)
+#define DP_CRU_SOFTRST(x)         ((x) * 4 + 0xA00)
+
+STATIC
+BOOLEAN
+DpPmuPoll (
+	IN UINT32	Offset,
+	IN UINT32	Mask,
+	IN UINT32	Expected
+	)
+{
+	UINT32 Us;
+
+	for (Us = 0; Us < 10000; Us++) {
+		if ((MmioRead32 (SYS_PMU_BASE + Offset) & Mask) == Expected)
+			return TRUE;
+		MicroSecondDelay (1);
+	}
+
+	return FALSE;
+}
+
+VOID
+UsbDpPhyDpControllerForOs (
+	IN UINT32	Id
+	)
+{
+	UINT32 Before, Div, Gpll, Pll0, Pll1;
+
+	if (Id > 1)
+		return;
+
+	Before = MmioRead32 (SYS_PMU_BASE + PMU_REPAIR_STATUS_OFFSET);
+	MmioWrite32 (CRU_BASE + DP_CRU_GATE (55), (BIT0 | BIT1 | BIT3 | BIT5 | BIT10) << 16);
+	if ((Before & PD_VO0_REPAIR) == 0) {
+		MmioWrite32 (SYS_PMU_BASE + PMU_PWR_OFFSET + PD_VO0_P_OFFSET, PD_VO0_PWR << 16);
+		if (DpPmuPoll (PMU_CHAIN_STATUS_OFFSET, PD_VO0_MEM, PD_VO0_MEM)) {
+			MicroSecondDelay (20);
+			MmioWrite32 (SYS_PMU_BASE + PMU_MEM_PWR_OFFSET + PD_VO0_P_OFFSET, PD_VO0_PWR | (PD_VO0_PWR << 16));
+			DpPmuPoll (PMU_MEM_STATUS_OFFSET, PD_VO0_MEM, 0);
+			MmioWrite32 (SYS_PMU_BASE + PMU_MEM_PWR_OFFSET + PD_VO0_P_OFFSET, PD_VO0_PWR << 16);
+			DpPmuPoll (PMU_MEM_STATUS_OFFSET, PD_VO0_MEM, PD_VO0_MEM);
+		}
+		if (!DpPmuPoll (PMU_REPAIR_STATUS_OFFSET, PD_VO0_REPAIR, PD_VO0_REPAIR)) {
+			DEBUG ((DEBUG_ERROR, "UsbcDp: PD_VO0 did not power on, repair 0x%x\n",
+				MmioRead32 (SYS_PMU_BASE + PMU_REPAIR_STATUS_OFFSET)));
+			return;
+		}
+	}
+	MmioWrite32 (SYS_PMU_BASE + PMU_REQ_OFFSET, PD_VO0_REQ << 16);
+	DpPmuPoll (PMU_ACK_OFFSET, PD_VO0_REQ, 0);
+	DpPmuPoll (PMU_IDLE_OFFSET, PD_VO0_REQ, 0);
+
+	MmioWrite32 (CRU_BASE + DP_CRU_GATE (56), ((BIT2 | BIT4 | BIT8) << Id) << 16);
+	// GPLL from PLL_CON(112..113) (pll_rk3588: 24 MHz * m / p >> s), in kHz
+	Pll0 = MmioRead32 (CRU_BASE + 0x1C0);
+	Pll1 = MmioRead32 (CRU_BASE + 0x1C4);
+	Gpll = ((Pll1 & 0x3F) != 0) ? ((24000 * (Pll0 & 0x3FF) / (Pll1 & 0x3F)) >> ((Pll1 >> 6) & 7)) : 0;
+	if (Gpll < 100000)
+		Gpll = 1188000;
+	Div = (Gpll + 16000 - 1) / 16000 - 1;
+	MmioWrite32 (CRU_BASE + DP_CRU_CLKSEL (117), (0xFFU << (16 + 8 * Id)) | (Div << (8 * Id)));
+	MmioWrite32 (CRU_BASE + DP_CRU_SOFTRST (56), (BIT8 << Id) << 16);
+
+	DEBUG ((DEBUG_INFO, "UsbcDp: DP%u for the OS: PD_VO0 repair 0x%x -> 0x%x, idle 0x%x, gate55 0x%x gate56 0x%x clksel117 0x%x\n",
+		Id, Before, MmioRead32 (SYS_PMU_BASE + PMU_REPAIR_STATUS_OFFSET),
+		MmioRead32 (SYS_PMU_BASE + PMU_IDLE_OFFSET),
+		MmioRead32 (CRU_BASE + DP_CRU_GATE (55)), MmioRead32 (CRU_BASE + DP_CRU_GATE (56)),
+		MmioRead32 (CRU_BASE + DP_CRU_CLKSEL (117))));
+}
+
 EFI_STATUS
 EFIAPI
 UsbDpPhyDxeInitialize (

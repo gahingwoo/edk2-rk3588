@@ -28,8 +28,9 @@
  *
  *  At ExitBootServices: with the alt mode entered, the FUSB302 is left
  *  as it is (no reset: that would end the PD contract), DP is powered in
- *  the PHY and HPD forced high, for an OS display driver (the RK3576
- *  contract, USBC-DP.md).  Otherwise the GRF HPD bits go back to their
+ *  the PHY, HPD forced high and the DP controller powered and clocked
+ *  (PD_VO0, its gates, aux clock, reset), for an OS display driver (the
+ *  RK3576 contract, USBC-DP.md).  Otherwise the GRF HPD bits go back to their
  *  reset value and an idle FUSB302 back to its power-on state.
  *
  *  Every wait is bounded; anything that fails leaves the port as plain USB
@@ -535,6 +536,7 @@ UsbcDpExitBootServices (
 
       UsbDpPhySetHpd (P->Id, USBDP_PHY_HPD_HIGH);
       P->Hpd = USBDP_PHY_HPD_HIGH;
+      UsbDpPhyDpControllerForOs (P->Id);
       LogPhy (P, "ExitBootServices, alt mode kept for the OS");
       break;
 
