@@ -179,7 +179,7 @@ index 000000000..d0001404c
 +};
 +
 +typedef struct rk_scmi_voltd {
-+	char name[SCMI_VOLTAGE_DOMAIN_NAME_LENGTH_MAX];
++	const char *name;
 +	uint32_t id;
 +	int32_t min_level;
 +	int32_t max_level;
