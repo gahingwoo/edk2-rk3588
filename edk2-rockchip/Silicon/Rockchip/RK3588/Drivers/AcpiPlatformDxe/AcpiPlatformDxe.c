@@ -137,6 +137,13 @@ AcpiDsdtFixupStatus (
     { "\\_SB.ATA0._STA", PcdGet32 (PcdComboPhy0Mode) == COMBO_PHY_MODE_SATA },
     { "\\_SB.ATA1._STA", PcdGet32 (PcdComboPhy1Mode) == COMBO_PHY_MODE_SATA },
     { "\\_SB.ATA2._STA", PcdGet32 (PcdComboPhy2Mode) == COMBO_PHY_MODE_SATA },
+
+    //
+    // The USB-C port controller for the OS (a board's PDC0 under its I2C
+    // bus, TaishanPi 4M: I2C1), only with "USB-C DisplayPort" on: off, the
+    // firmware never manages the port and the PHY keeps its fixed lanes.
+    //
+    { "\\_SB.I2C1.PDC0._STA", !FixedPcdGetBool (PcdUsbcDpSupported) || PcdGet8 (PcdUsbcDp) != 0 },
   };
 
   for (Index = 0; Index < ARRAY_SIZE (DevStatus); Index++) {

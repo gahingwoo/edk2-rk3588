@@ -90,6 +90,37 @@ DefinitionBlock ("Dsdt.aml", "DSDT", 2, "RKCP  ", "RK3588  ", 2)
     }
 
     //
+    // The USB-C port controller, FUSB302BMPX U57 at 0x22 on I2C1 (next to
+    // the RK8602 NPU regulator at 0x42), for woa-rockchip's rkusbcpd
+    // (RKCP0302): PD, DisplayPort Alt Mode and hot-plug under Windows.
+    // Pins as UsbcPortLib.c has them: INT_N (CC_INT_L) GPIO1_C4, the VBUS
+    // switch TYPE_C_PWR_EN GPIO2_C3, the SBU1/SBU2 AUX bias GPIO4_A0 and
+    // GPIO4_A1; keep the three GpioIo in this order, the driver takes them
+    // as VBUS, SBU1, SBU2.
+    //
+    // There only with "USB-C DisplayPort" on: AcpiPlatformDxe sets _STA to
+    // 0 otherwise. The firmware has no runtime part; the driver takes over
+    // what UsbcDp.c leaves at ExitBootServices (a reset chip, or a PD
+    // session with the alt mode entered, which it adopts with Soft_Reset).
+    //
+    Scope (I2C1) {
+      Device (PDC0) {
+        Name (_HID, "RKCP0302")
+        Name (_UID, 0)
+        Name (_STA, 0xF)
+        Name (_CRS, ResourceTemplate () {
+          I2cSerialBusV2 (0x0022, ControllerInitiated, 400000,
+                          AddressingMode7Bit, "\\_SB.I2C1",
+                          0x00, ResourceConsumer, , Exclusive,)
+          GpioInt (Edge, ActiveLow, Exclusive, PullUp, 0, "\\_SB.GPI1") { GPIO_PIN_PC4 }
+          GpioIo (Exclusive, PullNone, 0, 0, IoRestrictionOutputOnly, "\\_SB.GPI2") { GPIO_PIN_PC3 }
+          GpioIo (Exclusive, PullNone, 0, 0, IoRestrictionOutputOnly, "\\_SB.GPI4") { GPIO_PIN_PA0 }
+          GpioIo (Exclusive, PullNone, 0, 0, IoRestrictionOutputOnly, "\\_SB.GPI4") { GPIO_PIN_PA1 }
+        })
+      }
+    }
+
+    //
     // Goodix GT9271/GT911, the touch controller of LCKFB's 800x1280 MIPI DSI
     // screen, one per DSI connector: DSI1 on I2C5 (INT GPIO4_B4, RST
     // GPIO4_A2), DSI0 on I2C6 (INT GPIO3_C0, RST GPIO1_A7).  For
