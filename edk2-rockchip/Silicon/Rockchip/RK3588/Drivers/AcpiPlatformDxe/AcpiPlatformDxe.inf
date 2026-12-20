@@ -58,6 +58,7 @@
   gRK3588TokenSpaceGuid.PcdAcpiNpu
   gRK3588TokenSpaceGuid.PcdAcpiVdec
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfs
+  gRK3588TokenSpaceGuid.PcdUsbcDp
   gRockchipTokenSpaceGuid.PcdRk860xRegulatorAddresses
   gRockchipTokenSpaceGuid.PcdRk860xRegulatorBuses
   gRockchipTokenSpaceGuid.PcdRk860xRegulatorTags
@@ -75,6 +76,7 @@
   gRK3588TokenSpaceGuid.PcdTsadcTshutTemp
   gRK3588TokenSpaceGuid.PcdAcpiFanControlSupported
   gRK3588TokenSpaceGuid.PcdAcpiNpuSupported
+  gRK3588TokenSpaceGuid.PcdUsbcDpSupported
   gRK3588TokenSpaceGuid.PcdAcpiVdecSupported
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsSupported
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsLitRk806Id

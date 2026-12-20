@@ -29,8 +29,9 @@
  *  At ExitBootServices: with the alt mode entered, the FUSB302 is left
  *  as it is (no reset: that would end the PD contract), DP is powered in
  *  the PHY and HPD forced high, for an OS display driver (the RK3576
- *  contract, USBC-DP.md).  Otherwise the GRF HPD bits go back to their
- *  reset value and an idle FUSB302 back to its power-on state.
+ *  contract, USBC-DP.md); an OS port driver (rkusbcpd) adopts the PD
+ *  session.  Otherwise the GRF HPD bits go back to their reset value, an
+ *  idle FUSB302 back to its power-on state and VBUS off.
  *
  *  Every wait is bounded; anything that fails leaves the port as plain USB
  *  with the fixed mapping a board without this code would have.
@@ -295,6 +296,13 @@ GoIdle (
   DEBUG ((DEBUG_INFO, "UsbcDp: %a (%a), port idle\n", Why, StateName (P->State)));
   SetHpd (P, USBDP_PHY_HPD_LOW);
   SetSbu (P, FALSE);
+  //
+  // Our 5 V off once the sink is gone, so that a charger or a PC plugged
+  // in next meets no second source (mainline tcpm, SRC_UNATTACHED).
+  //
+  if (P->Port->VbusGet ()) {
+    P->Port->VbusSet (FALSE);
+  }
   P->State       = UsbcPortIdle;
   P->IgnoreLines = 0;
   P->GoneCount   = 0;
@@ -542,7 +550,16 @@ UsbcDpExitBootServices (
       UsbDpPhySetHpd (P->Id, USBDP_PHY_HPD_RELEASED);
       // As a board without this code leaves it: never written.
       Fusb302Reset (&P->Port->Fusb302);
-      DEBUG ((DEBUG_INFO, "UsbcDp: ExitBootServices: port idle, FUSB302 reset\n"));
+      //
+      // VBUS off too: the OS driver (woa-rockchip rkusbcpd, ACPI RKCP0302)
+      // starts from a reset chip and an unpowered port, and powers a sink
+      // it finds itself.
+      //
+      if (P->Port->VbusGet ()) {
+        P->Port->VbusSet (FALSE);
+      }
+
+      DEBUG ((DEBUG_INFO, "UsbcDp: ExitBootServices: port idle, FUSB302 reset, VBUS off\n"));
       break;
 
     default:

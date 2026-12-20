@@ -15,7 +15,7 @@ on the 4M). Off: the PHY gets the fixed `PcdDp0LaneMux` as before.
 | Boot (UsbDpPhyDxe entry) | FUSB302 measures CC. A sink: VBUS on, PD 2.0 contract (5 V source, DFP), Discover Identity/SVIDs/Modes, Enter Mode, DP Status, DP Configure. Pin D if offered (2 DP lanes + USB3), else C or E (4 lanes, no USB3). PHY lanes, AUX polarity and SBU bias follow the orientation. HPD into DP0 from the GRF: the partner's HPD, else forced low. |
 | GOP (EndOfDxe) | DP0 is a normal connector. Detect needs HPD and an AUX answer; the EDID modes are capped to what the link carries. Connector Priority and Duplicate Output decide as for any connector (default order HDMI0, HDMI1, DP0). |
 | While UEFI runs | 200 ms poll. Plug-in: negotiated as at boot, PHY re-mapped, DP0 lit with the current GOP mode (`gRockchipDisplayHotplugEventGuid`). Partner HPD changes go to the GRF. Unplug: HPD low. |
-| ExitBootServices | Alt mode entered: FUSB302 left running (no reset), DP powered in the PHY, HPD forced high. Otherwise GRF HPD bits back to 00, an idle FUSB302 reset to power-on state. |
+| ExitBootServices | Alt mode entered: FUSB302 left running (no reset), DP powered in the PHY, HPD forced high. Otherwise GRF HPD bits back to 00, an idle FUSB302 reset to power-on state, VBUS off. |
 
 Nothing plugged in: the same PHY mapping and HPD as before (plus a ~30 ms CC
 probe). A USB disk: no PD answer, about 1 s of caps at boot, no VBUS cycle.
@@ -82,8 +82,10 @@ for the `usbc-dp` design to carry over:
 
 ## Limits
 
-- A cable plugged in after ExitBootServices gets nothing (no Type-C driver
-  in Windows); hot-plug works in UEFI only.
+- Under Windows, hot-plug needs woa-rockchip's `rkusbcpd` (TaishanPi 4M:
+  ACPI `\_SB.I2C1.PDC0`, `RKCP0302`, present only with the option on). It
+  adopts the PD session left here with Soft_Reset. Without it a cable
+  plugged in after ExitBootServices gets nothing.
 - No GOP at boot (nothing detected and Force Output off): a hot-plugged
   monitor is not lit.
 - Hot-plug lights DP0 with the GOP's current mode; a mode the link cannot
