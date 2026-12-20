@@ -1,8 +1,9 @@
 /** @file
  *
- *  Power up the RK3588 video decoder cores (rkvdec0/1, VDPU381) for an OS
- *  driver that has no clock or power-domain framework (Windows,
- *  woa-rockchip drivers/video/vdpu383 built for the VDPU381).
+ *  Power up the RK3588 video decoder cores (rkvdec0/1, VDPU381) and the
+ *  AV1 decoder (av1d) for an OS driver that has no clock or power-domain
+ *  framework (Windows, woa-rockchip drivers/video/vdpu383, its VDPU381 and
+ *  VPU981 variants).
  *
  *  Runs once, at the first ReadyToBoot, only when the board sets
  *  PcdAcpiVdecSupported, "Video decoder (experimental)" is enabled in setup
@@ -63,11 +64,25 @@
  *
  *  Core 1 is powered too, for the dual-core stage; core 0 failing stops
  *  everything, core 1 failing only core 1 (the SSDT's _STA needs core 0).
- *  AV1 (PD_AV1, av1d) is not handled here yet.
+ *
+ *  The AV1 decoder (av1d, mainline rk3588-base.dtsi, clk-rk3588.c,
+ *  rst-rk3588.c, pm-domains.c):
+ *    clocks          ACLK_AV1 (aclk_av1_root: CLKSEL_CON(163) [6:5] mux
+ *                    gpll cpll aupll, [4:0] div), PCLK_AV1 (pclk_av1_root:
+ *                    [8:7] mux 200m 100m 50m 24m); assigned 400 MHz both
+ *    gates           CLKGATE_CON(68) bits 0-5 (aclk/pclk roots, _pre links,
+ *                    aclk_av1, pclk_av1)
+ *    resets          SOFTRST_CON(68) bits 1, 2, 4, 5
+ *    PD_AV1          pwr bit 12, mem status bit 20, repair bit 11, idle
+ *                    bit 9; a child of PD_VDPU
+ *  aclk from GPLL or CPLL at no more than 400 MHz (GPLL 1188 MHz: 396),
+ *  pclk 200 MHz (its fastest parent).  The AV1 decoder failing to power
+ *  leaves the VDPU381 cores as they are (its own device's _STA says so).
  *
  *  Afterwards, reads only: each core's function register 0 (the VDPU381
  *  version) and the status word of its two IOMMU instances (bit 0 =
- *  paging; 0, the reset state, is expected).
+ *  paging; 0, the reset state, is expected); the AV1 decoder's register 0
+ *  (its ID) and its IOMMU's control word (vsi-iommu, 0 expected).
  *
  *  THIS FILE HAS NOT BEEN RUN ON HARDWARE.
  *
@@ -115,6 +130,7 @@
 #define CORE_HZ     600000000U
 #define CABAC_HZ    600000000U
 #define HEVC_CA_HZ  1000000000U
+#define AV1_ACLK_HZ 400000000U
 
 /* rk3588-base.dtsi vdec0 / vdec1: link at +0x000, function at +0x100,
  * cache at +0x600, IOMMU instances at +0x700 and +0x740. */
@@ -123,6 +139,11 @@
 #define VDEC_FUNC_REG0    0x100
 #define VDEC_MMU0_STATUS  (0x700 + 0x04)
 #define VDEC_MMU1_STATUS  (0x740 + 0x04)
+
+/* av1d and av1d_mmu (vsi-iommu.c: control at 0x388) */
+#define AV1D_BASE         0xFDC70000UL
+#define AV1D_MMU_BASE     0xFDCA0000UL
+#define AV1D_MMU_CONTROL  0x388
 
 #define POLL_TIMEOUT_US  10000
 
@@ -137,6 +158,7 @@ typedef struct {
 STATIC CONST VDEC_DOMAIN  mVdpu    = { "vdpu", BIT10, BIT18, BIT9, BIT8 };
 STATIC CONST VDEC_DOMAIN  mRkvdec0 = { "rkvdec0", BIT8, BIT16, BIT7, BIT6 };
 STATIC CONST VDEC_DOMAIN  mRkvdec1 = { "rkvdec1", BIT9, BIT17, BIT8, BIT7 };
+STATIC CONST VDEC_DOMAIN  mAv1     = { "av1", BIT12, BIT20, BIT11, BIT9 };
 
 STATIC
 BOOLEAN
@@ -308,6 +330,34 @@ VdecSetClocks (
     ));
 }
 
+/* aclk_av1_root from GPLL or CPLL (at most 400 MHz), pclk_av1_root 200 MHz. */
+STATIC
+VOID
+VdecSetAv1Clocks (
+  VOID
+  )
+{
+  UINT32  Gpll;
+  UINT32  Cpll;
+  UINT32  Mux;
+  UINT32  Div;
+  UINT32  Aclk;
+
+  Gpll = HAL_CRU_ClkGetFreq (PLL_GPLL);
+  Cpll = HAL_CRU_ClkGetFreq (PLL_CPLL);
+  Aclk = VdecPick (Gpll, Cpll, AV1_ACLK_HZ, &Mux, &Div);
+
+  /* [6:5] aclk mux, [4:0] div, [8:7] pclk mux (0: clk_200m_src) */
+  MmioWrite32 (CRU_CLKSEL (163), (0x1FFU << 16) | (Mux << 5) | Div);
+
+  DEBUG ((
+    DEBUG_ERROR,
+    "RK3588Dxe: VDEC: av1 aclk %u Hz, pclk 200 MHz; CLKSEL_CON163=0x%08x\n",
+    Aclk,
+    MmioRead32 (CRU_CLKSEL (163))
+    ));
+}
+
 /* rockchip_pmu_set_idle_request(false). */
 STATIC
 BOOLEAN
@@ -430,13 +480,16 @@ VdecPowerOn (
 
   /* 1. Clocks: the rates first, then the gates. */
   VdecSetClocks ();
+  VdecSetAv1Clocks ();
   MmioWrite32 (CRU_GATE (44), (BIT0 | BIT1 | BIT2 | BIT5) << 16);
   MmioWrite32 (CRU_GATE (40), 0x3FFU << 16);
   MmioWrite32 (CRU_GATE (41), 0x1FFU << 16);
+  MmioWrite32 (CRU_GATE (68), 0x3FU << 16);
 
   /* 2. Resets released (their reset state; the write is for certainty). */
   MmioWrite32 (CRU_SOFTRST (40), 0x3FCU << 16);
   MmioWrite32 (CRU_SOFTRST (41), 0x1FCU << 16);
+  MmioWrite32 (CRU_SOFTRST (68), 0x36U << 16);
 
   /* 3. Domains, parent first. */
   if ((MmioRead32 (PMU_PWR_STATUS) & PD_VCODEC_PWR) != 0) {
@@ -464,5 +517,16 @@ VdecPowerOn (
     VdecLogCore (1, VDEC1_BASE);
   } else {
     DEBUG ((DEBUG_ERROR, "RK3588Dxe: VDEC: core 1 not powered; core 0 alone\n"));
+  }
+
+  if (VdecDomainOn (&mAv1)) {
+    DEBUG ((
+      DEBUG_ERROR,
+      "RK3588Dxe: VDEC: av1 id=0x%08x mmu control=0x%08x\n",
+      MmioRead32 (AV1D_BASE),
+      MmioRead32 (AV1D_MMU_BASE + AV1D_MMU_CONTROL)
+      ));
+  } else {
+    DEBUG ((DEBUG_ERROR, "RK3588Dxe: VDEC: av1 not powered; no AV1 decoder\n"));
   }
 }

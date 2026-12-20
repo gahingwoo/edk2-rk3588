@@ -1,8 +1,9 @@
 /** @file
  *
  *  Secondary System Description Table (SSDT): the RK3588 video decoder
- *  cores (rkvdec0/1, VDPU381) for the Windows driver in woa-rockchip
- *  (drivers/video/vdpu383, the VDPU381 variant).
+ *  cores (rkvdec0/1, VDPU381) and the AV1 decoder (av1d, a Verisilicon
+ *  block) for the Windows driver in woa-rockchip (drivers/video/vdpu383,
+ *  the VDPU381 and VPU981 variants).
  *
  *  Installed only when "Video decoder (experimental)" is enabled in setup
  *  (PcdAcpiVdec) on a board that sets PcdAcpiVdecSupported:
@@ -72,6 +73,33 @@
  *  write enable), so no other reset moves.
  *
  *  _CCA 0: the decoder is not cache coherent.
+ *
+ *  The AV1 decoder, \_SB.AV1D (_HID RKCP0981), from rk3588-base.dtsi:
+ *
+ *    av1d: video-codec@fdc70000 {
+ *      reg = <0x0 0xfdc70000 0x0 0x800>;
+ *      interrupts = <GIC_SPI 108 IRQ_TYPE_LEVEL_HIGH 0>;     GSIV 140
+ *      clocks = <&cru ACLK_AV1>, <&cru PCLK_AV1>;
+ *      power-domains = <&power RK3588_PD_AV1>;
+ *      resets = <&cru SRST_A_AV1>, <&cru SRST_P_AV1>,
+ *               <&cru SRST_A_AV1_BIU>, <&cru SRST_P_AV1_BIU>;
+ *    };
+ *    av1d_mmu: iommu@fdca0000 {
+ *      compatible = "rockchip,rk3588-av1-iommu", "verisilicon,iommu-1.2";
+ *      reg = <0x0 0xfdca0000 0x0 0x600>;
+ *      interrupts = <GIC_SPI 109 IRQ_TYPE_LEVEL_HIGH 0>;     GSIV 141
+ *    };
+ *
+ *  Resources: memory 0 the decoder (0x800), interrupt 0 the decoder,
+ *  interrupt 1 its IOMMU, memory 1 the IOMMU (0x600).  _STA reports it
+ *  while PD_VCODEC is on, PD_VDPU and PD_AV1 are on (PMU_REPAIR_STATUS
+ *  bits 9 and 11) and its clocks are ungated (CLKGATE_CON68 bits 0-5,
+ *  CON44 bits 0 and 2: aclk/hclk_vdpu_root, the parents of its _pre links).
+ *  CRST (0) resets it as \_SB.VDEC.CRST resets a core: bus idle request on
+ *  PD_AV1 (PMU_REQ bit 9), SOFTRST_CON68 bits 1, 2, 4, 5 (A_AV1_BIU,
+ *  A_AV1, P_AV1_BIU, P_AV1; rst-rk3588.c) asserted for 10 us and released,
+ *  idle request released; its IOMMU is reset with it.  Returns 0, 1 for an
+ *  argument other than 0, 2 when the bus did not go idle.
  *
  *  NOT RUN WITH ANY OPERATING SYSTEM.  It compiles.
  *
@@ -220,6 +248,91 @@ DefinitionBlock ("Vdec.aml", "SSDT", 2, "RKCP  ", "RKVDEC  ", 1)
         }
         Return (Buffer () { 0x00 })
       }
+    }
+
+    Device (AV1D) {
+      Name (_HID, "RKCP0981")
+      Name (_UID, 0)
+      Name (_CCA, 0)
+
+      // PMU_REQ, ACK, IDLE (0xFD8D8000 + 0x10C, 0x118, 0x120)
+      OperationRegion (PMUI, SystemMemory, 0xFD8D810C, 0x18)
+      Field (PMUI, DWordAcc, NoLock, WriteAsZeros) {
+        PREQ, 32,
+        Offset (0x0C),
+        PACK, 32,
+        Offset (0x14),
+        PIDL, 32
+      }
+      // PMU_PWR_STATUS.  Read only.
+      OperationRegion (PMUS, SystemMemory, 0xFD8D8180, 0x4)
+      Field (PMUS, DWordAcc, NoLock, Preserve) {
+        PSTA, 32
+      }
+      // PMU_REPAIR_STATUS.  Read only.
+      OperationRegion (PMUR, SystemMemory, 0xFD8D8290, 0x4)
+      Field (PMUR, DWordAcc, NoLock, Preserve) {
+        PREP, 32
+      }
+      // CRU_CLKGATE_CON44 and CON68 (0xFD7C0000 + 0x800 + n * 4).  Read only.
+      OperationRegion (CRG4, SystemMemory, 0xFD7C08B0, 0x4)
+      Field (CRG4, DWordAcc, NoLock, Preserve) {
+        GT44, 32
+      }
+      OperationRegion (CRG6, SystemMemory, 0xFD7C0910, 0x4)
+      Field (CRG6, DWordAcc, NoLock, Preserve) {
+        GT68, 32
+      }
+      // CRU_SOFTRST_CON68 (0xFD7C0000 + 0xA00 + 68 * 4).  Masked writes.
+      OperationRegion (CRR6, SystemMemory, 0xFD7C0B10, 0x4)
+      Field (CRR6, DWordAcc, NoLock, WriteAsZeros) {
+        SR68, 32
+      }
+
+      // Wait until (PACK & Arg0) and (PIDL & Arg0) both equal Arg1.
+      Method (WIDL, 2, Serialized) {
+        Local0 = 0
+        While (Local0 < 1000) {
+          If (((PACK & Arg0) == Arg1) && ((PIDL & Arg0) == Arg1)) {
+            Return (1)
+          }
+          Stall (10)
+          Local0++
+        }
+        Return (0)
+      }
+
+      Method (CRST, 1, Serialized) {
+        If (Arg0 != 0) {
+          Return (1)
+        }
+        PREQ = 0x02000200        // PD_AV1 idle request, bit 9
+        If (WIDL (0x200, 0x200) == 0) {
+          PREQ = 0x02000000
+          Return (2)
+        }
+        SR68 = 0x00360036        // SOFTRST_CON68 bits 1, 2, 4, 5
+        Stall (10)
+        SR68 = 0x00360000
+        PREQ = 0x02000000
+        WIDL (0x200, 0)
+        Return (0)
+      }
+
+      Method (_STA, 0, Serialized) {
+        If (((PSTA & 0x4) != 0) || ((PREP & 0xA00) != 0xA00) || ((GT68 & 0x3F) != 0) ||
+            ((GT44 & 0x5) != 0)) {
+          Return (0x0)
+        }
+        Return (0xF)
+      }
+
+      Name (_CRS, ResourceTemplate () {
+        Memory32Fixed (ReadWrite, 0xFDC70000, 0x800)
+        Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 140 }
+        Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { 141 }
+        Memory32Fixed (ReadWrite, 0xFDCA0000, 0x600)
+      })
     }
   }
 }
