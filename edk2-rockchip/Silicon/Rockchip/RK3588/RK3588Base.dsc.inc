@@ -270,6 +270,11 @@
   gRK3588TokenSpaceGuid.PcdAcpiFanControlDefault|0
 
   #
+  # USB-C DisplayPort (setup option "USB-C DisplayPort")
+  #
+  gRK3588TokenSpaceGuid.PcdUsbcDpDefault|0
+
+  #
   # NPU for an ACPI OS (setup option "NPU (experimental)")
   #
   gRK3588TokenSpaceGuid.PcdAcpiNpuSupported|FALSE
