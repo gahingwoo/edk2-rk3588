@@ -12,7 +12,9 @@ typedef UINT32 u32;
 typedef UINT64 u64;
 typedef unsigned int uint;
 typedef UINTN ulong;
-typedef BOOLEAN bool;
+#if !defined (__STDC_VERSION__) || (__STDC_VERSION__ < 202311L)
+typedef BOOLEAN bool;  // a keyword from C23 on (GCC 15's default)
+#endif
 
 #define true TRUE
 #define false FALSE
