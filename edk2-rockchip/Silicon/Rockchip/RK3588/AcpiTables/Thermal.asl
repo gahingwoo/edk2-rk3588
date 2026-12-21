@@ -57,6 +57,22 @@
  *  means this.  A data word above the table (396-511) is a real reading of
  *  125 C or more, as in mainline, and is above _CRT.
  *
+ *  Temperature sensor devices
+ *  --------------------------
+ *
+ *  TSN0..TSN6, _HID RKCP0E50, one per channel, for woa-rockchip's rktsadc
+ *  driver.  Hidden, and the zones as above, while TSDV is 0.  With "Thermal
+ *  Sensor Driver" enabled in setup (PcdAcpiThermalSensor) AcpiPlatformDxe
+ *  sets TSDV to 1 when Windows boots, and each zone then names its sensor
+ *  with _DSM function 2 and _DEP (Microsoft Learn, PC thermal management
+ *  design guide, "Temperature sensor", implementation 1; "Device-Specific
+ *  Method for Microsoft Thermal Extensions").  The driver reads the
+ *  temperature through RTMP, so the conversion and TBAD stay here.
+ *
+ *  A zone whose _DEP names a device without a driver does not start, and
+ *  then its _CRT does nothing.  So TSDV may only be 1 with rktsadc
+ *  installed; the hardware TSHUT works either way.
+ *
  *  Copyright (c) 2026, gahingwoo <gahing@gahingwoo.com>
  *
  *  SPDX-License-Identifier: BSD-2-Clause-Patent
@@ -121,11 +137,100 @@ Method (TSRD, 1, Serialized) {
   Return (TSCV (Local0))
 }
 
+// 1: the zones take their temperature from the rktsadc devices below; 0:
+// from _TMP.  Patched by AcpiPlatformDxe, which takes the first match: keep
+// it a plain Name, before every use, since a short "If (TSDV)" can encode as
+// the same bytes.
+Name (TSDV, 0)
+
+Device (TSN0) {
+  Name (_HID, "RKCP0E50")
+  Name (_UID, 0)
+  Method (_STA, 0, NotSerialized) {
+    If (TSDV) { Return (0xF) }
+    Return (0)
+  }
+  Method (RTMP, 0, NotSerialized) { Return (TSRD (0)) }
+}
+
+Device (TSN1) {
+  Name (_HID, "RKCP0E50")
+  Name (_UID, 1)
+  Method (_STA, 0, NotSerialized) {
+    If (TSDV) { Return (0xF) }
+    Return (0)
+  }
+  Method (RTMP, 0, NotSerialized) { Return (TSRD (1)) }
+}
+
+Device (TSN2) {
+  Name (_HID, "RKCP0E50")
+  Name (_UID, 2)
+  Method (_STA, 0, NotSerialized) {
+    If (TSDV) { Return (0xF) }
+    Return (0)
+  }
+  Method (RTMP, 0, NotSerialized) { Return (TSRD (2)) }
+}
+
+Device (TSN3) {
+  Name (_HID, "RKCP0E50")
+  Name (_UID, 3)
+  Method (_STA, 0, NotSerialized) {
+    If (TSDV) { Return (0xF) }
+    Return (0)
+  }
+  Method (RTMP, 0, NotSerialized) { Return (TSRD (3)) }
+}
+
+Device (TSN4) {
+  Name (_HID, "RKCP0E50")
+  Name (_UID, 4)
+  Method (_STA, 0, NotSerialized) {
+    If (TSDV) { Return (0xF) }
+    Return (0)
+  }
+  Method (RTMP, 0, NotSerialized) { Return (TSRD (4)) }
+}
+
+Device (TSN5) {
+  Name (_HID, "RKCP0E50")
+  Name (_UID, 5)
+  Method (_STA, 0, NotSerialized) {
+    If (TSDV) { Return (0xF) }
+    Return (0)
+  }
+  Method (RTMP, 0, NotSerialized) { Return (TSRD (5)) }
+}
+
+Device (TSN6) {
+  Name (_HID, "RKCP0E50")
+  Name (_UID, 6)
+  Method (_STA, 0, NotSerialized) {
+    If (TSDV) { Return (0xF) }
+    Return (0)
+  }
+  Method (RTMP, 0, NotSerialized) { Return (TSRD (6)) }
+}
+
 ThermalZone (TZ00) {
   Name (_STR, Unicode ("SoC top (TSADC 0)"))
   Name (_TZP, 50)     // poll every 5.0 s
   Method (_CRT, 0, NotSerialized) { Return (TCRT) }
   Method (_TMP, 0, NotSerialized) { Return (TSRD (0)) }
+  Method (_DEP, 0, NotSerialized) {
+    If (TSDV) { Return (Package () { \_SB.TSN0 }) }
+    Return (Package () { })
+  }
+  Method (_DSM, 4, Serialized) {
+    If (TSDV && (Arg0 == ToUUID ("14d399cd-7a27-4b18-8fb4-7cb7b9f4e500"))) {
+      Switch (ToInteger (Arg2)) {
+        Case (0) { Return (Buffer () { 0x05 }) }   // functions 0 and 2
+        Case (2) { Return ("\\_SB.TSN0") }         // the zone's sensor
+      }
+    }
+    Return (Buffer () { 0x00 })
+  }
 }
 
 ThermalZone (TZ01) {
@@ -133,6 +238,19 @@ ThermalZone (TZ01) {
   Name (_TZP, 50)
   Method (_CRT, 0, NotSerialized) { Return (TCRT) }
   Method (_TMP, 0, NotSerialized) { Return (TSRD (1)) }
+  Method (_DEP, 0, NotSerialized) {
+    If (TSDV) { Return (Package () { \_SB.TSN1 }) }
+    Return (Package () { })
+  }
+  Method (_DSM, 4, Serialized) {
+    If (TSDV && (Arg0 == ToUUID ("14d399cd-7a27-4b18-8fb4-7cb7b9f4e500"))) {
+      Switch (ToInteger (Arg2)) {
+        Case (0) { Return (Buffer () { 0x05 }) }   // functions 0 and 2
+        Case (2) { Return ("\\_SB.TSN1") }         // the zone's sensor
+      }
+    }
+    Return (Buffer () { 0x00 })
+  }
 }
 
 ThermalZone (TZ02) {
@@ -140,6 +258,19 @@ ThermalZone (TZ02) {
   Name (_TZP, 50)
   Method (_CRT, 0, NotSerialized) { Return (TCRT) }
   Method (_TMP, 0, NotSerialized) { Return (TSRD (2)) }
+  Method (_DEP, 0, NotSerialized) {
+    If (TSDV) { Return (Package () { \_SB.TSN2 }) }
+    Return (Package () { })
+  }
+  Method (_DSM, 4, Serialized) {
+    If (TSDV && (Arg0 == ToUUID ("14d399cd-7a27-4b18-8fb4-7cb7b9f4e500"))) {
+      Switch (ToInteger (Arg2)) {
+        Case (0) { Return (Buffer () { 0x05 }) }   // functions 0 and 2
+        Case (2) { Return ("\\_SB.TSN2") }         // the zone's sensor
+      }
+    }
+    Return (Buffer () { 0x00 })
+  }
 }
 
 ThermalZone (TZ03) {
@@ -147,6 +278,19 @@ ThermalZone (TZ03) {
   Name (_TZP, 50)
   Method (_CRT, 0, NotSerialized) { Return (TCRT) }
   Method (_TMP, 0, NotSerialized) { Return (TSRD (3)) }
+  Method (_DEP, 0, NotSerialized) {
+    If (TSDV) { Return (Package () { \_SB.TSN3 }) }
+    Return (Package () { })
+  }
+  Method (_DSM, 4, Serialized) {
+    If (TSDV && (Arg0 == ToUUID ("14d399cd-7a27-4b18-8fb4-7cb7b9f4e500"))) {
+      Switch (ToInteger (Arg2)) {
+        Case (0) { Return (Buffer () { 0x05 }) }   // functions 0 and 2
+        Case (2) { Return ("\\_SB.TSN3") }         // the zone's sensor
+      }
+    }
+    Return (Buffer () { 0x00 })
+  }
 }
 
 ThermalZone (TZ04) {
@@ -154,6 +298,19 @@ ThermalZone (TZ04) {
   Name (_TZP, 50)
   Method (_CRT, 0, NotSerialized) { Return (TCRT) }
   Method (_TMP, 0, NotSerialized) { Return (TSRD (4)) }
+  Method (_DEP, 0, NotSerialized) {
+    If (TSDV) { Return (Package () { \_SB.TSN4 }) }
+    Return (Package () { })
+  }
+  Method (_DSM, 4, Serialized) {
+    If (TSDV && (Arg0 == ToUUID ("14d399cd-7a27-4b18-8fb4-7cb7b9f4e500"))) {
+      Switch (ToInteger (Arg2)) {
+        Case (0) { Return (Buffer () { 0x05 }) }   // functions 0 and 2
+        Case (2) { Return ("\\_SB.TSN4") }         // the zone's sensor
+      }
+    }
+    Return (Buffer () { 0x00 })
+  }
 }
 
 ThermalZone (TZ05) {
@@ -161,6 +318,19 @@ ThermalZone (TZ05) {
   Name (_TZP, 50)
   Method (_CRT, 0, NotSerialized) { Return (TCRT) }
   Method (_TMP, 0, NotSerialized) { Return (TSRD (5)) }
+  Method (_DEP, 0, NotSerialized) {
+    If (TSDV) { Return (Package () { \_SB.TSN5 }) }
+    Return (Package () { })
+  }
+  Method (_DSM, 4, Serialized) {
+    If (TSDV && (Arg0 == ToUUID ("14d399cd-7a27-4b18-8fb4-7cb7b9f4e500"))) {
+      Switch (ToInteger (Arg2)) {
+        Case (0) { Return (Buffer () { 0x05 }) }   // functions 0 and 2
+        Case (2) { Return ("\\_SB.TSN5") }         // the zone's sensor
+      }
+    }
+    Return (Buffer () { 0x00 })
+  }
 }
 
 ThermalZone (TZ06) {
@@ -168,4 +338,17 @@ ThermalZone (TZ06) {
   Name (_TZP, 50)
   Method (_CRT, 0, NotSerialized) { Return (TCRT) }
   Method (_TMP, 0, NotSerialized) { Return (TSRD (6)) }
+  Method (_DEP, 0, NotSerialized) {
+    If (TSDV) { Return (Package () { \_SB.TSN6 }) }
+    Return (Package () { })
+  }
+  Method (_DSM, 4, Serialized) {
+    If (TSDV && (Arg0 == ToUUID ("14d399cd-7a27-4b18-8fb4-7cb7b9f4e500"))) {
+      Switch (ToInteger (Arg2)) {
+        Case (0) { Return (Buffer () { 0x05 }) }   // functions 0 and 2
+        Case (2) { Return ("\\_SB.TSN6") }         // the zone's sensor
+      }
+    }
+    Return (Buffer () { 0x00 })
+  }
 }

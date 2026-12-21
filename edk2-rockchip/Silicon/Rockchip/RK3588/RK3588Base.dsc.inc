@@ -293,6 +293,13 @@
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsDefault|0
 
   #
+  # Temperature sensor devices for an ACPI OS (setup option "Thermal Sensor
+  # Driver")
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiThermalSensorSupported|FALSE
+  gRK3588TokenSpaceGuid.PcdAcpiThermalSensorDefault|0
+
+  #
   # PCIe/SATA/USB Combo PIPE PHY support flags and default values
   #
   gRK3588TokenSpaceGuid.PcdComboPhy0Switchable|FALSE
@@ -439,6 +446,11 @@
   # CPU frequency scaling
   #
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfs|L"AcpiCpuDvfs"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsDefault
+
+  #
+  # Temperature sensor devices
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiThermalSensor|L"AcpiThermalSensor"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdAcpiThermalSensorDefault
 
   #
   # USB/DP PHY

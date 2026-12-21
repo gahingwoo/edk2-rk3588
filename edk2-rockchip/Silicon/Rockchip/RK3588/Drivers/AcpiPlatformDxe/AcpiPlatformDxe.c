@@ -764,6 +764,10 @@ AcpiFixupPcieEcam (
 // the TSADC, and the clock, reset and AUTO_EN bits below are the ones it
 // sets (mainline clk-rk3588.c, rst-rk3588.c, rockchip_thermal.c).
 //
+// TSDV hands the zones to the temperature sensor driver, only for Windows and
+// only with "Thermal Sensor Driver" on: a zone that depends on a device
+// without a driver does not start and loses its _CRT.
+//
 #define TSADC_CRU_CLKGATE_CON12  0xFD7C0830
 #define TSADC_CRU_SOFTRST_CON12  0xFD7C0A30
 #define  TSADC_CRU_BITS          (BIT0 | BIT1)    // PCLK_TSADC, CLK_TSADC
@@ -773,7 +777,7 @@ AcpiFixupPcieEcam (
 STATIC
 VOID
 AcpiFixupThermal (
-  VOID
+  IN EXIT_BOOT_SERVICES_OS_TYPE  OsType
   )
 {
   BOOLEAN  Sampling;
@@ -793,6 +797,13 @@ AcpiFixupThermal (
   TshutTemp = FixedPcdGet32 (PcdTsadcTshutTemp);
   if (TshutTemp > 5000) {
     AcpiUpdateSdtNameInteger (mDsdtTable, "TCRT", 2732 + (TshutTemp - 5000) / 100);
+  }
+
+  if (FixedPcdGetBool (PcdAcpiThermalSensorSupported) && (PcdGet8 (PcdAcpiThermalSensor) != 0) &&
+      (OsType == ExitBootServicesOsWindows) &&
+      (AcpiUpdateSdtNameInteger (mDsdtTable, "TSDV", 1) == EFI_SUCCESS))
+  {
+    DEBUG ((DEBUG_INFO, "AcpiPlatform: TSDV = 1, thermal zones read through the sensor driver\n"));
   }
 
   DEBUG ((DEBUG_INFO, "AcpiPlatform: thermal zones %a\n", Sampling ? "read the TSADC" : "off (TSADC not sampling)"));
@@ -903,7 +914,7 @@ AcpiPlatformExitBootServicesOsHandler (
 
   AcpiFixupPcieEcam (OsType);
 
-  AcpiFixupThermal ();
+  AcpiFixupThermal (OsType);
 
   AcpiPublishBacklight ();
 

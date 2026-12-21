@@ -216,6 +216,11 @@ formset
 
     efivarstore UINT8,
       attribute = EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS | EFI_VARIABLE_NON_VOLATILE,
+      name  = AcpiThermalSensor,
+      guid  = RK3588DXE_FORMSET_GUID;
+
+    efivarstore UINT8,
+      attribute = EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS | EFI_VARIABLE_NON_VOLATILE,
       name  = NvStoreFlush,
       guid  = RK3588DXE_FORMSET_GUID;
 
@@ -929,6 +934,17 @@ formset
             help        = STRING_TOKEN(STR_ACPI_CPU_DVFS_HELP),
             flags       = NUMERIC_SIZE_1 | INTERACTIVE | RESET_REQUIRED,
             default     = FixedPcdGet8 (PcdAcpiCpuDvfsDefault),
+            option text = STRING_TOKEN(STR_DISABLED), value = 0, flags = 0;
+            option text = STRING_TOKEN(STR_ENABLED),  value = 1, flags = 0;
+          endoneof;
+#endif
+
+#if FixedPcdGetBool (PcdAcpiThermalSensorSupported)
+          oneof varid = AcpiThermalSensor,
+            prompt      = STRING_TOKEN(STR_ACPI_THERMAL_SENSOR_PROMPT),
+            help        = STRING_TOKEN(STR_ACPI_THERMAL_SENSOR_HELP),
+            flags       = NUMERIC_SIZE_1 | INTERACTIVE | RESET_REQUIRED,
+            default     = FixedPcdGet8 (PcdAcpiThermalSensorDefault),
             option text = STRING_TOKEN(STR_DISABLED), value = 0, flags = 0;
             option text = STRING_TOKEN(STR_ENABLED),  value = 1, flags = 0;
           endoneof;

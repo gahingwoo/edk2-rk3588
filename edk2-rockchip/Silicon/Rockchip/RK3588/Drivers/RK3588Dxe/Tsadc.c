@@ -28,7 +28,9 @@
 #include <Library/IoLib.h>
 #include <Library/PcdLib.h>
 #include <Library/TimerLib.h>
+#include <Library/UefiRuntimeServicesTableLib.h>
 
+#include "RK3588DxeFormSetGuid.h"
 #include "Tsadc.h"
 
 #define TSADC_BASE                   0xFEC00000
@@ -459,4 +461,29 @@ TsadcInit (
     MmioRead32 (TSADC_HIGHT_TSHUT_DEBOUNCE),
     MmioRead32 (CRU_GLB_RST_CON)
     ));
+}
+
+//
+// "Thermal Sensor Driver" (PcdAcpiThermalSensor): AcpiPlatformDxe reads it to
+// decide whether Windows reads the thermal zones through the rktsadc driver
+// (AcpiTables/Thermal.asl, TSDV).
+//
+VOID
+EFIAPI
+SetupThermalVariables (
+  VOID
+  )
+{
+  EFI_STATUS  Status;
+  UINTN       Size;
+  UINT8       Var8;
+
+  if (FixedPcdGetBool (PcdAcpiThermalSensorSupported)) {
+    Size   = sizeof (Var8);
+    Status = gRT->GetVariable (L"AcpiThermalSensor", &gRK3588DxeFormSetGuid, NULL, &Size, &Var8);
+    if (EFI_ERROR (Status) || (Var8 > 1)) {
+      Status = PcdSet8S (PcdAcpiThermalSensor, FixedPcdGet8 (PcdAcpiThermalSensorDefault));
+      ASSERT_EFI_ERROR (Status);
+    }
+  }
 }

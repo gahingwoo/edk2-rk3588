@@ -186,6 +186,14 @@
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsDefault|0
 
   #
+  # Temperature sensor devices for woa-rockchip's rktsadc driver: "Thermal
+  # Sensor Driver". Off by default: without the driver, on, the thermal
+  # zones do not start and Windows loses its 105 C shutdown.
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiThermalSensorSupported|TRUE
+  gRK3588TokenSpaceGuid.PcdAcpiThermalSensorDefault|0
+
+  #
   # Audio amplifier enables (RockchipPlatformLib.c): BIT0 speaker
   # (GPIO4_PB2, also CAN1 RX), BIT1 headphone (GPIO1_PD5). Off until a
   # board test with the jumper in each position says what is safe; try

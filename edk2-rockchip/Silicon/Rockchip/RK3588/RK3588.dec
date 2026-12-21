@@ -144,6 +144,16 @@
   # the RKCPPC SSDT. For bring-up only.
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsDiag|FALSE|BOOLEAN|0x0001090C
 
+  # Temperature sensor devices for an ACPI OS (AcpiTables/Thermal.asl TSN0
+  # to TSN6, woa-rockchip's rktsadc driver): a board that includes
+  # Thermal.asl and sets PcdAcpiThermalSensorSupported gets "Thermal Sensor
+  # Driver" (PcdAcpiThermalSensor, default PcdAcpiThermalSensorDefault). On,
+  # AcpiPlatformDxe tells Windows to read the thermal zones through that
+  # driver; without the driver installed the zones do not start then. Off,
+  # the zones keep _TMP. Keep the default 0.
+  gRK3588TokenSpaceGuid.PcdAcpiThermalSensorSupported|FALSE|BOOLEAN|0x0001090D
+  gRK3588TokenSpaceGuid.PcdAcpiThermalSensorDefault|0|UINT8|0x0001090E
+
   # Audio amplifier enables the board library drives high at boot, for an
   # OS whose audio driver does not drive them. Bits are board-defined;
   # 0 leaves every pin alone.
@@ -230,6 +240,8 @@
   gRK3588TokenSpaceGuid.PcdAcpiVdec|0|UINT8|0x00000902
 
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfs|0|UINT8|0x00000903
+
+  gRK3588TokenSpaceGuid.PcdAcpiThermalSensor|0|UINT8|0x00000904
 
   gRK3588TokenSpaceGuid.PcdUsbDpPhy0Usb3State|0|UINT32|0x00000501
   gRK3588TokenSpaceGuid.PcdUsbDpPhy1Usb3State|0|UINT32|0x00000502

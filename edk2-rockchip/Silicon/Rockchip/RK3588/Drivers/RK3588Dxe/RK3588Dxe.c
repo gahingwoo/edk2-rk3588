@@ -341,6 +341,7 @@ SetupVariables (
   SetupDisplayVariables ();
   SetupNpuVariables ();
   SetupVdecVariables ();
+  SetupThermalVariables ();
   SetupDefaultBootOsVariables ();
   SetupNvStoreFlushVariables ();
 

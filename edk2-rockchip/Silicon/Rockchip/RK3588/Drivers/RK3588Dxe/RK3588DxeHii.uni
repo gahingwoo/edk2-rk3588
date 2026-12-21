@@ -263,6 +263,10 @@
 #string STR_ACPI_CPU_DVFS_HELP                             #language en-US "Disabled - the CPU clusters stay at the clocks set under CPU Performance.\n\n"
                                                                            "Enabled - the OS sets each cluster's clock through ACPI CPPC, from 1008 to 1800 MHz (A55) and 1200 to 2400 MHz (A76), and the firmware (BL31) sets the matching voltage, never above 0.95 V (A55) or 1.0 V (A76). Also gives the OS a WFI idle state and cools the cores above 85 C. Only in ACPI mode. Linux with a device tree is not affected."
 
+#string STR_ACPI_THERMAL_SENSOR_PROMPT                     #language en-US "Thermal Sensor Driver"
+#string STR_ACPI_THERMAL_SENSOR_HELP                       #language en-US "Disabled - Windows reads the temperatures itself.\n\n"
+                                                                           "Enabled - Windows reads them through the rktsadc driver (woa-rockchip). Enable it only after that driver is installed: without it, Windows does not start the thermal zones and does not shut down at 105 C; the hardware reset at 110 C still works. Disable it before you reinstall Windows. Only for Windows."
+
 #string STR_CONFIG_TABLE_FDT_SUBTITLE                      #language en-US "Device Tree Configuration"
 
 #string STR_FDT_COMPAT_MODE_PROMPT                         #language en-US "Compatibility Mode"
@@ -634,6 +638,9 @@
 #string STR_ACPI_CPU_DVFS_PROMPT                           #language zh-Hans "CPU \wide频率调节\narrow"
 #string STR_ACPI_CPU_DVFS_HELP                             #language zh-Hans "\wide禁用\narrow - CPU \wide各簇保持在\narrow CPU \wide性能中设置的频率。\narrow\n\n"
                                                                              "\wide启用\narrow - \wide操作系统通过\narrow ACPI CPPC \wide设置各簇频率，\narrow A55 1008 \wide至\narrow 1800 MHz\wide，\narrow A76 1200 \wide至\narrow 2400 MHz\wide，固件（\narrowBL31\wide）设置对应电压，不超过\narrow 0.95 V\wide（\narrowA55\wide）和\narrow 1.0 V\wide（\narrowA76\wide）。同时向操作系统提供\narrow WFI \wide空闲状态，并在\narrow 85 C \wide以上降频散热。仅在\narrow ACPI \wide模式下生效。使用设备树的\narrow Linux \wide不受影响。\narrow"
+#string STR_ACPI_THERMAL_SENSOR_PROMPT                     #language zh-Hans "\wide温度驱动\narrow"
+#string STR_ACPI_THERMAL_SENSOR_HELP                       #language zh-Hans "\wide禁用\narrow - Windows \wide直接读取温度。\narrow\n\n"
+                                                                             "\wide启用\narrow - Windows \wide通过\narrow rktsadc \wide驱动（\narrowwoa-rockchip\wide）读取温度。请先安装该驱动再启用：没有驱动时，\narrowWindows \wide不会管理温度，也不会在\narrow 105 C \wide时关机；\narrow110 C \wide的硬件复位仍然有效。重新安装\narrow Windows \wide前请禁用。仅对\narrow Windows \wide生效。\narrow"
 #string STR_CONFIG_TABLE_FDT_SUBTITLE                      #language zh-Hans "\wide设备树配置\narrow"
 #string STR_FDT_COMPAT_MODE_PROMPT                         #language zh-Hans "\wide兼容模式\narrow"
 #string STR_FDT_COMPAT_MODE_HELP                           #language zh-Hans "\wide选择向操作系统提供哪种设备树。\narrow\n"
