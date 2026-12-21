@@ -470,6 +470,9 @@ if [ "${GIT_COMMIT}" != "unknown" ] && \
    git status --porcelain --untracked-files=no 2>/dev/null | grep -qv '^ T '; then
     GIT_COMMIT="${GIT_COMMIT}-dirty"
 fi
+# FIRMWARE_VERSION in the environment names a build whose tag is not there
+# yet: the image that is tested on a board is then the one released.
+GIT_COMMIT="${FIRMWARE_VERSION:-${GIT_COMMIT}}"
 
 export WORKSPACE="${OUTDIR}/workspace"
 [ -d "${WORKSPACE}" ] || mkdir "${WORKSPACE}"
