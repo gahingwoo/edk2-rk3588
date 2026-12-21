@@ -27,7 +27,6 @@ Note that this list is subject to change at any time as devices gain better supp
 - [Radxa ROCK 5A](https://radxa.com/products/rock5/5a/)
 - [Radxa ROCK 5 ITX](https://radxa.com/products/rock5/5itx/)
 - [Orange Pi 5](http://www.orangepi.org/html/hardWare/computerAndMicrocontrollers/details/Orange-Pi-5.html)
-- [Orange Pi 5 Pro](http://www.orangepi.org/html/hardWare/computerAndMicrocontrollers/details/Orange-Pi-5-Pro.html)
 - [Orange Pi 5 Plus](http://www.orangepi.org/html/hardWare/computerAndMicrocontrollers/details/Orange-Pi-5-plus.html)
 - [Khadas Edge2](https://www.khadas.com/edge2)
 - [BuzzTV P6](https://buzztvglobal.com/products/powerstation-6)
@@ -48,6 +47,7 @@ Note that this list is subject to change at any time as devices gain better supp
 - [Mixtile Blade 3](https://www.mixtile.com/blade-3)
 - [FriendlyELEC NanoPi M6](https://wiki.friendlyelec.com/wiki/index.php/NanoPi_M6)
 - [Hinlink H88K](http://www.hinlink.com)
+- [Orange Pi 5 Pro](http://www.orangepi.org/html/hardWare/computerAndMicrocontrollers/details/Orange-Pi-5-Pro.html): Windows 11 works; Linux with the device tree reboots the board
 - [LCKFB TaishanPi 4M](https://wiki.lckfb.com/)
 
 # Supported OSes
