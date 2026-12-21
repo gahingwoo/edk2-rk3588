@@ -162,6 +162,9 @@
   gRK3588TokenSpaceGuid.PcdAcpiThermalSensorSupported
   gRK3588TokenSpaceGuid.PcdAcpiThermalSensorDefault
   gRK3588TokenSpaceGuid.PcdAcpiThermalSensor
+  gRK3588TokenSpaceGuid.PcdAcpiGpuCoolingSupported
+  gRK3588TokenSpaceGuid.PcdAcpiGpuCoolingDefault
+  gRK3588TokenSpaceGuid.PcdAcpiGpuCooling
 
   gRK3588TokenSpaceGuid.PcdDisplayConnectors
   gRK3588TokenSpaceGuid.PcdDisplayConnectorsMask

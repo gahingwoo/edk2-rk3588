@@ -35,6 +35,9 @@
   # on (PcdAcpiCpuDvfs) and BL31 serves them
   $(RK_COMMON_ACPI_DIR)/Cppc.asl
   $(RK_COMMON_ACPI_DIR)/Pcct.aslc
+  # GPU passive cooling SSDT, installed only when "GPU Thermal Throttling"
+  # is on (PcdAcpiGpuCooling)
+  $(RK_COMMON_ACPI_DIR)/GpuCool.asl
   $(RK_COMMON_ACPI_DIR)/Madt.aslc
   $(RK_COMMON_ACPI_DIR)/Fadt.aslc
   $(RK_COMMON_ACPI_DIR)/Gtdt.aslc

@@ -24,10 +24,10 @@
  *           to 5 C below PcdTsadcTshutTemp when that is not 0.
  *
  *  No _HOT: Windows answers _HOT with a hibernate, and this platform has no
- *  S4.  No _PSV, _TC1, _TC2 or _TSP: passive cooling throttles the
- *  processors through _PSS or _CPC, and the CPUs here have neither (their
- *  clocks are set once by the firmware), so a _PSV would be a trip point
- *  with nothing to act on.
+ *  S4.  No _PSV, _TC1, _TC2 or _TSP either: passive cooling needs something
+ *  that can slow down, so those come in SSDTs of their own, with the setup
+ *  option that gives the OS that something.  Cppc.asl has them for the CPU
+ *  zones TZ01 to TZ03, GpuCool.asl for the GPU zone TZ05.
  *
  *  The firmware leaves the TSADC sampling in auto mode with no interrupt.
  *  Nothing notifies these zones, so _TZP asks the OS to poll.  The zones only

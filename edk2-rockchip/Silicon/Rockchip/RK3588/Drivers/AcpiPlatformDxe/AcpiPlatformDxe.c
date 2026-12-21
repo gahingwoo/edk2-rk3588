@@ -195,6 +195,12 @@ AcpiDsdtFixupStatus (
 #define VDEC_SSDT_OEM_TABLE_ID  SIGNATURE_64 ('R', 'K', 'V', 'D', 'E', 'C', ' ', ' ')
 
 //
+// The GPU passive cooling SSDT (GpuCool.asl, OEM table ID "RKGPUC"): only
+// with PcdAcpiGpuCoolingSupported and "GPU Thermal Throttling" on.
+//
+#define GPU_COOL_SSDT_OEM_TABLE_ID  SIGNATURE_64 ('R', 'K', 'G', 'P', 'U', 'C', ' ', ' ')
+
+//
 // The CPU DVFS tables, the SSDT "RKCPPC" (Cppc.asl) and the PCCT
 // (Pcct.aslc), go in together or not at all: only on a board that sets
 // PcdAcpiCpuDvfsSupported, with "CPU Frequency Scaling" on in setup, and
@@ -479,6 +485,18 @@ AcpiTableCheck (
     }
 
     DEBUG ((DEBUG_INFO, "AcpiPlatform: video decoder on, installing its SSDT\n"));
+    return TRUE;
+  }
+
+  if ((AcpiHeader->Signature == EFI_ACPI_6_3_SECONDARY_SYSTEM_DESCRIPTION_TABLE_SIGNATURE) &&
+      (AcpiHeader->OemTableId == GPU_COOL_SSDT_OEM_TABLE_ID))
+  {
+    if (!FixedPcdGetBool (PcdAcpiGpuCoolingSupported) || (PcdGet8 (PcdAcpiGpuCooling) == 0)) {
+      DEBUG ((DEBUG_INFO, "AcpiPlatform: GPU passive cooling off in setup or unsupported here, its SSDT not installed\n"));
+      return FALSE;
+    }
+
+    DEBUG ((DEBUG_INFO, "AcpiPlatform: GPU passive cooling on, installing its SSDT\n"));
     return TRUE;
   }
 

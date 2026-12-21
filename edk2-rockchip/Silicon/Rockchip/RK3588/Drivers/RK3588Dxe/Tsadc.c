@@ -466,7 +466,9 @@ TsadcInit (
 //
 // "Thermal Sensor Driver" (PcdAcpiThermalSensor): AcpiPlatformDxe reads it to
 // decide whether Windows reads the thermal zones through the rktsadc driver
-// (AcpiTables/Thermal.asl, TSDV).
+// (AcpiTables/Thermal.asl, TSDV).  "GPU Thermal Throttling"
+// (PcdAcpiGpuCooling): whether it installs the GPU passive cooling SSDT
+// (AcpiTables/GpuCool.asl).
 //
 VOID
 EFIAPI
@@ -483,6 +485,15 @@ SetupThermalVariables (
     Status = gRT->GetVariable (L"AcpiThermalSensor", &gRK3588DxeFormSetGuid, NULL, &Size, &Var8);
     if (EFI_ERROR (Status) || (Var8 > 1)) {
       Status = PcdSet8S (PcdAcpiThermalSensor, FixedPcdGet8 (PcdAcpiThermalSensorDefault));
+      ASSERT_EFI_ERROR (Status);
+    }
+  }
+
+  if (FixedPcdGetBool (PcdAcpiGpuCoolingSupported)) {
+    Size   = sizeof (Var8);
+    Status = gRT->GetVariable (L"AcpiGpuCooling", &gRK3588DxeFormSetGuid, NULL, &Size, &Var8);
+    if (EFI_ERROR (Status) || (Var8 > 1)) {
+      Status = PcdSet8S (PcdAcpiGpuCooling, FixedPcdGet8 (PcdAcpiGpuCoolingDefault));
       ASSERT_EFI_ERROR (Status);
     }
   }

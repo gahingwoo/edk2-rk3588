@@ -300,6 +300,13 @@
   gRK3588TokenSpaceGuid.PcdAcpiThermalSensorDefault|0
 
   #
+  # Passive cooling of the GPU by an ACPI OS (setup option "GPU Thermal
+  # Throttling")
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiGpuCoolingSupported|FALSE
+  gRK3588TokenSpaceGuid.PcdAcpiGpuCoolingDefault|0
+
+  #
   # PCIe/SATA/USB Combo PIPE PHY support flags and default values
   #
   gRK3588TokenSpaceGuid.PcdComboPhy0Switchable|FALSE
@@ -451,6 +458,11 @@
   # Temperature sensor devices
   #
   gRK3588TokenSpaceGuid.PcdAcpiThermalSensor|L"AcpiThermalSensor"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdAcpiThermalSensorDefault
+
+  #
+  # Passive cooling of the GPU
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiGpuCooling|L"AcpiGpuCooling"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdAcpiGpuCoolingDefault
 
   #
   # USB/DP PHY

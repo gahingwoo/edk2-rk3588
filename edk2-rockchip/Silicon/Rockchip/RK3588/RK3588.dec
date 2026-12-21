@@ -154,6 +154,16 @@
   gRK3588TokenSpaceGuid.PcdAcpiThermalSensorSupported|FALSE|BOOLEAN|0x0001090D
   gRK3588TokenSpaceGuid.PcdAcpiThermalSensorDefault|0|UINT8|0x0001090E
 
+  # Passive cooling of the GPU by an ACPI OS (AcpiTables/GpuCool.asl): a
+  # board that includes Thermal.asl and Gpu.asl and sets
+  # PcdAcpiGpuCoolingSupported gets "GPU Thermal Throttling"
+  # (PcdAcpiGpuCooling, default PcdAcpiGpuCoolingDefault). On,
+  # AcpiPlatformDxe installs the SSDT "RKGPUC": Windows asks the GPU driver
+  # to slow down above 85 C. It does nothing with a driver that does not
+  # offer that.
+  gRK3588TokenSpaceGuid.PcdAcpiGpuCoolingSupported|FALSE|BOOLEAN|0x0001090F
+  gRK3588TokenSpaceGuid.PcdAcpiGpuCoolingDefault|0|UINT8|0x00010910
+
   # Audio amplifier enables the board library drives high at boot, for an
   # OS whose audio driver does not drive them. Bits are board-defined;
   # 0 leaves every pin alone.
@@ -242,6 +252,8 @@
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfs|0|UINT8|0x00000903
 
   gRK3588TokenSpaceGuid.PcdAcpiThermalSensor|0|UINT8|0x00000904
+
+  gRK3588TokenSpaceGuid.PcdAcpiGpuCooling|0|UINT8|0x00000905
 
   gRK3588TokenSpaceGuid.PcdUsbDpPhy0Usb3State|0|UINT32|0x00000501
   gRK3588TokenSpaceGuid.PcdUsbDpPhy1Usb3State|0|UINT32|0x00000502

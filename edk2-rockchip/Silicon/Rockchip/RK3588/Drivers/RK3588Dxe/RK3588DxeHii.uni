@@ -267,6 +267,10 @@
 #string STR_ACPI_THERMAL_SENSOR_HELP                       #language en-US "Disabled - Windows reads the temperatures itself.\n\n"
                                                                            "Enabled - Windows reads them through the rktsadc driver (woa-rockchip). Enable it only after that driver is installed: without it, Windows does not start the thermal zones and does not shut down at 105 C; the hardware reset at 110 C still works. Disable it before you reinstall Windows. Only for Windows."
 
+#string STR_ACPI_GPU_COOLING_PROMPT                        #language en-US "GPU Thermal Throttling"
+#string STR_ACPI_GPU_COOLING_HELP                          #language en-US "Disabled - Windows does not slow the GPU down when it is hot; the GPU driver may still do so itself.\n\n"
+                                                                           "Enabled - above 85 C Windows asks the GPU driver to lower the GPU clock. It needs a wddm-mali driver with the setting GpuDvfs 1 or 2; with any other driver it has no effect. The shutdown at 105 C is the same either way. Only in ACPI mode."
+
 #string STR_CONFIG_TABLE_FDT_SUBTITLE                      #language en-US "Device Tree Configuration"
 
 #string STR_FDT_COMPAT_MODE_PROMPT                         #language en-US "Compatibility Mode"
@@ -641,6 +645,9 @@
 #string STR_ACPI_THERMAL_SENSOR_PROMPT                     #language zh-Hans "\wide温度驱动\narrow"
 #string STR_ACPI_THERMAL_SENSOR_HELP                       #language zh-Hans "\wide禁用\narrow - Windows \wide直接读取温度。\narrow\n\n"
                                                                              "\wide启用\narrow - Windows \wide通过\narrow rktsadc \wide驱动（\narrowwoa-rockchip\wide）读取温度。请先安装该驱动再启用：没有驱动时，\narrowWindows \wide不会管理温度，也不会在\narrow 105 C \wide时关机；\narrow110 C \wide的硬件复位仍然有效。重新安装\narrow Windows \wide前请禁用。仅对\narrow Windows \wide生效。\narrow"
+#string STR_ACPI_GPU_COOLING_PROMPT                        #language zh-Hans "GPU \wide温度降频\narrow"
+#string STR_ACPI_GPU_COOLING_HELP                          #language zh-Hans "\wide禁用\narrow - GPU \wide温度高时\narrow Windows \wide不会让它降频，\narrowGPU \wide驱动仍可自行降频。\narrow\n\n"
+                                                                             "\wide启用\narrow - \wide超过\narrow 85 C \wide时，\narrowWindows \wide要求\narrow GPU \wide驱动降低\narrow GPU \wide频率。需要\narrow wddm-mali \wide驱动并设置\narrow GpuDvfs \wide为\narrow 1 \wide或\narrow 2\wide，使用其他驱动时没有作用。两种设置下都会在\narrow 105 C \wide时关机。仅在\narrow ACPI \wide模式下生效。\narrow"
 #string STR_CONFIG_TABLE_FDT_SUBTITLE                      #language zh-Hans "\wide设备树配置\narrow"
 #string STR_FDT_COMPAT_MODE_PROMPT                         #language zh-Hans "\wide兼容模式\narrow"
 #string STR_FDT_COMPAT_MODE_HELP                           #language zh-Hans "\wide选择向操作系统提供哪种设备树。\narrow\n"

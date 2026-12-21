@@ -194,6 +194,14 @@
   gRK3588TokenSpaceGuid.PcdAcpiThermalSensorDefault|0
 
   #
+  # Passive cooling of the GPU by Windows (AcpiTables/GpuCool.asl): "GPU
+  # Thermal Throttling", for wddm-mali with GpuDvfs 1 or 2. Off by default
+  # until it is board-tested.
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiGpuCoolingSupported|TRUE
+  gRK3588TokenSpaceGuid.PcdAcpiGpuCoolingDefault|0
+
+  #
   # Audio amplifier enables (RockchipPlatformLib.c): BIT0 speaker
   # (GPIO4_PB2, also CAN1 RX), BIT1 headphone (GPIO1_PD5). Off until a
   # board test with the jumper in each position says what is safe; try
