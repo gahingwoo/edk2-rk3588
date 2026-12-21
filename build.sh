@@ -233,7 +233,7 @@ EOF
     #
     FIT_MKIMAGE="${ROOTDIR}/misc/tools/${MACHINE_TYPE}/mkimage"
     if [ -n "${IDBLOADER}" ]; then
-        FIT_MKIMAGE="${MAINLINE_MKIMAGE:-$(command -v mkimage)}"
+        FIT_MKIMAGE="${MAINLINE_MKIMAGE:-$(command -v mkimage || true)}"
         [ -x "${FIT_MKIMAGE}" ] || _error "No mainline mkimage for the FIT (install u-boot-tools or set MAINLINE_MKIMAGE)"
     fi
     if [ -n "${IDBLOADER}" ]; then

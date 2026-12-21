@@ -68,7 +68,9 @@ jobs:
           gcc-aarch64-linux-gnu \
           libc6-dev-arm64-cross \
           python3 \
+          python3-libfdt \
           python3-pyelftools \
+          u-boot-tools \
           uuid-dev
 
       - name: Get version tag
