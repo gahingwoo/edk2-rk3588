@@ -55,6 +55,7 @@
 [Pcd]
   gRK3588TokenSpaceGuid.PcdConfigTableMode
   gRK3588TokenSpaceGuid.PcdAcpiFanControl
+  gRK3588TokenSpaceGuid.PcdAcpiGpu
   gRK3588TokenSpaceGuid.PcdAcpiNpu
   gRK3588TokenSpaceGuid.PcdAcpiVdec
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfs
@@ -75,6 +76,7 @@
 [FixedPcd]
   gRK3588TokenSpaceGuid.PcdTsadcTshutTemp
   gRK3588TokenSpaceGuid.PcdAcpiFanControlSupported
+  gRK3588TokenSpaceGuid.PcdAcpiGpuSupported
   gRK3588TokenSpaceGuid.PcdAcpiNpuSupported
   gRK3588TokenSpaceGuid.PcdUsbcDpSupported
   gRK3588TokenSpaceGuid.PcdAcpiVdecSupported

@@ -9,9 +9,15 @@
 #ifndef __RK3588DXE_TSADC_H__
 #define __RK3588DXE_TSADC_H__
 
-VOID
+BOOLEAN
 EFIAPI
 TsadcInit (
+  IN INT32  Threshold
+  );
+
+BOOLEAN
+EFIAPI
+TsadcArmTshut (
   VOID
   );
 

@@ -146,7 +146,9 @@
   gRK3588TokenSpaceGuid.PcdI2S0Supported
   gRK3588TokenSpaceGuid.PcdI2S1Supported
 
-  gRK3588TokenSpaceGuid.PcdGpuPowerOnAtBoot
+  gRK3588TokenSpaceGuid.PcdAcpiGpuSupported
+  gRK3588TokenSpaceGuid.PcdAcpiGpuDefault
+  gRK3588TokenSpaceGuid.PcdAcpiGpu
   gRK3588TokenSpaceGuid.PcdHdmiRxSupported
 
   gRK3588TokenSpaceGuid.PcdAcpiNpuSupported

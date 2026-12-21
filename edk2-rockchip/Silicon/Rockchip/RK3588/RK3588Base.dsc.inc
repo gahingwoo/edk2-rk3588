@@ -275,6 +275,14 @@
   gRK3588TokenSpaceGuid.PcdUsbcDpDefault|0
 
   #
+  # GPU for an ACPI OS (setup option "GPU for Windows (experimental)").
+  # Every board here sets vdd_gpu_s0 (RK806 BUCK1) to 750 mV or more in its
+  # RockchipPlatformLib; a board that does not must set Supported to FALSE.
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiGpuSupported|TRUE
+  gRK3588TokenSpaceGuid.PcdAcpiGpuDefault|0
+
+  #
   # NPU for an ACPI OS (setup option "NPU (experimental)")
   #
   gRK3588TokenSpaceGuid.PcdAcpiNpuSupported|FALSE
@@ -424,6 +432,11 @@
   gRK3588TokenSpaceGuid.PcdCoolingFanState|L"CoolingFanState"|gRK3588DxeFormSetGuid|0x0|1
   gRK3588TokenSpaceGuid.PcdCoolingFanSpeed|L"CoolingFanSpeed"|gRK3588DxeFormSetGuid|0x0|50
   gRK3588TokenSpaceGuid.PcdAcpiFanControl|L"AcpiFanControl"|gRK3588DxeFormSetGuid|0x0|0
+
+  #
+  # GPU
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiGpu|L"AcpiGpu"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdAcpiGpuDefault
 
   #
   # NPU

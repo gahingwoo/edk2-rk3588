@@ -38,6 +38,7 @@ STATIC CONST EFI_GUID  mAcpiTableFile = {
 
 STATIC EFI_ACPI_SDT_PROTOCOL        *mAcpiSdtProtocol;
 STATIC EFI_ACPI_DESCRIPTION_HEADER  *mDsdtTable;
+STATIC EFI_ACPI_DESCRIPTION_HEADER  *mGpuSsdtTable;    // NULL: not installed
 
 STATIC BOOLEAN  mIsSdmmcBoot = FALSE;
 
@@ -177,6 +178,13 @@ AcpiDsdtFixupStatus (
 // table protocol recomputes the checksum when the table is installed.
 //
 #define FAN_SSDT_OEM_TABLE_ID  SIGNATURE_64 ('R', 'K', 'F', 'A', 'N', ' ', ' ', ' ')
+
+//
+// The GPU SSDT (Gpu.asl, OEM table ID "RKGPU") is installed only when the
+// board supports the GPU option (PcdAcpiGpuSupported) and it is enabled in
+// setup (PcdAcpiGpu); RK3588Dxe powers the GPU under the same condition.
+//
+#define GPU_SSDT_OEM_TABLE_ID  SIGNATURE_64 ('R', 'K', 'G', 'P', 'U', ' ', ' ', ' ')
 
 //
 // The NPU SSDT (Npu.asl, OEM table ID "RKNPU") is installed only when the
@@ -459,6 +467,18 @@ AcpiTableCheck (
   }
 
   if ((AcpiHeader->Signature == EFI_ACPI_6_3_SECONDARY_SYSTEM_DESCRIPTION_TABLE_SIGNATURE) &&
+      (AcpiHeader->OemTableId == GPU_SSDT_OEM_TABLE_ID))
+  {
+    if (!FixedPcdGetBool (PcdAcpiGpuSupported) || (PcdGet8 (PcdAcpiGpu) == 0)) {
+      DEBUG ((DEBUG_INFO, "AcpiPlatform: GPU off in setup or unsupported here, its SSDT not installed\n"));
+      return FALSE;
+    }
+
+    DEBUG ((DEBUG_INFO, "AcpiPlatform: GPU on, installing its SSDT\n"));
+    return TRUE;
+  }
+
+  if ((AcpiHeader->Signature == EFI_ACPI_6_3_SECONDARY_SYSTEM_DESCRIPTION_TABLE_SIGNATURE) &&
       (AcpiHeader->OemTableId == NPU_SSDT_OEM_TABLE_ID))
   {
     if (!FixedPcdGetBool (PcdAcpiNpuSupported) || (PcdGet8 (PcdAcpiNpu) == 0)) {
@@ -514,6 +534,40 @@ AcpiTableCheck (
   return TRUE;
 }
 
+//
+// The installed copy of the GPU SSDT, for the fixups at ExitBootServices.
+//
+STATIC
+VOID
+AcpiFindGpuSsdt (
+  VOID
+  )
+{
+  EFI_STATUS                   Status;
+  EFI_ACPI_DESCRIPTION_HEADER  *Table;
+  UINTN                        TableIndex;
+  UINTN                        TableKey;
+
+  TableIndex = 0;
+  while (TRUE) {
+    Status = AcpiLocateTableBySignature (
+               mAcpiSdtProtocol,
+               EFI_ACPI_6_3_SECONDARY_SYSTEM_DESCRIPTION_TABLE_SIGNATURE,
+               &TableIndex,
+               &Table,
+               &TableKey
+               );
+    if (EFI_ERROR (Status)) {
+      return;
+    }
+
+    if (Table->OemTableId == GPU_SSDT_OEM_TABLE_ID) {
+      mGpuSsdtTable = Table;
+      return;
+    }
+  }
+}
+
 STATIC
 VOID
 EFIAPI
@@ -545,6 +599,8 @@ NotifyEndOfDxeEvent (
       Status
       ));
   }
+
+  AcpiFindGpuSsdt ();
 
   TableIndex = 0;
   Status     = AcpiLocateTableBySignature (
@@ -771,6 +827,17 @@ AcpiFixupPcieEcam (
 #define  TSADC_AUTO_EN           BIT0
 
 STATIC
+BOOLEAN
+TsadcSampling (
+  VOID
+  )
+{
+  return ((MmioRead32 (TSADC_CRU_CLKGATE_CON12) & TSADC_CRU_BITS) == 0) &&
+         ((MmioRead32 (TSADC_CRU_SOFTRST_CON12) & TSADC_CRU_BITS) == 0) &&
+         ((MmioRead32 (TSADC_AUTO_CON) & TSADC_AUTO_EN) != 0);
+}
+
+STATIC
 VOID
 AcpiFixupThermal (
   VOID
@@ -779,9 +846,7 @@ AcpiFixupThermal (
   BOOLEAN  Sampling;
   UINT32   TshutTemp;
 
-  Sampling = ((MmioRead32 (TSADC_CRU_CLKGATE_CON12) & TSADC_CRU_BITS) == 0) &&
-             ((MmioRead32 (TSADC_CRU_SOFTRST_CON12) & TSADC_CRU_BITS) == 0) &&
-             ((MmioRead32 (TSADC_AUTO_CON) & TSADC_AUTO_EN) != 0);
+  Sampling = TsadcSampling ();
 
   if (AcpiUpdateSdtNameInteger (mDsdtTable, "TSEN", Sampling ? 1 : 0) != EFI_SUCCESS) {
     return;     // no thermal zones on this board
@@ -801,7 +866,7 @@ AcpiFixupThermal (
 //
 // The backlight of the DSI panel the OS is handed, found at ReadyToBoot
 // (it needs a handle buffer, which ExitBootServices does not allow) and
-// published at ExitBootServices with the other DSDT fixups.
+// published at ExitBootServices with the other ACPI fixups.
 //
 STATIC UINT32  mBacklightPwm;
 STATIC UINT8   mBacklightPercent;
@@ -849,10 +914,56 @@ AcpiFindBacklight (
 }
 
 //
+// \_SB.GPU0._STA = 0 (Gpu.asl) unless RK3588Dxe (Gpu.c) left the GPU usable:
+// PD_GPU on and out of idle (mainline pm-domains.c rk3588_pmu, repair status
+// bit 1, idle bit 0), its clocks ungated (clk-rk3588.c CLKGATE_CON(66)) and
+// the TSADC sampling with the GPU channel's shutdown routed to the CRU
+// (rockchip_thermal.c TSADCV3_HSHUT_CRU_INT_EN bit 5).  Reads only.
+//
+#define PMU_IDLE_STATUS          0xFD8D8120
+#define  PD_GPU_IDLE             BIT0
+#define PMU_REPAIR_STATUS        0xFD8D8290
+#define  PD_GPU_REPAIR           BIT1
+#define GPU_CRU_CLKGATE_CON66    0xFD7C0908
+#define  GPU_CRU_BITS            (BIT1 | BIT4 | BIT6 | BIT7)
+#define TSADC_HSHUT_CRU_INT_EN   0xFEC0001C
+#define  TSADC_CHANNEL_GPU       BIT5
+
+STATIC
+VOID
+AcpiFixupGpu (
+  VOID
+  )
+{
+  BOOLEAN  Powered;
+  BOOLEAN  Guarded;
+
+  if (mGpuSsdtTable == NULL) {
+    return;
+  }
+
+  Powered = ((MmioRead32 (PMU_REPAIR_STATUS) & PD_GPU_REPAIR) != 0) &&
+            ((MmioRead32 (PMU_IDLE_STATUS) & PD_GPU_IDLE) == 0) &&
+            ((MmioRead32 (GPU_CRU_CLKGATE_CON66) & GPU_CRU_BITS) == 0);
+  Guarded = TsadcSampling () &&
+            ((MmioRead32 (TSADC_HSHUT_CRU_INT_EN) & TSADC_CHANNEL_GPU) != 0);
+
+  if (!Powered || !Guarded) {
+    AcpiUpdateSdtNameInteger (mGpuSsdtTable, "_STA", 0);
+    DEBUG ((
+      DEBUG_ERROR,
+      "AcpiPlatform: GPU0 hidden from the OS (GPU %a, thermal shutdown %a)\n",
+      Powered ? "on" : "not on",
+      Guarded ? "armed" : "not armed"
+      ));
+  }
+}
+
+//
 // \_SB.GPU0.BLPA = the channel, BLPR = 1 (Gpu.asl): GPU0's _CRS then
 // carries the backlight PWM channel, and the display driver reports the
-// screen as an internal panel with brightness.  A DSDT without the names
-// is left alone.
+// screen as an internal panel with brightness.  Without the GPU's SSDT
+// there is nothing to publish.
 //
 STATIC
 VOID
@@ -860,12 +971,12 @@ AcpiPublishBacklight (
   VOID
   )
 {
-  if (mBacklightPwm == 0) {
+  if ((mBacklightPwm == 0) || (mGpuSsdtTable == NULL)) {
     return;
   }
 
-  if ((AcpiUpdateSdtNameInteger (mDsdtTable, "BLPA", mBacklightPwm) == EFI_SUCCESS) &&
-      (AcpiUpdateSdtNameInteger (mDsdtTable, "BLPR", 1) == EFI_SUCCESS))
+  if ((AcpiUpdateSdtNameInteger (mGpuSsdtTable, "BLPA", mBacklightPwm) == EFI_SUCCESS) &&
+      (AcpiUpdateSdtNameInteger (mGpuSsdtTable, "BLPR", 1) == EFI_SUCCESS))
   {
     DEBUG ((DEBUG_INFO, "AcpiPlatform: GPU0.BLPR = 1, backlight PWM 0x%x at %u%% handed to the OS\n", mBacklightPwm, mBacklightPercent));
   }
@@ -905,7 +1016,13 @@ AcpiPlatformExitBootServicesOsHandler (
 
   AcpiFixupThermal ();
 
+  AcpiFixupGpu ();
+
   AcpiPublishBacklight ();
+
+  if (mGpuSsdtTable != NULL) {
+    AcpiUpdateChecksum ((UINT8 *)mGpuSsdtTable, mGpuSsdtTable->Length);
+  }
 
   AcpiUpdateChecksum ((UINT8 *)mDsdtTable, mDsdtTable->Length);
 }

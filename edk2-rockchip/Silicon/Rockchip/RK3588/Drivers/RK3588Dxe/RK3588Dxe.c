@@ -339,6 +339,7 @@ SetupVariables (
   SetupUsbDpPhyVariables ();
   SetupDebugSerialPortVariables ();
   SetupDisplayVariables ();
+  SetupGpuVariables ();
   SetupNpuVariables ();
   SetupVdecVariables ();
   SetupDefaultBootOsVariables ();
@@ -573,9 +574,11 @@ RK3588NotifyReadyToBoot (
 
   ApplyCpuVoltageVariables ();
 
-  if (FixedPcdGetBool (PcdGpuPowerOnAtBoot)) {
-    GpuPowerOn ();
-  }
+  //
+  // The GPU, only if the board supports it, setup asks for it and the OS
+  // gets ACPI (Gpu.c checks all three).
+  //
+  GpuPowerOn ();
 
   //
   // The HDMI receiver's clocks and resets, for an OS without a clock driver
@@ -615,7 +618,7 @@ RK3588EntryPoint (
   // Thermal shutdown as early as this driver runs, in every config table
   // mode: Linux resets the TSADC at probe and programs its own.
   //
-  TsadcInit ();
+  TsadcInit ((INT32)FixedPcdGet32 (PcdTsadcTshutTemp));
 
   //
   // We actually depend on gEfiVariableWriteArchProtocolGuid but don't want to

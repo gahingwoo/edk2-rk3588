@@ -71,8 +71,6 @@ DefinitionBlock ("Dsdt.aml", "DSDT", 2, "RKCP  ", "RK3588  ", 2)
     include ("I2sHdmi1.asl")
 #endif
 
-    include ("Gpu.asl")
-
 #if FixedPcdGetBool (PcdHdmiRxSupported)
     include ("HdmiRx.asl")
 #endif

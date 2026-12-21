@@ -3,8 +3,19 @@
  *  Leave the Mali-G610 powered and clocked for the OS.
  *
  *  An OS that boots with ACPI has no driver for the RK3588 power domains,
- *  so the GPU must already be on when it takes over. The sequence follows
- *  mainline Linux:
+ *  so the GPU must already be on when it takes over.
+ *
+ *  Runs once, at the first ReadyToBoot, only when the board sets
+ *  PcdAcpiGpuSupported, "GPU for Windows (experimental)" is enabled in setup
+ *  (PcdAcpiGpu) and the firmware hands the OS ACPI tables. With any of those
+ *  missing nothing in here touches the hardware, and AcpiPlatformDxe does
+ *  not install the GPU's SSDT (Gpu.asl) either.
+ *
+ *  The OS driver runs the GPU at up to 750 MHz, so the hardware thermal
+ *  shutdown is armed first (Tsadc.c), also on a board that leaves
+ *  PcdTsadcTshutTemp at 0. Not armed, the GPU stays off.
+ *
+ *  The sequence follows mainline Linux:
  *
  *  - drivers/pmdomain/rockchip/pm-domains.c: rk3588_pm_domains[RK3588_PD_GPU]
  *    and rk3588_pmu; rockchip_pd_power_on() (supply first, then
@@ -22,12 +33,17 @@
 
 #include <Library/DebugLib.h>
 #include <Library/IoLib.h>
+#include <Library/PcdLib.h>
 #include <Library/UefiBootServicesTableLib.h>
+#include <Library/UefiRuntimeServicesTableLib.h>
 #include <Protocol/ArmScmi.h>
 #include <Protocol/ArmScmiClockProtocol.h>
 #include <Soc.h>
+#include <VarStoreData.h>
 
+#include "RK3588DxeFormSetGuid.h"
 #include "Gpu.h"
+#include "Tsadc.h"
 
 //
 // rk3588_pmu in pm-domains.c. The regmap is the PMU at 0xfd8d8000
@@ -66,7 +82,8 @@
 //
 // SCMI_CLK_GPU in include/dt-bindings/clock/rockchip,rk3588-cru.h.
 // 300 MHz is the lowest entry of gpu_opp_table in rk3588-opp.dtsi
-// (675 mV minimum); vdd_gpu_s0 is set to 750 mV by Rk806Configure().
+// (675 mV minimum); vdd_gpu_s0 is set to 750 mV or more by the board's
+// Rk806Configure().
 //
 #define SCMI_CLK_GPU      5
 #define GPU_CLK_RATE_HZ   300000000ULL
@@ -128,10 +145,49 @@ GpuSetClockRate (
 
 VOID
 EFIAPI
+SetupGpuVariables (
+  VOID
+  )
+{
+  EFI_STATUS  Status;
+  UINTN       Size;
+  UINT8       Var8;
+
+  if (!FixedPcdGetBool (PcdAcpiGpuSupported)) {
+    return;
+  }
+
+  Size   = sizeof (Var8);
+  Status = gRT->GetVariable (
+                  L"AcpiGpu",
+                  &gRK3588DxeFormSetGuid,
+                  NULL,
+                  &Size,
+                  &Var8
+                  );
+  if (EFI_ERROR (Status) || (Var8 > 1)) {
+    Status = PcdSet8S (PcdAcpiGpu, FixedPcdGet8 (PcdAcpiGpuDefault));
+    ASSERT_EFI_ERROR (Status);
+  }
+}
+
+VOID
+EFIAPI
 GpuPowerOn (
   VOID
   )
 {
+  if (!FixedPcdGetBool (PcdAcpiGpuSupported) || (PcdGet8 (PcdAcpiGpu) == 0) ||
+      ((PcdGet32 (PcdConfigTableMode) & CONFIG_TABLE_MODE_ACPI) == 0))
+  {
+    return;
+  }
+
+  if (!TsadcArmTshut ()) {
+    DEBUG ((DEBUG_ERROR, "GPU: no hardware thermal shutdown, GPU not powered\n"));
+    return;
+  }
+
   //
   // Supply first (need_regulator): vdd_gpu_s0 is RK806 BUCK1, which the
   // board's Rk806Configure() sets and enables from RK3588InitPeripherals()

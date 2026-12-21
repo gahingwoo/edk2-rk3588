@@ -117,9 +117,10 @@
 
 
   #
-  # Leave PD_GPU on and the GPU clocked for the OS (ACPI device GPU0)
+  # GPU for Windows (wddm-mali): "GPU for Windows (experimental)", on by
+  # default here
   #
-  gRK3588TokenSpaceGuid.PcdGpuPowerOnAtBoot|TRUE
+  gRK3588TokenSpaceGuid.PcdAcpiGpuDefault|1
 
   #
   # On-Board fan output
