@@ -141,6 +141,7 @@ struct rockchip_udphy {
 
 	/* utilized for USB */
 	bool hs; /* flag for high-speed */
+	bool u3_port_kept; /* a disabled U3 port still counts, see udphy_u3_port_disable() */
 
 	/* utilized for DP */
 	//struct gpio_desc *sbu1_dc_gpio;
@@ -400,13 +401,38 @@ static int udphy_reset_init(struct rockchip_udphy *udphy)
 	return 0;
 }
 
+/*
+ * USB_GRF_USB3OTGn_CON1, in the RK3576 TRM's names (phy-rockchip-usbdp.c
+ * writes the same two values, 0x1100 and 0x0188, on both SoCs):
+ *
+ *   15:12 host_num_u3_port   11:8 host_num_u2_port
+ *   7     pipe_clk_sel, 1: the UTMI clock in place of the PHY's PIPE clock
+ *   3:2   phystatus_con, 2: PhyStatus held at 0
+ *   0     host_u3_port_disable
+ *
+ * Mainline's 0x0188 takes the U3 port away by setting its number to 0.
+ * HCSPARAMS1.MaxPorts then drops to 1 while the xHC keeps its USB 3
+ * Supported Protocol capability, whose port no longer exists.  Linux skips
+ * such a capability (xhci-mem.c, xhci_add_in_port); Windows' usbxhci.sys
+ * fails the whole controller with STATUS_INVALID_PARAMETER (live dump 0x144,
+ * 0x1029), USB 2 included.
+ *
+ * For a USB-C port whose lanes come and go, keep the port count and disable
+ * the port with its own bit.  The clock and PhyStatus bits are mainline's,
+ * so the xHC does not need the PHY.  The port count also stays the same
+ * when a hot-plug changes the lanes under a running xHC.
+ */
+#define U3_PORT_DISABLED_KEPT	0x1189
+
 static void udphy_u3_port_disable(struct rockchip_udphy *udphy, u8 disable)
 {
 	const struct rockchip_udphy_cfg *cfg = udphy->cfgs;
-	const struct udphy_grf_reg *preg;
+	struct udphy_grf_reg reg;
 
-	preg = udphy->id ? &cfg->grfcfg.usb3otg1_cfg : &cfg->grfcfg.usb3otg0_cfg;
-	grfreg_write(udphy->usbgrf, preg, disable);
+	reg = udphy->id ? cfg->grfcfg.usb3otg1_cfg : cfg->grfcfg.usb3otg0_cfg;
+	if (udphy->u3_port_kept)
+		reg.enable = U3_PORT_DISABLED_KEPT;
+	grfreg_write(udphy->usbgrf, &reg, disable);
 }
 
 __maybe_unused
@@ -1308,6 +1334,7 @@ UsbDpPhyTypecSetup (
 
 	udphy = &usbdp_phy[Id];
 	udphy->hs = Usb3State == USBDP_PHY_USB3_STATE_DISABLED;
+	udphy->u3_port_kept = true;
 	udphy_apply_typec_map(udphy, Map);
 
 	ret = udphy_reset_init(udphy);
