@@ -11,3 +11,4 @@ ramdisk
 *.orig
 *_FLASH.img
 misc/*-idbloader.img
+!misc/tspi-4m-idbloader.img
