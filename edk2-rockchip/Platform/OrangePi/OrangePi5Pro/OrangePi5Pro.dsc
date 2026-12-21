@@ -99,13 +99,10 @@
   gRK3588TokenSpaceGuid.PcdDp0LaneMux|{ 0x2, 0x3 }
 
   #
-  # GMAC
+  # I2S1 stays off: its pins are the M.2 slot's PERST#, CLKREQ# and WAKE#
+  # here (GPIO4_A2, A0, A1). The ES8388 codec is on I2S2 and I2C3, which
+  # ACPI does not describe yet.
   #
-
-  #
-  # I2S
-  #
-  gRK3588TokenSpaceGuid.PcdI2S1Supported|TRUE
 
   #
   # HDMI audio on HDMI0 and HDMI1 (DwHdmiQpAudio.c, I2sHdmi0.asl,

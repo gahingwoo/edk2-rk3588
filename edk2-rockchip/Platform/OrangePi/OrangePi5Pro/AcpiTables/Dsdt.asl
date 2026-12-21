@@ -13,14 +13,6 @@
 
 #include "AcpiTables.h"
 
-#define BOARD_I2S1_TPLG "i2s-jack"
-
-#define BOARD_AUDIO_CODEC_HID "ESSX8388"
-#define BOARD_CODEC_I2C "\\_SB.I2C6"
-#define BOARD_CODEC_I2C_ADDR 0x10
-#define BOARD_CODEC_GPIO "\\_SB.GPI1"
-#define BOARD_CODEC_GPIO_PIN GPIO_PIN_PD5
-
 DefinitionBlock ("Dsdt.aml", "DSDT", 2, "RKCP  ", "RK3588  ", 2)
 {
   Scope (\_SB_)
@@ -34,8 +26,7 @@ DefinitionBlock ("Dsdt.aml", "DSDT", 2, "RKCP  ", "RK3588  ", 2)
     include ("Emmc.asl")
     include ("Sdhc.asl")
     include ("Dma.asl")
-    // include ("Gmac.asl")
-    include ("Gmac1.asl")
+    // No GMAC: the Ethernet NIC is on PCIe (pcie2x1l2)
     include ("Gpio.asl")
     include ("I2c.asl")
     include ("Uart.asl")
@@ -49,9 +40,5 @@ DefinitionBlock ("Dsdt.aml", "DSDT", 2, "RKCP  ", "RK3588  ", 2)
     include ("Usb3Host0.asl")
     include ("Usb3Host1.asl")
     include ("Usb3Host2.asl")
-
-    Scope (I2C6) {
-      include ("Es8388.asl")
-    }
   }
 }
