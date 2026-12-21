@@ -13,6 +13,22 @@ Device (XHC0) {
     Name (_UID, Zero)
     Name (_CCA, Zero)
 
+#ifdef BOARD_XHC0_USBC_DP
+    //
+    // 0 when Windows could not start this controller: 4-lane DisplayPort on
+    // the USB-C port turned USB 3 off and the xHC's registers do not agree
+    // on its ports.  AcpiPlatformDxe checks that at ExitBootServices and
+    // patches XH0P.  Keep it a plain Name.
+    //
+    Name (XH0P, 1)
+    Method (_STA) {
+        If (XH0P) {
+            Return (0xf)
+        }
+        Return (0x0)
+    }
+#endif
+
     Method (_CRS, 0x0, Serialized) {
         Name (RBUF, ResourceTemplate() {
             Memory32Fixed (ReadWrite, 0xfc000000, 0x400000)

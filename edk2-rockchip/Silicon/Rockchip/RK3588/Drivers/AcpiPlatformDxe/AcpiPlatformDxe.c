@@ -900,6 +900,114 @@ AcpiPublishBacklight (
   }
 }
 
+//
+// The xHC of USB3 OTG0 behind a managed USB-C port.  With 4-lane DisplayPort
+// UsbDpPhyDxe disables its USB 3 port in USB_GRF_USB3OTG0_CON1.  Windows'
+// usbxhci.sys refuses a controller with a Supported Protocol capability
+// whose ports are not all within 1..MaxPorts (xHCI specification, 7.2), so
+// make the same check and hide XHC0 (XH0P, Usb3Host0.asl) if it would fail.
+// The registers are read only with the USB 3 port disabled.
+//
+#define XHC0_BASE              0xFC000000
+#define XHC0_SIZE              0x100000
+#define XHC_HCSPARAMS1         0x04
+#define XHC_HCCPARAMS1         0x10
+#define XHC_EXT_CAP_PROTOCOL   2
+#define XHC_EXT_CAP_MAX        64
+#define USB_GRF_USB3OTG0_CON1  0xFD5AC01C
+#define  PIPE_CLK_SEL_UTMI     BIT7
+
+STATIC
+BOOLEAN
+Xhc0PortsConsistent (
+  VOID
+  )
+{
+  UINT32   Params;
+  UINT32   MaxPorts;
+  UINT32   Offset;
+  UINT32   Next;
+  UINT32   Cap;
+  UINT32   Ports;
+  UINT32   First;
+  UINT32   Count;
+  UINTN    Index;
+  BOOLEAN  Found;
+  BOOLEAN  Good;
+
+  Params = MmioRead32 (XHC0_BASE + XHC_HCSPARAMS1);
+  Offset = (MmioRead32 (XHC0_BASE + XHC_HCCPARAMS1) >> 16) * sizeof (UINT32);
+  if ((Params == 0) || (Params == MAX_UINT32) || (Offset == 0)) {
+    DEBUG ((DEBUG_ERROR, "AcpiPlatform: XHC0: HCSPARAMS1 0x%08x, xECP 0x%x\n", Params, Offset));
+    return FALSE;
+  }
+
+  MaxPorts = Params >> 24;
+  Found    = FALSE;
+  Good     = TRUE;
+  for (Index = 0; (Index < XHC_EXT_CAP_MAX) && (Offset < XHC0_SIZE - 0x10); Index++) {
+    Cap = MmioRead32 (XHC0_BASE + Offset);
+    if ((Cap & 0xFF) == XHC_EXT_CAP_PROTOCOL) {
+      Ports = MmioRead32 (XHC0_BASE + Offset + 8);
+      First = Ports & 0xFF;
+      Count = (Ports >> 8) & 0xFF;
+      Found = TRUE;
+      if ((First == 0) || (Count == 0) || (First + Count - 1 > MaxPorts)) {
+        Good = FALSE;
+      }
+
+      DEBUG ((
+        DEBUG_INFO,
+        "AcpiPlatform: XHC0: MaxPorts %u, USB %u protocol: first port %u, count %u\n",
+        MaxPorts,
+        Cap >> 24,
+        First,
+        Count
+        ));
+    }
+
+    Next = (Cap >> 8) & 0xFF;
+    if (Next == 0) {
+      break;
+    }
+
+    Offset += Next * sizeof (UINT32);
+  }
+
+  return Found && Good;
+}
+
+STATIC
+VOID
+AcpiFixupUsbcXhci (
+  VOID
+  )
+{
+  UINT32   Con1;
+  BOOLEAN  Usable;
+
+  if (!FixedPcdGetBool (PcdUsbcDpSupported) || (PcdGet8 (PcdUsbcDp) == 0)) {
+    return;
+  }
+
+  Con1 = MmioRead32 (USB_GRF_USB3OTG0_CON1) & 0xFFFF;
+  if ((Con1 & PIPE_CLK_SEL_UTMI) == 0) {
+    return;     // USB 3 is on
+  }
+
+  Usable = Xhc0PortsConsistent ();
+  if (!Usable) {
+    AcpiUpdateSdtNameInteger (mDsdtTable, "XH0P", 0);
+  }
+
+  DEBUG ((
+    DEBUG_INFO,
+    "AcpiPlatform: XHC0: USB 3 port off (CON1 0x%04x), %a\n",
+    Con1,
+    Usable ? "USB 2 left to the OS" : "Windows would not start it, hidden"
+    ));
+}
+
 STATIC
 VOID
 EFIAPI
@@ -920,6 +1028,11 @@ AcpiPlatformExitBootServicesOsHandler (
   //
   if (OsType == ExitBootServicesOsWindows) {
     AcpiUpdateSdtNameInteger (mDsdtTable, "EHID", 0);
+
+    //
+    // Windows only: Linux skips a protocol capability it cannot use.
+    //
+    AcpiFixupUsbcXhci ();
   }
 
   //

@@ -39,6 +39,10 @@
 #define BOARD_HDMIRX_DET_PIN    GPIO_PIN_PC5
 #define BOARD_HDMIRX_HPD_LEVEL  1
 
+// USB3 OTG0 (XHC0) is the USB-C port, which can lose USB 3 to 4-lane
+// DisplayPort: XHC0 gets a _STA that AcpiPlatformDxe can clear.
+#define BOARD_XHC0_USBC_DP
+
 DefinitionBlock ("Dsdt.aml", "DSDT", 2, "RKCP  ", "RK3588  ", 2)
 {
   Scope (\_SB_)

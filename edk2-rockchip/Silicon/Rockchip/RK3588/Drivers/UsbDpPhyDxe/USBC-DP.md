@@ -42,6 +42,19 @@ values: a PMA access in that state stalls the bus. The PHY code checks the
 CRU reset bit before every such access. `UsbcDp NNNN ms:` lines mark each
 PHY step.
 
+With 4 lanes the USB 2 side of the port stays. The USB3 port is disabled in
+USB_GRF_USB3OTG0_CON1 but still counted (0x1189, where mainline writes
+0x0188), because Windows refuses an xHC whose USB 3 protocol capability names
+a port that does not exist (live dump 0x144, 0x1029). When Windows boots with
+USB3 off, AcpiPlatformDxe checks the xHC's registers and hides `XHC0` if they
+do not agree. Expected:
+
+```
+AcpiPlatform: XHC0: MaxPorts 2, USB 2 protocol: first port 1, count 1
+AcpiPlatform: XHC0: MaxPorts 2, USB 3 protocol: first port 2, count 1
+AcpiPlatform: XHC0: USB 3 port off (CON1 0x1189), USB 2 left to the OS
+```
+
 `VO0 GRF` bits 11:10 = 11 HPD forced high, 01 forced low; bits 7:0 lane
 select; bits 9:8 AUX polarity (11 flipped).
 
