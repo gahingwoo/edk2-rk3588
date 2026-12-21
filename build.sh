@@ -83,10 +83,15 @@ function _build_idblock() {
     #
     # A board can ship a U-Boot SPL of its own instead of Rockchip's binary
     # one: IDBLOADER in configs/<device>.conf names an idbloader.img (DDR
-    # init blob + SPL, as U-Boot builds it).  Used only when the file is
-    # there; otherwise the binary SPL below, as before.
+    # init blob + SPL, as U-Boot builds it).  A board that names one must
+    # have it: falling back to the binary SPL would build an image that
+    # boots but has lost what that SPL does (TaishanPi 4M: no "Armbian
+    # (U-Boot)" boot option), and nothing would say so.
     #
-    if [ -n "${IDBLOADER}" ] && [ -f "${IDBLOADER}" ]; then
+    if [ -n "${IDBLOADER}" ] && [ ! -f "${IDBLOADER}" ]; then
+        _error "${IDBLOADER} is missing (IDBLOADER in configs/${DEVICE}.conf)"
+    fi
+    if [ -n "${IDBLOADER}" ]; then
         [ "$(head -c 4 "${IDBLOADER}")" = "RKNS" ] || _error "${IDBLOADER} is not an idbloader (no RKNS header)"
         cp "${IDBLOADER}" ${WORKSPACE}/idblock.bin
         echo " => idblock.bin: ${IDBLOADER}"
