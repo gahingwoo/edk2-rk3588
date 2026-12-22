@@ -13,6 +13,10 @@
     Name (_UID, 3)
     Name (_CCA, 0)
 
+    // 1: the OS driver may run the card in HS200 (woa-rockchip dwcsdhc).
+    // AcpiPlatformDxe sets it from "eMMC HS200 in Windows (experimental)".
+    Name (EHS2, 0)
+
     Method (_CRS, 0x0, Serialized) {
       Name (RBUF, ResourceTemplate() {
         Memory32Fixed (ReadWrite, 0xfe2e0000, 0x10000)

@@ -168,6 +168,9 @@
   #
   gRK3588TokenSpaceGuid.PcdAcpiNpuSupported|TRUE
   gRK3588TokenSpaceGuid.PcdAcpiNpuDefault|1
+  # "NPU Clock", 1 GHz by default: the RK8602 goes to 850 mV
+  gRK3588TokenSpaceGuid.PcdAcpiNpuClockSupported|TRUE
+  gRK3588TokenSpaceGuid.PcdAcpiNpuClockDefault|1
 
   #
   # Video decoder for Windows (woa-rockchip vdpu383, VDPU381 variant):
@@ -175,6 +178,24 @@
   #
   gRK3588TokenSpaceGuid.PcdAcpiVdecSupported|TRUE
   gRK3588TokenSpaceGuid.PcdAcpiVdecDefault|0
+
+  #
+  # eMMC HS200 for Windows (woa-rockchip dwcsdhc): "eMMC HS200 in Windows
+  # (experimental)", off by default until it is board-tested. Mainline's
+  # rk3588-lckfb-tspi-4m.dts marks this eMMC mmc-hs400-1_8v, so its I/O runs
+  # at 1.8 V, which HS200 needs too.
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Supported|TRUE
+  gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Default|0
+  # The SoC's watchdog for Windows' in-box driver (AcpiTables/Wdat.aslc):
+  # "Hardware watchdog (experimental)", off by default.
+  #
+  gRK3588TokenSpaceGuid.PcdHwWatchdogSupported|TRUE
+  # Video encoder for Windows (woa-rockchip rkvenc, a test driver): "Video
+  # encoder (experimental)", off by default.
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiVencSupported|TRUE
+  gRK3588TokenSpaceGuid.PcdAcpiVencDefault|0
 
   #
   # CPU frequency scaling for Windows (ACPI CPPC, AcpiTables/Cppc.asl): "CPU

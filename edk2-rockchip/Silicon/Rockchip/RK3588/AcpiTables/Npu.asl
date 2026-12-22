@@ -47,7 +47,7 @@
  *
  *  _DSM, UUID 8599ea0d-52b6-41f1-993a-ce314872566c (the RK3576 one),
  *  revision 0:
- *    function 0  supported functions: 0x3
+ *    function 0  supported functions: 0x7
  *    function 1  soft-reset one core: Arg3 = Package () { core }, core 0, 1
  *                or 2.  Asserts the core's srst_a and srst_h for 10 us,
  *                then releases them: rocket_core_reset()'s sequence.
@@ -58,6 +58,17 @@
  *                The CRU is shared by every block on the SoC, so it is not
  *                in _CRS.  The writes are masked (the upper half of each
  *                register is a write enable), so no other reset moves.
+ *    function 2  the highest clock a driver may give the NPU, in Hz:
+ *                1000000000 when Npu.c raised the rail to 850 mV and left
+ *                the NPU GRF's PVTPLL running at its 1 GHz setting beside
+ *                clk_npu_dsu0, else 0 (keep the clock as the firmware set
+ *                it).  Arg3 is not used.  Read from the ring's own control
+ *                registers, which Npu.c starts only after the rail read
+ *                back.  The driver then moves the NPU to the ring with
+ *                CLKSEL_CON(74) bit 0 (masked write 0x00010001) and back
+ *                to clk_npu_dsu0 with 0x00010000.  A firmware without this
+ *                function answers with the empty buffer of any function it
+ *                does not have.
  *
  *  _CCA 0: the NPU is not cache coherent.
  *
@@ -104,6 +115,13 @@ DefinitionBlock ("Npu.aml", "SSDT", 2, "RKCP  ", "RKNPU   ", 1)
         SR30, 32
       }
 
+      // NPU GRF 0xFD5A2000: NPU_PVTPLL_CON0_L, CON0_H.  Read only.
+      OperationRegion (NGRF, SystemMemory, 0xFD5A200C, 0x8)
+      Field (NGRF, DWordAcc, NoLock, Preserve) {
+        PVCL, 32,
+        PVCH, 32
+      }
+
       Method (_STA, 0, Serialized) {
         If (((PSTA & 0x2) == 0) &&
             ((PREP & 0x1C) == 0x1C) &&
@@ -124,7 +142,7 @@ DefinitionBlock ("Npu.aml", "SSDT", 2, "RKCP  ", "RKNPU   ", 1)
       Method (_DSM, 4, Serialized) {
         If (Arg0 == ToUUID ("8599ea0d-52b6-41f1-993a-ce314872566c")) {
           If (Arg2 == 0) {
-            Return (Buffer () { 0x03 })
+            Return (Buffer () { 0x07 })
           }
           If (Arg2 == 1) {
             Local0 = DerefOf (Arg3[0])
@@ -147,6 +165,15 @@ DefinitionBlock ("Npu.aml", "SSDT", 2, "RKCP  ", "RKNPU   ", 1)
               Return (0)
             }
             Return (1)
+          }
+          If (Arg2 == 2) {
+            // the domains on, PCLK_NPU_GRF (CON29 bit 13) running, then
+            // ring and counter on, ring 1, length 12
+            If ((_STA () == 0xF) && ((GT29 & 0x2000) == 0) &&
+                ((PVCL & 0x703) == 0x103) && ((PVCH & 0x3F) == 12)) {
+              Return (1000000000)
+            }
+            Return (0)
           }
         }
         Return (Buffer () { 0x00 })

@@ -287,12 +287,29 @@
   #
   gRK3588TokenSpaceGuid.PcdAcpiNpuSupported|FALSE
   gRK3588TokenSpaceGuid.PcdAcpiNpuDefault|0
+  gRK3588TokenSpaceGuid.PcdAcpiNpuClockSupported|FALSE
+  gRK3588TokenSpaceGuid.PcdAcpiNpuClockDefault|0
 
   #
   # Video decoder for an ACPI OS (setup option "Video decoder (experimental)")
   #
   gRK3588TokenSpaceGuid.PcdAcpiVdecSupported|FALSE
   gRK3588TokenSpaceGuid.PcdAcpiVdecDefault|0
+
+  #
+  # eMMC HS200 for Windows (setup option "eMMC HS200 in Windows (experimental)")
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Supported|FALSE
+  gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Default|0
+  # Watchdog (WDAT) for an ACPI OS (setup option "Hardware watchdog
+  # (experimental)")
+  #
+  gRK3588TokenSpaceGuid.PcdHwWatchdogSupported|FALSE
+  gRK3588TokenSpaceGuid.PcdHwWatchdogDefault|0
+  # Video encoder for an ACPI OS (setup option "Video encoder (experimental)")
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiVencSupported|FALSE
+  gRK3588TokenSpaceGuid.PcdAcpiVencDefault|0
 
   #
   # CPU frequency scaling for an ACPI OS (setup option "CPU Frequency Scaling")
@@ -456,11 +473,23 @@
   # NPU
   #
   gRK3588TokenSpaceGuid.PcdAcpiNpu|L"AcpiNpu"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdAcpiNpuDefault
+  gRK3588TokenSpaceGuid.PcdAcpiNpuClock|L"AcpiNpuClock"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdAcpiNpuClockDefault
 
   #
   # Video decoder
   #
   gRK3588TokenSpaceGuid.PcdAcpiVdec|L"AcpiVdec"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdAcpiVdecDefault
+
+  #
+  # eMMC HS200 for Windows
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200|L"AcpiEmmcHs200"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Default
+  # Watchdog (WDAT)
+  #
+  gRK3588TokenSpaceGuid.PcdHwWatchdog|L"HwWatchdog"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdHwWatchdogDefault
+  # Video encoder
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiVenc|L"AcpiVenc"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdAcpiVencDefault
 
   #
   # CPU frequency scaling

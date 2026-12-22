@@ -128,6 +128,13 @@
   gRK3588TokenSpaceGuid.PcdAcpiNpuSupported|FALSE|BOOLEAN|0x00010903
   gRK3588TokenSpaceGuid.PcdAcpiNpuDefault|0|UINT8|0x00010904
 
+  # NPU at 1 GHz for an ACPI OS (RK3588Dxe Npu.c step 5): a board that sets
+  # PcdAcpiNpuClockSupported gets "NPU Clock" (PcdAcpiNpuClock, default
+  # PcdAcpiNpuClockDefault: 0 = 750 MHz, 1 = 1 GHz). 1 GHz needs vdd_npu_s0
+  # at 850 mV; set it only for a board whose regulator is known.
+  gRK3588TokenSpaceGuid.PcdAcpiNpuClockSupported|FALSE|BOOLEAN|0x00010930
+  gRK3588TokenSpaceGuid.PcdAcpiNpuClockDefault|0|UINT8|0x00010931
+
   # Video decoder cores (rkvdec0/1, VDPU381) for an ACPI OS (RK3588Dxe
   # Vdec.c, AcpiTables/Vdec.asl): a board that sets PcdAcpiVdecSupported
   # gets "Video decoder (experimental)" (PcdAcpiVdec, default
@@ -136,6 +143,28 @@
   # "RKVDEC"; off or unsupported, neither happens.
   gRK3588TokenSpaceGuid.PcdAcpiVdecSupported|FALSE|BOOLEAN|0x0001090A
   gRK3588TokenSpaceGuid.PcdAcpiVdecDefault|0|UINT8|0x0001090B
+
+  # eMMC HS200 for Windows (AcpiTables/Emmc.asl EHS2): a board that sets
+  # PcdAcpiEmmcHs200Supported gets "eMMC HS200 in Windows (experimental)"
+  # (PcdAcpiEmmcHs200, default PcdAcpiEmmcHs200Default). On, AcpiPlatformDxe
+  # sets EHS2 to 1, which lets woa-rockchip's dwcsdhc offer HS200; off or
+  # unsupported it stays 0 and Windows runs the eMMC at 52 MHz. Only for a
+  # board whose eMMC I/O supply is 1.8 V.
+  gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Supported|FALSE|BOOLEAN|0x00010920
+  gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Default|0|UINT8|0x00010921
+  # The SoC's watchdog for an ACPI OS (AcpiPlatformDxe Watchdog.c,
+  # AcpiTables/Wdat.aslc): a board that sets PcdHwWatchdogSupported and
+  # lists the WDAT gets "Hardware watchdog (experimental)" (PcdHwWatchdog,
+  # default PcdHwWatchdogDefault). Off or unsupported, the table is not
+  # installed and the block is not touched.
+  gRK3588TokenSpaceGuid.PcdHwWatchdogSupported|FALSE|BOOLEAN|0x00010960
+  gRK3588TokenSpaceGuid.PcdHwWatchdogDefault|0|UINT8|0x00010961
+  # One video encoder core (rkvenc0, VEPU580) for an ACPI OS (RK3588Dxe
+  # Venc.c, AcpiTables/Venc.asl), the same way: PcdAcpiVencSupported gives
+  # the board "Video encoder (experimental)" (PcdAcpiVenc, default
+  # PcdAcpiVencDefault); the SSDT has OEM table ID "RKVENC".
+  gRK3588TokenSpaceGuid.PcdAcpiVencSupported|FALSE|BOOLEAN|0x00010950
+  gRK3588TokenSpaceGuid.PcdAcpiVencDefault|0|UINT8|0x00010951
 
   # CPU frequency scaling for an ACPI OS (AcpiTables/Cppc.asl, Pcct.aslc,
   # Include/RK3588Cppc.h): a board that sets PcdAcpiCpuDvfsSupported gets
@@ -258,7 +287,11 @@
   gRK3588TokenSpaceGuid.PcdAcpiFanControl|0|UINT8|0x00000403
 
   gRK3588TokenSpaceGuid.PcdAcpiNpu|0|UINT8|0x00000901
+  gRK3588TokenSpaceGuid.PcdAcpiNpuClock|0|UINT8|0x00000920
   gRK3588TokenSpaceGuid.PcdAcpiVdec|0|UINT8|0x00000902
+  gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200|0|UINT8|0x00000910
+  gRK3588TokenSpaceGuid.PcdHwWatchdog|0|UINT8|0x00000960
+  gRK3588TokenSpaceGuid.PcdAcpiVenc|0|UINT8|0x00000950
 
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfs|0|UINT8|0x00000903
   gRK3588TokenSpaceGuid.PcdAcpiGpu|0|UINT8|0x00000940
