@@ -4,10 +4,12 @@
 #
 #  SPDX-License-Identifier: BSD-2-Clause-Patent
 #
-#  NOTE: Using DTS decompiled from Armbian 6.19.3 mainline kernel DTB.
-#  Once rk3588s-orangepi-5-pro.dts is merged upstream, switch Sources
-#  to devicetree/mainline/upstream/src/arm64/rockchip/rk3588s-orangepi-5-pro.dts
-#  and remove the local copy.
+#  NOTE: rk3588s-orangepi-5-pro.dts and the rk3588s-orangepi-5.dtsi next to
+#  it are unmodified copies from Linux (arch/arm64/boot/dts/rockchip, dts at
+#  commit e95e4fcdc454, dtsi at b7a806c1c35e). The dts needs that newer dtsi;
+#  the Orange Pi 5 still uses the one in devicetree/mainline/upstream.
+#  Once devicetree/mainline/upstream has the 5 Pro file, point Sources at it
+#  and remove both copies.
 #
 #**/
 
