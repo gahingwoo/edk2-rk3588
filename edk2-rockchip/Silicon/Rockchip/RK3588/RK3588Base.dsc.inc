@@ -279,6 +279,8 @@
   #
   gRK3588TokenSpaceGuid.PcdAcpiNpuSupported|FALSE
   gRK3588TokenSpaceGuid.PcdAcpiNpuDefault|0
+  gRK3588TokenSpaceGuid.PcdAcpiNpuClockSupported|FALSE
+  gRK3588TokenSpaceGuid.PcdAcpiNpuClockDefault|0
 
   #
   # Video decoder for an ACPI OS (setup option "Video decoder (experimental)")
@@ -429,6 +431,7 @@
   # NPU
   #
   gRK3588TokenSpaceGuid.PcdAcpiNpu|L"AcpiNpu"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdAcpiNpuDefault
+  gRK3588TokenSpaceGuid.PcdAcpiNpuClock|L"AcpiNpuClock"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdAcpiNpuClockDefault
 
   #
   # Video decoder
