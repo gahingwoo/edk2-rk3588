@@ -17,6 +17,7 @@
   ENTRY_POINT                    = UsbDpPhyDxeInitialize
 
 [Sources.common]
+  UsbDevicePort.c
   UsbDpPhyDxe.c
   UsbcDp.c
   UsbcDp.h
@@ -35,7 +36,11 @@
   IoLib
   TimerLib
   RockchipPlatformLib
+  BaseLib
   BaseMemoryLib
+  MemoryAllocationLib
+  OtpLib
+  PrintLib
   Fusb302Lib
   PcdLib
   UefiLib
@@ -44,12 +49,18 @@
 
 [Protocols]
   gDpPhyProtocolGuid                ## PRODUCES
+  gEdkiiNonDiscoverableDeviceProtocolGuid  ## SOMETIMES_CONSUMES
+  gEfiPciIoProtocolGuid             ## SOMETIMES_CONSUMES
+  gExtrasUsbDevicePortProtocolGuid  ## SOMETIMES_PRODUCES
 
 [Guids]
   gRK3588DxeFormSetGuid             ## SOMETIMES_CONSUMES (DEBUG: UsbDebug variable)
   gRockchipDisplayHotplugEventGuid  ## SOMETIMES_PRODUCES
   gEfiEndOfDxeEventGroupGuid
   gEfiEventExitBootServicesGuid
+
+[FixedPcd]
+  gRockchipTokenSpaceGuid.PcdUsbDiskMode
 
 [Pcd]
   gRK3588TokenSpaceGuid.PcdUsbDpPhy0Supported

@@ -70,6 +70,7 @@
   gEdkiiNonDiscoverableDeviceProtocolGuid
   gEfiResetNotificationProtocolGuid
   gRockchipFirmwareBootDeviceProtocolGuid
+  gExtrasDiskHandoverProtocolGuid       ## SOMETIMES_PRODUCES
   gEfiVariableWriteArchProtocolGuid
 
 [FixedPcd]
@@ -80,6 +81,7 @@
   gRockchipTokenSpaceGuid.PcdNvStoragePreferSpiFlash
   gRockchipTokenSpaceGuid.PcdDwcSdhciBaseAddress
   gRockchipTokenSpaceGuid.PcdRkSdmmcBaseAddress
+  gRockchipTokenSpaceGuid.PcdUsbDiskMode
 
 [Pcd]
   gEfiMdeModulePkgTokenSpaceGuid.PcdFlashNvStorageVariableBase64

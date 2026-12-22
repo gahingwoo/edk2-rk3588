@@ -101,6 +101,15 @@
 !ifndef DEBUG_REPORT_ENABLE
   DEFINE DEBUG_REPORT_ENABLE            = FALSE
 !endif
+  #
+  # Also from edk2-extras: Device Manager > USB Disk Mode, which shows the
+  # eMMC, an NVMe drive or an SD card to a PC as a USB disk
+  # (RK3588/Drivers/UsbDpPhyDxe/USB-DISK-MODE.md).  Only a board with a
+  # UsbcPortLib gets the menu; build.sh --extras turns it on.
+  #
+!ifndef USB_DISK_ENABLE
+  DEFINE USB_DISK_ENABLE                = FALSE
+!endif
 !ifndef MEMLOG_ENABLE
   DEFINE MEMLOG_ENABLE                  = FALSE
 !endif
@@ -453,6 +462,9 @@ FspiLib|Silicon/Rockchip/Library/FspiLib/FspiLib.inf
   # the memory debug log: 2 MB, the most MemLogPlatformPeiLib allows
   gUefiOvmfPkgTokenSpaceGuid.PcdMemDebugLogPages|0x200
 !endif
+!if $(USB_DISK_ENABLE) == TRUE
+  gRockchipTokenSpaceGuid.PcdUsbDiskMode|TRUE
+!endif
 !if $(DEBUG_REPORT_ENABLE) == TRUE
   gExtrasPkgTokenSpaceGuid.PcdDebugReportTitle|"edk2-rk3588 debug report"
 !endif
@@ -769,6 +781,16 @@ FspiLib|Silicon/Rockchip/Library/FspiLib/FspiLib.inf
       gEfiMdePkgTokenSpaceGuid.PcdDebugPrintErrorLevel|$(DEBUG_PRINT_ERROR_LEVEL_NO_INFO)
 !endif
   }
+!if $(USB_DISK_ENABLE) == TRUE
+  ExtrasPkg/Drivers/UsbDiskModeDxe/UsbDiskModeDxe.inf {
+    <LibraryClasses>
+      DebugLib|MdePkg/Library/BaseDebugLibSerialPort/BaseDebugLibSerialPort.inf
+    <PcdsFixedAtBuild>
+      # The USB controller's buffers below 4 GiB.
+      gEmbeddedTokenSpaceGuid.PcdDmaDeviceOffset|0x00000000
+      gEmbeddedTokenSpaceGuid.PcdDmaDeviceLimit|0xffffffff
+  }
+!endif
   MdeModulePkg/Bus/Usb/UsbMassStorageDxe/UsbMassStorageDxe.inf
   MdeModulePkg/Bus/Usb/UsbKbDxe/UsbKbDxe.inf
   MdeModulePkg/Bus/Usb/UsbMouseDxe/UsbMouseDxe.inf

@@ -159,6 +159,9 @@
   INF Silicon/Rockchip/Drivers/UsbHcdInitDxe/UsbHcd.inf
 
   INF MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf
+!if $(USB_DISK_ENABLE) == TRUE
+  INF ExtrasPkg/Drivers/UsbDiskModeDxe/UsbDiskModeDxe.inf
+!endif
   INF MdeModulePkg/Bus/Usb/UsbMassStorageDxe/UsbMassStorageDxe.inf
   INF MdeModulePkg/Bus/Usb/UsbKbDxe/UsbKbDxe.inf
   INF MdeModulePkg/Bus/Usb/UsbMouseDxe/UsbMouseDxe.inf

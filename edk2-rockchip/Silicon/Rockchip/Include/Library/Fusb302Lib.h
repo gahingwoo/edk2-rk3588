@@ -103,6 +103,34 @@ Fusb302Reset (
   );
 
 /**
+  Reset the chip and leave it presenting Rd on both CC lines, a USB device's
+  end of the cable, with its measuring block powered for Fusb302SinkState.
+  The caller has turned its own VBUS off.
+
+  @retval FALSE  An I2C failure, or the controller was busy.
+**/
+BOOLEAN
+EFIAPI
+Fusb302SinkEnter (
+  IN CONST FUSB302_BUS  *Bus
+  );
+
+/**
+  After Fusb302SinkEnter: whether a source is there (VBUS, or Rp on a line),
+  and on which line.  Takes about 3 ms and changes nothing the far end can
+  see.
+
+  @retval FALSE  An I2C failure, or the controller was busy: nothing known.
+**/
+BOOLEAN
+EFIAPI
+Fusb302SinkState (
+  IN  CONST FUSB302_BUS    *Bus,
+  OUT BOOLEAN              *Attached,
+  OUT FUSB302_ORIENTATION  *Orientation
+  );
+
+/**
   Watch for an attach as a source: Rp on both lines, the comparator at
   1.6 V.  A sink's Rd (or a cable's Ra) pulls a line under it.  Cheap to
   poll with Fusb302WatchPoll; Fusb302Probe then says what it was.
