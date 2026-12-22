@@ -104,6 +104,12 @@ typedef struct {
   UINT32    Percentage;
 } COOLING_FAN_SPEED_VARSTORE_DATA;
 
+// PcdAcpiCpuDvfs, "CPU Frequency Scaling"
+#define ACPI_CPU_DVFS_OFF            0
+#define ACPI_CPU_DVFS_ON             1
+#define ACPI_CPU_DVFS_L3_FOLLOWS_BIG 2
+#define ACPI_CPU_DVFS_MAX            ACPI_CPU_DVFS_L3_FOLLOWS_BIG
+
 //
 // "Fan Mode" (AcpiFanControl, UINT8), on a board with
 // PcdAcpiFanControlSupported.  Always on: full speed, no fan SSDT.

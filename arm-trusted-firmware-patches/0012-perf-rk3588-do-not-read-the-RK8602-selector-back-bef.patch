@@ -1,0 +1,41 @@
+From 25a93dbaacda86e08c008566ed1f3c54ce9a0c70 Mon Sep 17 00:00:00 2001
+From: gahingwoo <gahing@gahingwoo.com>
+Date: Tue, 22 Dec 2026 17:20:10 +1300
+Subject: [PATCH 12/13] perf(rk3588): do not read the RK8602 selector back
+ before writing it
+
+The voltage selector of the RK8602/RK8603 fills its whole register, so
+there is nothing to preserve and the read is not needed. It is a four
+byte transfer at 100 kHz, about 0.4 ms by the bus clock, spent at EL3
+with interrupts masked on every voltage step of a big cluster. The
+RK8600/RK8601, whose register also holds the enable bit, keep it.
+
+Signed-off-by: gahingwoo <gahing@gahingwoo.com>
+---
+ plat/rockchip/rk3588/drivers/cppc/rk3588_cppc.c | 11 +++++++----
+ 1 file changed, 7 insertions(+), 4 deletions(-)
+
+diff --git a/plat/rockchip/rk3588/drivers/cppc/rk3588_cppc.c b/plat/rockchip/rk3588/drivers/cppc/rk3588_cppc.c
+index b632e76..85c04b3 100644
+--- a/plat/rockchip/rk3588/drivers/cppc/rk3588_cppc.c
++++ b/plat/rockchip/rk3588/drivers/cppc/rk3588_cppc.c
+@@ -347,12 +347,15 @@ static int rk860x_set(struct cppc_domain *d, uint32_t uv)
+ 		return -ERANGE;
+ 	}
+ 
+-	ret = rk_i2c_read_reg(d->i2c_base, d->i2c_addr, d->vsel_reg, &val);
+-	if (ret != 0) {
+-		return ret;
++	val = 0;
++	if (d->vsel_mask != 0xffU) {
++		/* Keep the enable bit and anything else outside the selector. */
++		ret = rk_i2c_read_reg(d->i2c_base, d->i2c_addr, d->vsel_reg, &val);
++		if (ret != 0) {
++			return ret;
++		}
+ 	}
+ 
+-	/* Keep the enable bit and anything else outside the selector. */
+ 	val = (uint8_t)((val & ~d->vsel_mask) | sel);
+ 	return rk_i2c_write_reg(d->i2c_base, d->i2c_addr, d->vsel_reg, val);
+ }
