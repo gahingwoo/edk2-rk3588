@@ -168,6 +168,9 @@
   #
   gRK3588TokenSpaceGuid.PcdAcpiNpuSupported|TRUE
   gRK3588TokenSpaceGuid.PcdAcpiNpuDefault|1
+  # "NPU Clock", 1 GHz by default: the RK8602 goes to 850 mV
+  gRK3588TokenSpaceGuid.PcdAcpiNpuClockSupported|TRUE
+  gRK3588TokenSpaceGuid.PcdAcpiNpuClockDefault|1
 
   #
   # Video decoder for Windows (woa-rockchip vdpu383, VDPU381 variant):

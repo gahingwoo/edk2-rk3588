@@ -128,6 +128,13 @@
   gRK3588TokenSpaceGuid.PcdAcpiNpuSupported|FALSE|BOOLEAN|0x00010903
   gRK3588TokenSpaceGuid.PcdAcpiNpuDefault|0|UINT8|0x00010904
 
+  # NPU at 1 GHz for an ACPI OS (RK3588Dxe Npu.c step 5): a board that sets
+  # PcdAcpiNpuClockSupported gets "NPU Clock" (PcdAcpiNpuClock, default
+  # PcdAcpiNpuClockDefault: 0 = 750 MHz, 1 = 1 GHz). 1 GHz needs vdd_npu_s0
+  # at 850 mV; set it only for a board whose regulator is known.
+  gRK3588TokenSpaceGuid.PcdAcpiNpuClockSupported|FALSE|BOOLEAN|0x00010930
+  gRK3588TokenSpaceGuid.PcdAcpiNpuClockDefault|0|UINT8|0x00010931
+
   # Video decoder cores (rkvdec0/1, VDPU381) for an ACPI OS (RK3588Dxe
   # Vdec.c, AcpiTables/Vdec.asl): a board that sets PcdAcpiVdecSupported
   # gets "Video decoder (experimental)" (PcdAcpiVdec, default
@@ -258,6 +265,7 @@
   gRK3588TokenSpaceGuid.PcdAcpiFanControl|0|UINT8|0x00000403
 
   gRK3588TokenSpaceGuid.PcdAcpiNpu|0|UINT8|0x00000901
+  gRK3588TokenSpaceGuid.PcdAcpiNpuClock|0|UINT8|0x00000920
   gRK3588TokenSpaceGuid.PcdAcpiVdec|0|UINT8|0x00000902
 
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfs|0|UINT8|0x00000903

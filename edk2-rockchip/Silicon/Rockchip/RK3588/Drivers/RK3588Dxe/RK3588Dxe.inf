@@ -61,6 +61,7 @@
   PrintLib
   PcdLib
   RockchipPlatformLib
+  OtpLib
   TimerLib
 
 [Protocols]
@@ -154,6 +155,9 @@
   gRK3588TokenSpaceGuid.PcdAcpiNpuSupported
   gRK3588TokenSpaceGuid.PcdAcpiNpuDefault
   gRK3588TokenSpaceGuid.PcdAcpiNpu
+  gRK3588TokenSpaceGuid.PcdAcpiNpuClockSupported
+  gRK3588TokenSpaceGuid.PcdAcpiNpuClockDefault
+  gRK3588TokenSpaceGuid.PcdAcpiNpuClock
 
   gRK3588TokenSpaceGuid.PcdAcpiVdecSupported
   gRK3588TokenSpaceGuid.PcdAcpiVdecDefault

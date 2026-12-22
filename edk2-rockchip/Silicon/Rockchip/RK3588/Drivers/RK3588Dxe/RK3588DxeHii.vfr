@@ -211,6 +211,11 @@ formset
 
     efivarstore UINT8,
       attribute = EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS | EFI_VARIABLE_NON_VOLATILE,
+      name  = AcpiNpuClock,
+      guid  = RK3588DXE_FORMSET_GUID;
+
+    efivarstore UINT8,
+      attribute = EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS | EFI_VARIABLE_NON_VOLATILE,
       name  = AcpiVdec,
       guid  = RK3588DXE_FORMSET_GUID;
 
@@ -936,6 +941,19 @@ formset
             option text = STRING_TOKEN(STR_DISABLED), value = 0, flags = 0;
             option text = STRING_TOKEN(STR_ENABLED),  value = 1, flags = 0;
           endoneof;
+#endif
+
+#if FixedPcdGetBool (PcdAcpiNpuClockSupported)
+          suppressif ideqval AcpiNpu == 0;
+          oneof varid = AcpiNpuClock,
+            prompt      = STRING_TOKEN(STR_ACPI_NPU_CLOCK_PROMPT),
+            help        = STRING_TOKEN(STR_ACPI_NPU_CLOCK_HELP),
+            flags       = NUMERIC_SIZE_1 | INTERACTIVE | RESET_REQUIRED,
+            default     = FixedPcdGet8 (PcdAcpiNpuClockDefault),
+            option text = STRING_TOKEN(STR_ACPI_NPU_CLOCK_750MHZ), value = ACPI_NPU_CLOCK_750MHZ, flags = 0;
+            option text = STRING_TOKEN(STR_ACPI_NPU_CLOCK_1000MHZ), value = ACPI_NPU_CLOCK_1000MHZ, flags = 0;
+          endoneof;
+          endif;
 #endif
 
 #if FixedPcdGetBool (PcdAcpiVdecSupported)
