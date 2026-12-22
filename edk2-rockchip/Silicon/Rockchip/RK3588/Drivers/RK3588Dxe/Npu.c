@@ -73,8 +73,18 @@
  *     values and its frequency counter checked.  Any failure puts the rail
  *     back to 800 mV and leaves the ring off.
  *
- *     This file never moves the NPU onto the ring: clk_npu_dsu0 stays at
- *     750 MHz.  A driver that asks (Npu.asl, _DSM function 2) finds the ring
+ *     The counter is NPU GRF + 0x50: the vendor kernel measures the NPU's
+ *     PVTPLL there (rk3588s.dtsi npu_opp_table, rockchip,pvtm-offset =
+ *     <0x50>, with rockchip,grf = <&npu_grf>), in MHz.  It is not + 0x24,
+ *     which TF-A's clk_scmi_npu_get_rate() reads: the TRM (part 1, NPU_GRF)
+ *     has NPU_GRF_NPUTOP_CON there, and it read 0 on the TaishanPi 4M with
+ *     the ring started.  The TRM does not list + 0x50.  If it shows nothing
+ *     while the NPU is on its own clock, it is read once more with the idle
+ *     NPU on the ring for about 2 ms, which is how the vendor kernel and
+ *     TF-A use it.  Every raw value goes to the debug log.
+ *
+ *     Apart from that one check this file does not move the NPU onto the
+ *     ring: it is handed over on clk_npu_dsu0 at 750 MHz.  A driver that asks (Npu.asl, _DSM function 2) finds the ring
  *     running, which is the proof that the rail is at 850 mV, and may then
  *     switch CLKSEL_CON(74) bit 0 itself while jobs run and back when the
  *     NPU is idle or hot.  It needs no regulator for that: the rail stays
@@ -85,7 +95,9 @@
  *  word of its IOMMU instances (bit 0 = paging enabled; it should be 0, the
  *  reset state, so the NPU's DMA goes through untranslated).
  *
- *  Steps 1 to 4 run on the TaishanPi 4M.  STEP 5 HAS NOT BEEN RUN ON HARDWARE.
+ *  Steps 1 to 4 run on the TaishanPi 4M.  Step 5 has
+ *  run there only with the wrong counter, which refused the ring; WITH + 0x50
+ *  IT HAS NOT BEEN RUN ON HARDWARE.
  *
  *  Copyright (c) 2026, gahingwoo <gahing@gahingwoo.com>
  *
@@ -160,8 +172,10 @@
 #define NPU_PVTPLL_CON0_H   (NPU_GRF_BASE + 0x10)
 #define NPU_PVTPLL_CON1     (NPU_GRF_BASE + 0x14)
 #define NPU_PVTPLL_CON2     (NPU_GRF_BASE + 0x18)
-#define NPU_PVTPLL_STATUS   (NPU_GRF_BASE + 0x24)
+#define NPU_PVTPLL_COUNT    (NPU_GRF_BASE + 0x50)   /* vendor rockchip,pvtm-offset, MHz */
 #define NPU_PVTPLL_MHZ_MASK 0x3FFFU
+#define NPU_PVTPLL_SETTLE_US 1100U          /* the vendor kernel's wait before it reads */
+#define NPU_PVTPLL_SAMPLES  4U
 #define NPU_PVTPLL_RING     1U              /* 1 GHz: ring 1, length 12 */
 #define NPU_PVTPLL_LENGTH   12U
 /* The counter must show more than the 750 MHz it replaces, and a sane value. */
@@ -410,6 +424,117 @@ NpuRingOff (
   MmioWrite32 (NPU_PVTPLL_CON0_L, 0x00030000);
 }
 
+/* Read only: what TF-A's SCMI NPU clock reports, for the log. */
+STATIC
+VOID
+NpuLogScmiRate (
+  VOID
+  )
+{
+  EFI_STATUS           Status;
+  SCMI_CLOCK_PROTOCOL  *Clock;
+  EFI_GUID             ClockGuid = ARM_SCMI_CLOCK_PROTOCOL_GUID;
+  UINT64               Rate;
+
+  Status = gBS->LocateProtocol (&ClockGuid, NULL, (VOID **)&Clock);
+  if (!EFI_ERROR (Status)) {
+    Status = Clock->RateGet (Clock, SCMI_CLK_NPU, &Rate);
+  }
+
+  if (EFI_ERROR (Status)) {
+    DEBUG ((DEBUG_ERROR, "RK3588Dxe: NPU: SCMI NPU rate not readable (%r)\n", Status));
+    return;
+  }
+
+  DEBUG ((DEBUG_ERROR, "RK3588Dxe: NPU: SCMI NPU clock reports %lu Hz (not used)\n", Rate));
+}
+
+/*
+ * Every register the ring depends on, raw.  The NPU GRF's must be clocked
+ * (CON29 bit 13).  None of the NPU cores' registers is read here.
+ */
+STATIC
+VOID
+NpuRingDump (
+  IN CONST CHAR8  *When
+  )
+{
+  UINTN  Offset;
+
+  DEBUG ((DEBUG_ERROR, "RK3588Dxe: NPU: ring dump, %a\n", When));
+  for (Offset = 0; Offset < 0x60; Offset += 0x10) {
+    DEBUG ((
+      DEBUG_ERROR,
+      "RK3588Dxe: NPU:  GRF+0x%02x: %08x %08x %08x %08x\n",
+      (UINT32)Offset,
+      MmioRead32 (NPU_GRF_BASE + Offset),
+      MmioRead32 (NPU_GRF_BASE + Offset + 0x4),
+      MmioRead32 (NPU_GRF_BASE + Offset + 0x8),
+      MmioRead32 (NPU_GRF_BASE + Offset + 0xC)
+      ));
+  }
+
+  DEBUG ((
+    DEBUG_ERROR,
+    "RK3588Dxe: NPU:  CLKSEL73-74: %08x %08x  GATE27-30: %08x %08x %08x %08x\n",
+    MmioRead32 (CRU_CLKSEL (73)),
+    MmioRead32 (CRU_CLKSEL (74)),
+    MmioRead32 (CRU_GATE (27)),
+    MmioRead32 (CRU_GATE (28)),
+    MmioRead32 (CRU_GATE (29)),
+    MmioRead32 (CRU_GATE (30))
+    ));
+  DEBUG ((
+    DEBUG_ERROR,
+    "RK3588Dxe: NPU:  SOFTRST27-30: %08x %08x %08x %08x  PWR_STATUS=%08x REPAIR=%08x IDLE=%08x\n",
+    MmioRead32 (CRU_SOFTRST (27)),
+    MmioRead32 (CRU_SOFTRST (28)),
+    MmioRead32 (CRU_SOFTRST (29)),
+    MmioRead32 (CRU_SOFTRST (30)),
+    MmioRead32 (PMU_PWR_STATUS),
+    MmioRead32 (PMU_REPAIR_STATUS),
+    MmioRead32 (PMU_IDLE)
+    ));
+}
+
+/*
+ * The ring's rate, after its counter has settled.  Every sample must be in
+ * range; the last one is returned in Mhz either way.
+ */
+STATIC
+BOOLEAN
+NpuRingCount (
+  IN  CONST CHAR8  *When,
+  OUT UINT32       *Mhz
+  )
+{
+  UINT32   Raw[NPU_PVTPLL_SAMPLES];
+  UINTN    Index;
+  BOOLEAN  Good;
+
+  Good = TRUE;
+  for (Index = 0; Index < NPU_PVTPLL_SAMPLES; Index++) {
+    MicroSecondDelay ((Index == 0) ? NPU_PVTPLL_SETTLE_US : 100);
+    Raw[Index] = MmioRead32 (NPU_PVTPLL_COUNT);
+    *Mhz       = Raw[Index] & NPU_PVTPLL_MHZ_MASK;
+    if ((*Mhz < NPU_PVTPLL_MIN_MHZ) || (*Mhz > NPU_PVTPLL_MAX_MHZ)) {
+      Good = FALSE;
+    }
+  }
+
+  DEBUG ((
+    DEBUG_ERROR,
+    "RK3588Dxe: NPU: ring count, %a: GRF+0x50 = %08x %08x %08x %08x (%a)\n",
+    When,
+    Raw[0],
+    Raw[1],
+    Raw[2],
+    Raw[3],
+    Good ? "good" : "not 800-1300 MHz"
+    ));
+  return Good;
+}
+
 /*
  * Rail to 850 mV, then the 1 GHz ring running beside the NPU's own clock
  * (step 5 above).  On any failure: ring off, rail back to 800 mV.
@@ -420,8 +545,9 @@ NpuPrepare1GHz (
   IN RK860X_REGULATOR_PROTOCOL  *Rail
   )
 {
-  UINT32  Uv;
-  UINT32  Mhz;
+  UINT32   Uv;
+  UINT32   Mhz;
+  BOOLEAN  Good;
 
   /* PCLK_NPU_GRF and its reset (CON29 bit 13), for the ring's registers. */
   MmioWrite32 (CRU_GATE (29), BIT13 << 16);
@@ -446,6 +572,17 @@ NpuPrepare1GHz (
   }
 
   MicroSecondDelay (1000);
+  DEBUG ((DEBUG_ERROR, "RK3588Dxe: NPU: vdd_npu_s0 raised to %u uV for the 1 GHz ring\n", Uv));
+
+  /*
+   * clk_npu_pvtpll's gate and reset (CON30 bit 0), and 24 MHz as the
+   * counter's reference (CLKSEL_CON74 bit 4).  All three are the reset
+   * state; the writes are for certainty.
+   */
+  MmioWrite32 (CRU_GATE (30), BIT0 << 16);
+  MmioWrite32 (CRU_SOFTRST (30), BIT0 << 16);
+  MmioWrite32 (CRU_CLKSEL (74), (BIT4 << 16) | BIT4);
+  NpuRingDump ("before the start");
 
   MmioWrite32 (NPU_PVTPLL_CON2, 0x00040000);                              /* clock gating interval */
   MmioWrite32 (NPU_PVTPLL_CON0_L, 0x07000000 | (NPU_PVTPLL_RING << 8));
@@ -453,10 +590,25 @@ NpuPrepare1GHz (
   MmioWrite32 (NPU_PVTPLL_CON1, 0x18);                                    /* count over 24 cycles of 24 MHz: MHz */
   MmioWrite32 (NPU_PVTPLL_CON0_L, 0x00020002);                            /* ring on */
   MmioWrite32 (NPU_PVTPLL_CON0_L, 0x00010001);                            /* counter on */
-  MicroSecondDelay (100);
 
-  Mhz = MmioRead32 (NPU_PVTPLL_STATUS) & NPU_PVTPLL_MHZ_MASK;
-  if ((Mhz < NPU_PVTPLL_MIN_MHZ) || (Mhz > NPU_PVTPLL_MAX_MHZ)) {
+  Good = NpuRingCount ("NPU on its own clock", &Mhz);
+  NpuRingDump ("ring started");
+  if (!Good) {
+    /*
+     * Once more with the NPU, which is idle, on the ring.  Its cores'
+     * registers are not touched until it is back on clk_npu_dsu0.
+     */
+    DEBUG ((DEBUG_ERROR, "RK3588Dxe: NPU: trying the idle NPU on the ring\n"));
+    MmioWrite32 (CRU_CLKSEL (74), (BIT0 << 16) | BIT0);
+    Good = NpuRingCount ("NPU on the ring", &Mhz);
+    NpuRingDump ("NPU on the ring");
+    NpuLogScmiRate ();
+    MmioWrite32 (CRU_CLKSEL (74), BIT0 << 16);
+    MicroSecondDelay (10);
+    DEBUG ((DEBUG_ERROR, "RK3588Dxe: NPU: back on clk_npu_dsu0, CLKSEL_CON74=0x%08x\n", MmioRead32 (CRU_CLKSEL (74))));
+  }
+
+  if (!Good) {
     DEBUG ((DEBUG_ERROR, "RK3588Dxe: NPU: the 1 GHz ring counts %u MHz, staying at 750 MHz\n", Mhz));
     goto Undo;
   }
@@ -477,7 +629,10 @@ Undo:
   {
     /* Never below what 750 MHz needs: SetVoltage only ever wrote 850 or 800. */
     DEBUG ((DEBUG_ERROR, "RK3588Dxe: NPU: vdd_npu_s0 not confirmed back at 800 mV (reads %u uV)\n", Uv));
+    return;
   }
+
+  DEBUG ((DEBUG_ERROR, "RK3588Dxe: NPU: ring off, vdd_npu_s0 back at %u uV\n", Uv));
 }
 
 /* The smallest divider (1..32) that brings Parent to Max or below. */
@@ -549,31 +704,6 @@ NpuSetClock (
     MmioRead32 (CRU_CLKSEL (73)),
     MmioRead32 (CRU_CLKSEL (74))
     ));
-}
-
-/* Read only: what TF-A's SCMI NPU clock reports, for the log. */
-STATIC
-VOID
-NpuLogScmiRate (
-  VOID
-  )
-{
-  EFI_STATUS           Status;
-  SCMI_CLOCK_PROTOCOL  *Clock;
-  EFI_GUID             ClockGuid = ARM_SCMI_CLOCK_PROTOCOL_GUID;
-  UINT64               Rate;
-
-  Status = gBS->LocateProtocol (&ClockGuid, NULL, (VOID **)&Clock);
-  if (!EFI_ERROR (Status)) {
-    Status = Clock->RateGet (Clock, SCMI_CLK_NPU, &Rate);
-  }
-
-  if (EFI_ERROR (Status)) {
-    DEBUG ((DEBUG_ERROR, "RK3588Dxe: NPU: SCMI NPU rate not readable (%r)\n", Status));
-    return;
-  }
-
-  DEBUG ((DEBUG_ERROR, "RK3588Dxe: NPU: SCMI NPU clock reports %lu Hz (not used)\n", Rate));
 }
 
 /* rockchip_pmu_set_idle_request(false). */
