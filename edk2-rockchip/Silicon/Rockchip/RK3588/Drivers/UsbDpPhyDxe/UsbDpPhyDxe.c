@@ -1497,6 +1497,72 @@ UsbDpPhyDpState (
 	return TRUE;
 }
 
+/*
+ * USB disk mode (UsbDevicePort.c): the controller is a USB device and has
+ * been stopped.  Always from the PHY's reset, since the last attempt may
+ * have failed half way.  The LCPLL can miss its lock on a first try after
+ * earlier software had it running.
+ */
+EFI_STATUS
+UsbDpPhyDeviceModeOn (
+	IN UINT32		Id,
+	IN CONST UDP_TYPEC_MAP	*Map
+	)
+{
+	struct rockchip_udphy *udphy;
+	int attempt;
+
+	if (Id >= ARRAY_SIZE (usbdp_phy))
+		return EFI_INVALID_PARAMETER;
+
+	udphy = &usbdp_phy[Id];
+	udphy_apply_typec_map(udphy, Map);
+	udphy->hs = false;
+	udphy->u3_port_kept = false;
+	udphy->mode_change = false;
+
+	for (attempt = 0; attempt < 4; attempt++) {
+		udphy_u3_port_disable(udphy, true);
+		udphy_disable(udphy);
+		udphy->status = UDPHY_MODE_NONE;
+		udelay(10000);
+		if (udphy_setup(udphy) == 0) {
+			udphy_u3_port_disable(udphy, false);
+			udphy->status = UDPHY_MODE_USB;
+			return EFI_SUCCESS;
+		}
+	}
+
+	return EFI_DEVICE_ERROR;
+}
+
+VOID
+UsbDpPhyDeviceModeOff (
+	IN UINT32	Id
+	)
+{
+	struct rockchip_udphy *udphy;
+
+	if (Id >= ARRAY_SIZE (usbdp_phy))
+		return;
+
+	udphy = &usbdp_phy[Id];
+	udphy->u3_port_kept = false;
+	udphy_u3_port_disable(udphy, true);
+	udphy_disable(udphy);
+	udphy->status = UDPHY_MODE_NONE;
+}
+
+VOID
+UsbDpPhySetVbusValid (
+	IN UINT32	Id,
+	IN BOOLEAN	Valid
+	)
+{
+	if (Id < ARRAY_SIZE (usbdp_phy))
+		udphy_usb_bvalid_enable(&usbdp_phy[Id], Valid);
+}
+
 EFI_STATUS
 EFIAPI
 UsbDpPhyDxeInitialize (
@@ -1521,6 +1587,9 @@ UsbDpPhyDxeInitialize (
 			PcdGet32 (PcdUsbDpPhy1Usb3State)
 		);
 	}
+
+	if (PcdGetBool (PcdUsbDpPhy0Supported))
+		UsbDevicePortInstall ();
 
   	return EFI_SUCCESS;
 }

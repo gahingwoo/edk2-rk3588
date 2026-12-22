@@ -73,4 +73,65 @@ UsbcDpInit (
   IN UINT32  Usb3State
   );
 
+/**
+  Give the port on PHY Id up for good, for USB disk mode: no more polling,
+  HPD low, the AUX bias off.  The FUSB302 and VBUS are the caller's then,
+  until the reset.  Nothing to do when the port is not managed here (the
+  "USB-C DisplayPort" option is off).
+
+  @retval EFI_ACCESS_DENIED  DisplayPort runs on the port, which may be the
+                             screen in use.  Nothing changed.
+**/
+EFI_STATUS
+UsbcDpRelease (
+  IN UINT32  Id
+  );
+
+//
+// UsbDpPhyDxe.c, for USB disk mode
+//
+
+/**
+  Set PHY Id up from its reset for USB3 beside two idle DP lanes, whatever
+  ran before, and open the U3 port.
+
+  @retval EFI_DEVICE_ERROR  The PLL did not lock; the U3 port is off and the
+                            controller can still do USB 2.
+**/
+EFI_STATUS
+UsbDpPhyDeviceModeOn (
+  IN UINT32               Id,
+  IN CONST UDP_TYPEC_MAP  *Map
+  );
+
+/**
+  The U3 port off, and the PHY in reset.
+**/
+VOID
+UsbDpPhyDeviceModeOff (
+  IN UINT32  Id
+  );
+
+/**
+  Tell the controller through the USB 2 PHY that VBUS is there, or not.
+**/
+VOID
+UsbDpPhySetVbusValid (
+  IN UINT32   Id,
+  IN BOOLEAN  Valid
+  );
+
+//
+// UsbDevicePort.c
+//
+
+/**
+  Offer PHY 0's USB-C port to USB disk mode, if the image has that mode and
+  the board has the port.
+**/
+VOID
+UsbDevicePortInstall (
+  VOID
+  );
+
 #endif // USBC_DP_H_

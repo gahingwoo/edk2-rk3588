@@ -14,7 +14,7 @@ function _help(){
     echo "  --tfa-flags \"FLAGS\"         Flags appended to open TF-A build process."
     echo "  --edk2-flags \"FLAGS\"        Flags appended to the EDK2 build process."
     echo "  --skip-patchsets            Skip applying upstream submodule patchsets during development."
-    echo "  --extras                    Build the edk2-extras features: on-screen keyboard, Simplified Chinese menus, debug report."
+    echo "  --extras                    Build the edk2-extras features: on-screen keyboard, Simplified Chinese menus, debug report, USB disk mode."
     echo "  -C, --clean                 Clean workspace and output."
     echo "  -D, --distclean             Clean up all files that are not in repo."
     echo "  -h, --help                  Show this help."
@@ -332,7 +332,7 @@ function _build(){
 
     #
     # --extras: the drivers of edk2-extras (OSK_ENABLE, ZH_HANS_ENABLE,
-    # DEBUG_REPORT_ENABLE) and
+    # DEBUG_REPORT_ENABLE, USB_DISK_ENABLE) and
     # the setup UI patches of edk2-ui-patches (zh-Hans strings of the stock
     # menus, mouse clicks in the menus, Shut Down on the front page, ...).
     # These patches are applied after, and reset, edk2-patches; there are
@@ -344,7 +344,7 @@ function _build(){
         [ -f "${ROOTDIR}/edk2-extras/ExtrasPkg/ExtrasPkg.dec" ] || \
             _error "edk2-extras not found; run: git submodule update --init edk2-extras"
         apply_patchset "${ROOTDIR}/edk2-ui-patches" "${ROOTDIR}/edk2" || exit 1
-        EXTRAS_EDK2_FLAGS="-D OSK_ENABLE=TRUE -D ZH_HANS_ENABLE=TRUE -D DEBUG_REPORT_ENABLE=TRUE"
+        EXTRAS_EDK2_FLAGS="-D OSK_ENABLE=TRUE -D ZH_HANS_ENABLE=TRUE -D DEBUG_REPORT_ENABLE=TRUE -D USB_DISK_ENABLE=TRUE"
     elif ! ${SKIP_PATCHSETS} && [ -f "${ROOTDIR}/edk2/.patchset_edk2-ui-patches" ]; then
         echo "Removing the edk2-ui-patches from ${ROOTDIR}/edk2"
         git -C "${ROOTDIR}/edk2" reset --hard && git -C "${ROOTDIR}/edk2" clean -xfd || exit 1

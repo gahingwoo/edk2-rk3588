@@ -570,6 +570,35 @@ UsbcDpExitBootServices (
 }
 
 EFI_STATUS
+UsbcDpRelease (
+  IN UINT32  Id
+  )
+{
+  USBC_DP_PORT  *P;
+
+  P = &mUsbc;
+  if ((P->Port == NULL) || (P->Id != Id)) {
+    return EFI_SUCCESS;
+  }
+
+  if (P->State == UsbcPortSinkDp) {
+    DEBUG ((DEBUG_ERROR, "UsbcDp: DisplayPort runs on the port, not given up\n"));
+    return EFI_ACCESS_DENIED;
+  }
+
+  DEBUG ((DEBUG_INFO, "UsbcDp: port given up (%a), no more hot-plug until the reset\n", StateName (P->State)));
+  if (P->Timer != NULL) {
+    gBS->CloseEvent (P->Timer);          // also cancels it
+    P->Timer = NULL;
+  }
+
+  P->State = UsbcPortOff;
+  SetHpd (P, USBDP_PHY_HPD_LOW);
+  SetSbu (P, FALSE);
+  return EFI_SUCCESS;
+}
+
+EFI_STATUS
 UsbcDpInit (
   IN UINT32  Id,
   IN UINT32  Usb3State
