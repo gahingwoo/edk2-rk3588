@@ -111,8 +111,8 @@
   # 750 MHz without touching the voltage, so only a board whose
   # Rk806Configure() sets vdd_gpu_s0 (RK806 BUCK1) to 750 mV or more may set
   # it, and its AcpiTables.inf must list Gpu.asl.
-  gRK3588TokenSpaceGuid.PcdAcpiGpuSupported|FALSE|BOOLEAN|0x0001090D
-  gRK3588TokenSpaceGuid.PcdAcpiGpuDefault|0|UINT8|0x0001090E
+  gRK3588TokenSpaceGuid.PcdAcpiGpuSupported|FALSE|BOOLEAN|0x00010940
+  gRK3588TokenSpaceGuid.PcdAcpiGpuDefault|0|UINT8|0x00010941
 
   # HDMI receiver for an ACPI OS: the board library sets its pins,
   # RK3588Dxe (HdmiRx.c) opens its clocks and resets at ReadyToBoot and the
@@ -261,7 +261,7 @@
   gRK3588TokenSpaceGuid.PcdAcpiVdec|0|UINT8|0x00000902
 
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfs|0|UINT8|0x00000903
-  gRK3588TokenSpaceGuid.PcdAcpiGpu|0|UINT8|0x00000904
+  gRK3588TokenSpaceGuid.PcdAcpiGpu|0|UINT8|0x00000940
 
   gRK3588TokenSpaceGuid.PcdAcpiThermalSensor|0|UINT8|0x00000904
 
