@@ -25,6 +25,9 @@
 
 [Sources]
   Dsdt.asl
+  # GPU SSDT, installed only when "GPU for Windows (experimental)" is on
+  # (PcdAcpiGpu)
+  $(RK_COMMON_ACPI_DIR)/Gpu.asl
   Fan.asl
   # NPU SSDT, installed only when "NPU (experimental)" is on (PcdAcpiNpu)
   $(RK_COMMON_ACPI_DIR)/Npu.asl

@@ -11,6 +11,12 @@
 
 VOID
 EFIAPI
+SetupGpuVariables (
+  VOID
+  );
+
+VOID
+EFIAPI
 GpuPowerOn (
   VOID
   );

@@ -102,7 +102,17 @@
   gRK3588TokenSpaceGuid.PcdHdmiAudioPreset|FALSE|BOOLEAN|0x00010809
   gRK3588TokenSpaceGuid.PcdHdmiAudioWordLength|16|UINT8|0x0001080A
 
-  gRK3588TokenSpaceGuid.PcdGpuPowerOnAtBoot|FALSE|BOOLEAN|0x00010901
+  # GPU (Mali-G610) for an ACPI OS (RK3588Dxe Gpu.c, AcpiTables/Gpu.asl):
+  # with PcdAcpiGpuSupported the board gets "GPU for Windows (experimental)"
+  # (PcdAcpiGpu, default PcdAcpiGpuDefault). On, RK3588Dxe arms the TSADC's
+  # hardware thermal shutdown and powers and clocks the GPU at ReadyToBoot,
+  # and AcpiPlatformDxe installs the SSDT with OEM table ID "RKGPU"; off or
+  # unsupported, none of it happens. The OS driver runs the GPU at up to
+  # 750 MHz without touching the voltage, so only a board whose
+  # Rk806Configure() sets vdd_gpu_s0 (RK806 BUCK1) to 750 mV or more may set
+  # it, and its AcpiTables.inf must list Gpu.asl.
+  gRK3588TokenSpaceGuid.PcdAcpiGpuSupported|FALSE|BOOLEAN|0x0001090D
+  gRK3588TokenSpaceGuid.PcdAcpiGpuDefault|0|UINT8|0x0001090E
 
   # HDMI receiver for an ACPI OS: the board library sets its pins,
   # RK3588Dxe (HdmiRx.c) opens its clocks and resets at ReadyToBoot and the
@@ -173,7 +183,8 @@
   # TSADC hardware thermal shutdown (RK3588Dxe Tsadc.c), in millidegrees
   # Celsius: above it on any channel the TSADC resets the SoC through the
   # CRU. 0 leaves it unarmed (the TSADC still samples for the ACPI thermal
-  # zones).
+  # zones), unless the GPU option is on: then it is armed at 110 C when an
+  # OS is started.
   #
   gRK3588TokenSpaceGuid.PcdTsadcTshutTemp|0|UINT32|0x00010A01
 
@@ -250,6 +261,7 @@
   gRK3588TokenSpaceGuid.PcdAcpiVdec|0|UINT8|0x00000902
 
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfs|0|UINT8|0x00000903
+  gRK3588TokenSpaceGuid.PcdAcpiGpu|0|UINT8|0x00000904
 
   gRK3588TokenSpaceGuid.PcdAcpiThermalSensor|0|UINT8|0x00000904
 

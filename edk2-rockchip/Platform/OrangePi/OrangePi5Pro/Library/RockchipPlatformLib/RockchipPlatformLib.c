@@ -288,13 +288,17 @@ PciePeReset (
   }
 }
 
+//
+// The fan connector: rk3588s-orangepi-5-pro.dts has pwm-fan on pwm2
+// (pwm2m1_pins) with a 20 ms period.
+//
 PWM_DATA pwm_data = {
-  .ControllerID = PWM_CONTROLLER3,
+  .ControllerID = PWM_CONTROLLER0,
   .ChannelID = PWM_CHANNEL2,
-  .PeriodNs = 4000000,
-  .DutyNs = 4000000,
+  .PeriodNs = 20000000,
+  .DutyNs = 20000000,
   .Polarity = FALSE,
-}; // PWM3_CH2
+}; // PWM0_CH2 = PWM2
 
 VOID
 EFIAPI
@@ -302,7 +306,7 @@ PwmFanIoSetup (
   VOID
   )
 {
-  GpioPinSetFunction (4, GPIO_PIN_PB2, 0xB); // PWM14_M1
+  GpioPinSetFunction (3, GPIO_PIN_PB1, 0xB); // PWM2_M1
   RkPwmSetConfig (&pwm_data);
   RkPwmEnable (&pwm_data);
 }

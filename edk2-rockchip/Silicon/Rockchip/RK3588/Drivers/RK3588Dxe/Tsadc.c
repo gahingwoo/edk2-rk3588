@@ -105,6 +105,15 @@
 /* After routing: the status is read again once more than a debounce later */
 #define TSADC_RECHECK_US             25000
 
+/*
+ * The GPU option's shutdown temperature where the board sets none: the
+ * TaishanPi 4M's 110 C, under the 120 C of rk3588-base.dtsi
+ * (rockchip,hw-tshut-temp) and its 115 C gpu-crit trip.
+ */
+#define TSHUT_TEMP_GPU               110000
+
+STATIC BOOLEAN  mTshutArmed = FALSE;
+
 typedef struct {
   UINT32    Code;
   INT32     Temp;     // millidegrees Celsius
@@ -315,8 +324,8 @@ TsadcLogTemperatures (
 }
 
 /**
-  Start the TSADC sampling all seven channels and, if PcdTsadcTshutTemp is
-  not 0, arm the hardware thermal shutdown at that temperature.
+  Start the TSADC sampling all seven channels and, if Threshold is not 0,
+  arm the hardware thermal shutdown at that temperature.
 
   CRU mode, as rk3588-base.dtsi gives Linux (rockchip,hw-tshut-mode = <0>,
   polarity <0>): the shutdown resets the SoC through the CRU, the TSHUT pin
@@ -340,14 +349,18 @@ TsadcLogTemperatures (
   HSHUT_PD is clear and every channel reads valid and below the threshold.
   Otherwise nothing is routed and the reason is logged.  After routing
   HSHUT_PD is read once more and the routing taken off if anything is set.
+
+  @param[in] Threshold  Shutdown temperature in millidegrees, 0 for none.
+
+  @retval TRUE   The shutdown is armed.
+  @retval FALSE  It is not: Threshold is 0 or the log says why.
 **/
-VOID
+BOOLEAN
 EFIAPI
 TsadcInit (
-  VOID
+  IN INT32  Threshold
   )
 {
-  INT32    Threshold;
   UINT32   ShutCode;
   UINT32   Chn;
   UINT32   Code[TSADC_CHANNELS];
@@ -360,8 +373,8 @@ TsadcInit (
   BOOLEAN  Below;
   BOOLEAN  Ok;
 
-  Threshold = (INT32)FixedPcdGet32 (PcdTsadcTshutTemp);
-  ShutCode  = TSADC_DATA_MASK;
+  mTshutArmed = FALSE;
+  ShutCode    = TSADC_DATA_MASK;
   if (Threshold != 0) {
     ShutCode = TsadcTempToCode (Threshold);
     if (ShutCode == TSADC_DATA_MASK) {
@@ -400,18 +413,18 @@ TsadcInit (
   TsadcLogTemperatures ("sampling", Code, Temp);
 
   if (Threshold == 0) {
-    DEBUG ((DEBUG_INFO, "TSADC: no hardware thermal shutdown (PcdTsadcTshutTemp 0)\n"));
-    return;
+    DEBUG ((DEBUG_INFO, "TSADC: no hardware thermal shutdown asked for\n"));
+    return FALSE;
   }
 
   if ((HshutPd & HSHUT_PD_STATUS) != 0) {
     TsadcDisarm ("status set before routing");
-    return;
+    return FALSE;
   }
 
   if (!Below) {
     TsadcDisarm ("a channel is invalid or not below the threshold");
-    return;
+    return FALSE;
   }
 
   // rk_tsadcv4_tshut_mode (chn, TSHUT_MODE_CRU)
@@ -424,7 +437,7 @@ TsadcInit (
   HshutPd = MmioRead32 (TSADC_HSHUT_PD);
   if ((HshutPd & HSHUT_PD_STATUS) != 0) {
     TsadcDisarm ("status set after routing");
-    return;
+    return FALSE;
   }
 
   //
@@ -461,6 +474,30 @@ TsadcInit (
     MmioRead32 (TSADC_HIGHT_TSHUT_DEBOUNCE),
     MmioRead32 (CRU_GLB_RST_CON)
     ));
+
+  mTshutArmed = Ok;
+  return Ok;
+}
+
+/**
+  Make sure the hardware thermal shutdown is armed, for the GPU option: at
+  PcdTsadcTshutTemp, or TSHUT_TEMP_GPU on a board that sets none.  Does
+  nothing when TsadcInit () has already armed it.
+**/
+BOOLEAN
+EFIAPI
+TsadcArmTshut (
+  VOID
+  )
+{
+  INT32  Threshold;
+
+  if (mTshutArmed) {
+    return TRUE;
+  }
+
+  Threshold = (INT32)FixedPcdGet32 (PcdTsadcTshutTemp);
+  return TsadcInit ((Threshold != 0) ? Threshold : TSHUT_TEMP_GPU);
 }
 
 //

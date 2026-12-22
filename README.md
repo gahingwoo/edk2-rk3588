@@ -163,6 +163,16 @@ Configuration through the user interface is fairly straightforward and help/navi
 ### Linux boot
 * If you're getting a Synchronous Exception when booting certain distros, go to `Device Manager`->`EFI Memory Attribute Protocol` and uncheck `Enable Protocol`.
 
+## GPU for Windows
+The Mali-G610 driver for Windows on Arm ([wddm-mali](https://github.com/gahingwoo/wddm-mali), work in progress) needs the firmware to power the GPU and describe it in ACPI. To turn that on, go to `Device Manager`->`Rockchip Platform Configuration`->`ACPI / Device Tree` and set `GPU for Windows (experimental)` to `Enabled`. `Config Table Mode` must be `ACPI` or `Both`.
+
+* Every platform has the option. It is enabled by default on the TaishanPi 4M and the Orange Pi 5 Pro and disabled on all others, where nobody has tried it yet.
+* When enabled, the firmware also arms a hardware reset at 110 C, because the driver runs the GPU at up to 750 MHz. If it cannot arm it, the GPU stays off and Windows does not see it. Use a heatsink.
+* When disabled, the firmware does not power the GPU, and Windows does not see one.
+* Linux with a device tree is not affected.
+
+Then install the driver: see [maliwddm on another RK3588 board](https://github.com/gahingwoo/wddm-mali/blob/main/docs/RK3588-OTHER-BOARDS.md).
+
 ## Device Tree configuration
 For rich Linux support, it is recommended to enable Device Tree mode. You can do so by going to `Device Manager`->`Rockchip Platform Configuration`->`ACPI / Device Tree` and setting `Config Table Mode` to `Device Tree`.
 
