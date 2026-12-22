@@ -18,6 +18,8 @@
 
 [Sources]
   AcpiPlatformDxe.c
+  Watchdog.c
+  Watchdog.h
 
 [Packages]
   EmbeddedPkg/EmbeddedPkg.dec
@@ -62,6 +64,7 @@
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfs
   gRK3588TokenSpaceGuid.PcdAcpiThermalSensor
   gRK3588TokenSpaceGuid.PcdAcpiGpuCooling
+  gRK3588TokenSpaceGuid.PcdHwWatchdog
   gRK3588TokenSpaceGuid.PcdUsbcDp
   gRockchipTokenSpaceGuid.PcdRk860xRegulatorAddresses
   gRockchipTokenSpaceGuid.PcdRk860xRegulatorBuses
@@ -81,6 +84,7 @@
   gRK3588TokenSpaceGuid.PcdAcpiFanControlSupported
   gRK3588TokenSpaceGuid.PcdAcpiGpuSupported
   gRK3588TokenSpaceGuid.PcdAcpiNpuSupported
+  gRK3588TokenSpaceGuid.PcdHwWatchdogSupported
   gRK3588TokenSpaceGuid.PcdUsbcDpSupported
   gRK3588TokenSpaceGuid.PcdAcpiVdecSupported
   gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Supported

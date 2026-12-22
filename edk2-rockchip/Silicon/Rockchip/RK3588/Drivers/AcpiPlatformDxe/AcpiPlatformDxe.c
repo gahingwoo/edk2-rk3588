@@ -11,6 +11,7 @@
 
 #include <IndustryStandard/AcpiAml.h>
 #include <IndustryStandard/Acpi65.h>
+#include <IndustryStandard/WatchdogActionTable.h>
 #include <Protocol/ExitBootServicesOsNotify.h>
 #include <Protocol/LoadedImage.h>
 #include <Protocol/NonDiscoverableDevice.h>
@@ -31,6 +32,8 @@
 #include <AcpiTables.h>
 #include <RK3588Cppc.h>
 #include <VarStoreData.h>
+
+#include "Watchdog.h"
 
 STATIC CONST EFI_GUID  mAcpiTableFile = {
   0x7E374E25, 0x8E01, 0x4FEE, { 0x87, 0xf2, 0x39, 0x0C, 0x23, 0xC6, 0x06, 0xCD }
@@ -452,6 +455,15 @@ AcpiTableCheck (
   )
 {
   UINT8  FanMode;
+
+  if (AcpiHeader->Signature == EFI_ACPI_3_0_WATCHDOG_ACTION_TABLE_SIGNATURE) {
+    if (!FixedPcdGetBool (PcdHwWatchdogSupported) || (PcdGet8 (PcdHwWatchdog) == 0)) {
+      DEBUG ((DEBUG_INFO, "AcpiPlatform: hardware watchdog off in setup or unsupported here, WDAT not installed\n"));
+      return FALSE;
+    }
+
+    return WatchdogPrepareWdat (AcpiHeader);
+  }
 
   if ((AcpiHeader->Signature == EFI_ACPI_6_5_PLATFORM_COMMUNICATIONS_CHANNEL_TABLE_SIGNATURE) ||
       ((AcpiHeader->Signature == EFI_ACPI_6_3_SECONDARY_SYSTEM_DESCRIPTION_TABLE_SIGNATURE) &&

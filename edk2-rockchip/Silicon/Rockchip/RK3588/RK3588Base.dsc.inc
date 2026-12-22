@@ -301,6 +301,11 @@
   #
   gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Supported|FALSE
   gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Default|0
+  # Watchdog (WDAT) for an ACPI OS (setup option "Hardware watchdog
+  # (experimental)")
+  #
+  gRK3588TokenSpaceGuid.PcdHwWatchdogSupported|FALSE
+  gRK3588TokenSpaceGuid.PcdHwWatchdogDefault|0
 
   #
   # CPU frequency scaling for an ACPI OS (setup option "CPU Frequency Scaling")
@@ -475,6 +480,9 @@
   # eMMC HS200 for Windows
   #
   gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200|L"AcpiEmmcHs200"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Default
+  # Watchdog (WDAT)
+  #
+  gRK3588TokenSpaceGuid.PcdHwWatchdog|L"HwWatchdog"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdHwWatchdogDefault
 
   #
   # CPU frequency scaling

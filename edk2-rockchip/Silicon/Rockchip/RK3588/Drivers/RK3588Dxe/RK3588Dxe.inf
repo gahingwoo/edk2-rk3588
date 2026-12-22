@@ -167,6 +167,9 @@
   gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Default
   gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200
 
+  gRK3588TokenSpaceGuid.PcdHwWatchdogSupported
+  gRK3588TokenSpaceGuid.PcdHwWatchdogDefault
+  gRK3588TokenSpaceGuid.PcdHwWatchdog
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsSupported
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsDefault
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfs
