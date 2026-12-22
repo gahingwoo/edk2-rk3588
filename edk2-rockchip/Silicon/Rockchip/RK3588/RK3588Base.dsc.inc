@@ -287,6 +287,13 @@
   gRK3588TokenSpaceGuid.PcdAcpiVdecDefault|0
 
   #
+  # Watchdog (WDAT) for an ACPI OS (setup option "Hardware watchdog
+  # (experimental)")
+  #
+  gRK3588TokenSpaceGuid.PcdHwWatchdogSupported|FALSE
+  gRK3588TokenSpaceGuid.PcdHwWatchdogDefault|0
+
+  #
   # CPU frequency scaling for an ACPI OS (setup option "CPU Frequency Scaling")
   #
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsSupported|FALSE
@@ -434,6 +441,11 @@
   # Video decoder
   #
   gRK3588TokenSpaceGuid.PcdAcpiVdec|L"AcpiVdec"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdAcpiVdecDefault
+
+  #
+  # Watchdog (WDAT)
+  #
+  gRK3588TokenSpaceGuid.PcdHwWatchdog|L"HwWatchdog"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdHwWatchdogDefault
 
   #
   # CPU frequency scaling

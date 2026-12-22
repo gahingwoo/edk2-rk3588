@@ -176,6 +176,12 @@
   gRK3588TokenSpaceGuid.PcdAcpiVdecDefault|0
 
   #
+  # The SoC's watchdog for Windows' in-box driver (AcpiTables/Wdat.aslc):
+  # "Hardware watchdog (experimental)", off by default.
+  #
+  gRK3588TokenSpaceGuid.PcdHwWatchdogSupported|TRUE
+
+  #
   # CPU frequency scaling for Windows (ACPI CPPC, AcpiTables/Cppc.asl): "CPU
   # Frequency Scaling", off by default until it is board-tested together
   # with the rest. The OS picks each cluster's clock, BL31 sets

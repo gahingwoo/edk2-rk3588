@@ -101,6 +101,21 @@ SetupConfigTableVariables (
     ASSERT_EFI_ERROR (Status);
   }
 
+  if (FixedPcdGetBool (PcdHwWatchdogSupported)) {
+    Size   = sizeof (UINT8);
+    Status = gRT->GetVariable (
+                    L"HwWatchdog",
+                    &gRK3588DxeFormSetGuid,
+                    NULL,
+                    &Size,
+                    &Var8
+                    );
+    if (EFI_ERROR (Status)) {
+      Status = PcdSet8S (PcdHwWatchdog, FixedPcdGet8 (PcdHwWatchdogDefault));
+      ASSERT_EFI_ERROR (Status);
+    }
+  }
+
   FirstFdtCompatModeSupported = FDT_COMPAT_MODE_UNSUPPORTED;
 
   for (Index = 0; Index < ARRAY_SIZE (mFdtCompatModeVarTable); Index++) {

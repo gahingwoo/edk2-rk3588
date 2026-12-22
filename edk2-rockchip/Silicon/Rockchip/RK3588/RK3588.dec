@@ -127,6 +127,14 @@
   gRK3588TokenSpaceGuid.PcdAcpiVdecSupported|FALSE|BOOLEAN|0x0001090A
   gRK3588TokenSpaceGuid.PcdAcpiVdecDefault|0|UINT8|0x0001090B
 
+  # The SoC's watchdog for an ACPI OS (AcpiPlatformDxe Watchdog.c,
+  # AcpiTables/Wdat.aslc): a board that sets PcdHwWatchdogSupported and
+  # lists the WDAT gets "Hardware watchdog (experimental)" (PcdHwWatchdog,
+  # default PcdHwWatchdogDefault). Off or unsupported, the table is not
+  # installed and the block is not touched.
+  gRK3588TokenSpaceGuid.PcdHwWatchdogSupported|FALSE|BOOLEAN|0x00010960
+  gRK3588TokenSpaceGuid.PcdHwWatchdogDefault|0|UINT8|0x00010961
+
   # CPU frequency scaling for an ACPI OS (AcpiTables/Cppc.asl, Pcct.aslc,
   # Include/RK3588Cppc.h): a board that sets PcdAcpiCpuDvfsSupported gets
   # "CPU Frequency Scaling" (PcdAcpiCpuDvfs, default PcdAcpiCpuDvfsDefault).
@@ -228,6 +236,7 @@
 
   gRK3588TokenSpaceGuid.PcdAcpiNpu|0|UINT8|0x00000901
   gRK3588TokenSpaceGuid.PcdAcpiVdec|0|UINT8|0x00000902
+  gRK3588TokenSpaceGuid.PcdHwWatchdog|0|UINT8|0x00000960
 
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfs|0|UINT8|0x00000903
 
