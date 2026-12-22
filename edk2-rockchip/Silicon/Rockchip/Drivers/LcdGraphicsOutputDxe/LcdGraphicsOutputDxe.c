@@ -1469,14 +1469,16 @@ LcdGraphicsSetMode (
   }
 
   // Update the UEFI mode information
-  This->Mode->Mode = ModeNumber;
-
   LcdGraphicsSetModeInfo (This, This->Mode->Info, Mode, TRUE);
 
   Instance->Mode.SizeOfInfo = sizeof (EFI_GRAPHICS_OUTPUT_MODE_INFORMATION);
 
   This->Mode->FrameBufferBase = VramBaseAddress;
   This->Mode->FrameBufferSize = VramSize;
+
+  // Last: a timer callback that looks at the mode must not see the new
+  // number without its frame buffer.
+  This->Mode->Mode = ModeNumber;
 
   // The UEFI spec requires that we now clear the visible portions of the
   // output display to black.
