@@ -176,6 +176,15 @@
   gRK3588TokenSpaceGuid.PcdAcpiVdecDefault|0
 
   #
+  # eMMC HS200 for Windows (woa-rockchip dwcsdhc): "eMMC HS200 in Windows
+  # (experimental)", off by default until it is board-tested. Mainline's
+  # rk3588-lckfb-tspi-4m.dts marks this eMMC mmc-hs400-1_8v, so its I/O runs
+  # at 1.8 V, which HS200 needs too.
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Supported|TRUE
+  gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Default|0
+
+  #
   # CPU frequency scaling for Windows (ACPI CPPC, AcpiTables/Cppc.asl): "CPU
   # Frequency Scaling", off by default until it is board-tested together
   # with the rest. The OS picks each cluster's clock, BL31 sets

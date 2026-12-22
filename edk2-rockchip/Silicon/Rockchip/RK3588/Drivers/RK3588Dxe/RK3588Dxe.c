@@ -323,6 +323,32 @@ SetupNvStoreFlushVariables (
   }
 }
 
+//
+// "eMMC HS200 in Windows (experimental)" (PcdAcpiEmmcHs200): AcpiPlatformDxe
+// hands it to the OS as SDC3.EHS2.
+//
+STATIC
+VOID
+SetupEmmcHs200Variables (
+  VOID
+  )
+{
+  EFI_STATUS  Status;
+  UINTN       Size;
+  UINT8       Var8;
+
+  if (!FixedPcdGetBool (PcdAcpiEmmcHs200Supported)) {
+    return;
+  }
+
+  Size   = sizeof (Var8);
+  Status = gRT->GetVariable (L"AcpiEmmcHs200", &gRK3588DxeFormSetGuid, NULL, &Size, &Var8);
+  if (EFI_ERROR (Status) || (Var8 > 1)) {
+    Status = PcdSet8S (PcdAcpiEmmcHs200, FixedPcdGet8 (PcdAcpiEmmcHs200Default));
+    ASSERT_EFI_ERROR (Status);
+  }
+}
+
 STATIC
 EFI_STATUS
 EFIAPI
@@ -341,6 +367,7 @@ SetupVariables (
   SetupDisplayVariables ();
   SetupNpuVariables ();
   SetupVdecVariables ();
+  SetupEmmcHs200Variables ();
   SetupDefaultBootOsVariables ();
   SetupNvStoreFlushVariables ();
 

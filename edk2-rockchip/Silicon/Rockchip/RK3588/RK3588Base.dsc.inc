@@ -287,6 +287,12 @@
   gRK3588TokenSpaceGuid.PcdAcpiVdecDefault|0
 
   #
+  # eMMC HS200 for Windows (setup option "eMMC HS200 in Windows (experimental)")
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Supported|FALSE
+  gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Default|0
+
+  #
   # CPU frequency scaling for an ACPI OS (setup option "CPU Frequency Scaling")
   #
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsSupported|FALSE
@@ -434,6 +440,11 @@
   # Video decoder
   #
   gRK3588TokenSpaceGuid.PcdAcpiVdec|L"AcpiVdec"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdAcpiVdecDefault
+
+  #
+  # eMMC HS200 for Windows
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200|L"AcpiEmmcHs200"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Default
 
   #
   # CPU frequency scaling

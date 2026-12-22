@@ -127,6 +127,15 @@
   gRK3588TokenSpaceGuid.PcdAcpiVdecSupported|FALSE|BOOLEAN|0x0001090A
   gRK3588TokenSpaceGuid.PcdAcpiVdecDefault|0|UINT8|0x0001090B
 
+  # eMMC HS200 for Windows (AcpiTables/Emmc.asl EHS2): a board that sets
+  # PcdAcpiEmmcHs200Supported gets "eMMC HS200 in Windows (experimental)"
+  # (PcdAcpiEmmcHs200, default PcdAcpiEmmcHs200Default). On, AcpiPlatformDxe
+  # sets EHS2 to 1, which lets woa-rockchip's dwcsdhc offer HS200; off or
+  # unsupported it stays 0 and Windows runs the eMMC at 52 MHz. Only for a
+  # board whose eMMC I/O supply is 1.8 V.
+  gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Supported|FALSE|BOOLEAN|0x00010920
+  gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Default|0|UINT8|0x00010921
+
   # CPU frequency scaling for an ACPI OS (AcpiTables/Cppc.asl, Pcct.aslc,
   # Include/RK3588Cppc.h): a board that sets PcdAcpiCpuDvfsSupported gets
   # "CPU Frequency Scaling" (PcdAcpiCpuDvfs, default PcdAcpiCpuDvfsDefault).
@@ -228,6 +237,7 @@
 
   gRK3588TokenSpaceGuid.PcdAcpiNpu|0|UINT8|0x00000901
   gRK3588TokenSpaceGuid.PcdAcpiVdec|0|UINT8|0x00000902
+  gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200|0|UINT8|0x00000910
 
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfs|0|UINT8|0x00000903
 
