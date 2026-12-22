@@ -162,6 +162,11 @@
   gRK3588TokenSpaceGuid.PcdAcpiVdecSupported
   gRK3588TokenSpaceGuid.PcdAcpiVdecDefault
   gRK3588TokenSpaceGuid.PcdAcpiVdec
+
+  gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Supported
+  gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Default
+  gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200
+
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsSupported
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsDefault
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfs

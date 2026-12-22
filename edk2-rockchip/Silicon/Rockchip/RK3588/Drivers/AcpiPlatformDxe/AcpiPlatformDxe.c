@@ -1154,6 +1154,13 @@ AcpiPlatformExitBootServicesOsHandler (
     AcpiUpdateSdtNameInteger (mDsdtTable, "SDRM", 0);
   }
 
+  //
+  // Emmc.asl: let the OS driver run the eMMC in HS200.
+  //
+  if (FixedPcdGetBool (PcdAcpiEmmcHs200Supported) && (PcdGet8 (PcdAcpiEmmcHs200) == 1)) {
+    AcpiUpdateSdtNameInteger (mDsdtTable, "EHS2", 1);
+  }
+
   AcpiFixupPcieEcam (OsType);
 
   AcpiFixupThermal (OsType);

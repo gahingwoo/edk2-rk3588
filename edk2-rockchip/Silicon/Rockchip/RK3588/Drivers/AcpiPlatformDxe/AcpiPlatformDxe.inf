@@ -58,6 +58,7 @@
   gRK3588TokenSpaceGuid.PcdAcpiGpu
   gRK3588TokenSpaceGuid.PcdAcpiNpu
   gRK3588TokenSpaceGuid.PcdAcpiVdec
+  gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfs
   gRK3588TokenSpaceGuid.PcdAcpiThermalSensor
   gRK3588TokenSpaceGuid.PcdAcpiGpuCooling
@@ -82,6 +83,7 @@
   gRK3588TokenSpaceGuid.PcdAcpiNpuSupported
   gRK3588TokenSpaceGuid.PcdUsbcDpSupported
   gRK3588TokenSpaceGuid.PcdAcpiVdecSupported
+  gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Supported
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsSupported
   gRK3588TokenSpaceGuid.PcdAcpiThermalSensorSupported
   gRK3588TokenSpaceGuid.PcdAcpiGpuCoolingSupported

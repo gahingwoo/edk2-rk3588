@@ -268,6 +268,10 @@
 #string STR_ACPI_VDEC_HELP                                 #language en-US "Disabled - the video decoder stays powered off and the OS is not told about it.\n\n"
                                                                            "Enabled - when you boot, the firmware powers the two H.264/HEVC/VP9 decoder cores (rkvdec0/1) and the AV1 decoder, sets their clocks and describes them in an ACPI SSDT for a Windows driver (woa-rockchip vdpu383, VDPU381 and VPU981 variants). Only in ACPI mode. Linux with a device tree is not affected."
 
+#string STR_ACPI_EMMC_HS200_PROMPT                         #language en-US "eMMC HS200 in Windows (experimental)"
+#string STR_ACPI_EMMC_HS200_HELP                           #language en-US "Disabled - Windows runs the eMMC at 52 MHz.\n\n"
+                                                                           "Enabled - Windows may run the eMMC in HS200 mode at 200 MHz (woa-rockchip dwcsdhc with HS200 support; other drivers ignore it). Back up the eMMC first. If Windows does not start or shows disk errors, set this back to Disabled. Only in ACPI mode. Linux with a device tree is not affected."
+
 #string STR_ACPI_CPU_DVFS_PROMPT                           #language en-US "CPU Frequency Scaling"
 #string STR_ACPI_CPU_DVFS_HELP                             #language en-US "Disabled - the CPU clusters stay at the clocks set under CPU Performance.\n\n"
                                                                            "Enabled - the OS sets each cluster's clock through ACPI CPPC, from 1008 to 1800 MHz (A55) and 1200 to 2400 MHz (A76), and the firmware (BL31) sets the matching voltage, never above 0.95 V (A55) or 1.0 V (A76). Also gives the OS a WFI idle state and cools the cores above 85 C. Only in ACPI mode. Linux with a device tree is not affected."
@@ -657,6 +661,9 @@
 #string STR_ACPI_VDEC_PROMPT                               #language zh-Hans "\wide视频解码器（实验性）\narrow"
 #string STR_ACPI_VDEC_HELP                                 #language zh-Hans "\wide禁用\narrow - \wide视频解码器保持断电，操作系统看不到它。\narrow\n\n"
                                                                              "\wide启用\narrow - \wide启动时固件为两个\narrow H.264/HEVC/VP9 \wide解码核心（\narrowrkvdec0/1\wide）和\narrow AV1 \wide解码器上电并设置时钟，并通过\narrow ACPI SSDT \wide提供给\narrow Windows \wide驱动（\narrowwoa-rockchip vdpu383\wide，\narrowVDPU381 \wide和\narrow VPU981 \wide版本）。仅在\narrow ACPI \wide模式下生效。使用设备树的\narrow Linux \wide不受影响。\narrow"
+#string STR_ACPI_EMMC_HS200_PROMPT                         #language zh-Hans "Windows \wide下的\narrow eMMC HS200\wide（实验性）\narrow"
+#string STR_ACPI_EMMC_HS200_HELP                           #language zh-Hans "\wide禁用\narrow - Windows \wide以\narrow 52 MHz \wide运行\narrow eMMC\wide。\narrow\n\n"
+                                                                             "\wide启用\narrow - Windows \wide可以\narrow 200 MHz \wide的\narrow HS200 \wide模式运行\narrow eMMC\wide（需要支持\narrow HS200 \wide的\narrow woa-rockchip dwcsdhc \wide驱动，其他驱动会忽略此项）。请先备份\narrow eMMC\wide。如果\narrow Windows \wide无法启动或出现磁盘错误，请改回禁用。仅在\narrow ACPI \wide模式下生效。使用设备树的\narrow Linux \wide不受影响。\narrow"
 #string STR_ACPI_CPU_DVFS_PROMPT                           #language zh-Hans "CPU \wide频率调节\narrow"
 #string STR_ACPI_CPU_DVFS_HELP                             #language zh-Hans "\wide禁用\narrow - CPU \wide各簇保持在\narrow CPU \wide性能中设置的频率。\narrow\n\n"
                                                                              "\wide启用\narrow - \wide操作系统通过\narrow ACPI CPPC \wide设置各簇频率，\narrow A55 1008 \wide至\narrow 1800 MHz\wide，\narrow A76 1200 \wide至\narrow 2400 MHz\wide，固件（\narrowBL31\wide）设置对应电压，不超过\narrow 0.95 V\wide（\narrowA55\wide）和\narrow 1.0 V\wide（\narrowA76\wide）。同时向操作系统提供\narrow WFI \wide空闲状态，并在\narrow 85 C \wide以上降频散热。仅在\narrow ACPI \wide模式下生效。使用设备树的\narrow Linux \wide不受影响。\narrow"
