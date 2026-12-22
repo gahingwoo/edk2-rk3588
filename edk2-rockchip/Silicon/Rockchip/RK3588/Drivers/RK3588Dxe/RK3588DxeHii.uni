@@ -261,9 +261,7 @@
 
 #string STR_ACPI_CPU_DVFS_PROMPT                           #language en-US "CPU Frequency Scaling"
 #string STR_ACPI_CPU_DVFS_HELP                             #language en-US "Disabled - the CPU clusters stay at the clocks set under CPU Performance.\n\n"
-                                                                           "Enabled - the OS sets each cluster's clock through ACPI CPPC, from 1008 to 1800 MHz (A55) and 1200 to 2400 MHz (A76), and the firmware (BL31) sets the matching voltage, never above 0.95 V (A55) or 1.0 V (A76). Also gives the OS a WFI idle state and cools the cores above 85 C. Only in ACPI mode. Linux with a device tree is not affected.\n\n"
-                                                                           "Enabled, fast L3 - as Enabled, but the little cores do not go below 1416, 1608 or 1800 MHz while a big core runs at 1608, 2016 or 2208 MHz and up. The L3 cache shares their clock, so it otherwise drops to 1008 MHz when the little cores are idle. Uses more power."
-#string STR_ACPI_CPU_DVFS_L3                               #language en-US "Enabled, fast L3"
+                                                                           "Enabled - the OS sets each cluster's clock through ACPI CPPC, from 1008 to 1800 MHz (A55) and 1200 to 2400 MHz (A76), and the firmware (BL31) sets the matching voltage, never above 0.95 V (A55) or 1.0 V (A76). Also gives the OS a WFI idle state and cools the cores above 85 C. Only in ACPI mode. Linux with a device tree is not affected."
 
 #string STR_CONFIG_TABLE_FDT_SUBTITLE                      #language en-US "Device Tree Configuration"
 
@@ -635,9 +633,7 @@
                                                                              "\wide启用\narrow - \wide启动时固件为两个\narrow H.264/HEVC/VP9 \wide解码核心（\narrowrkvdec0/1\wide）和\narrow AV1 \wide解码器上电并设置时钟，并通过\narrow ACPI SSDT \wide提供给\narrow Windows \wide驱动（\narrowwoa-rockchip vdpu383\wide，\narrowVDPU381 \wide和\narrow VPU981 \wide版本）。仅在\narrow ACPI \wide模式下生效。使用设备树的\narrow Linux \wide不受影响。\narrow"
 #string STR_ACPI_CPU_DVFS_PROMPT                           #language zh-Hans "CPU \wide频率调节\narrow"
 #string STR_ACPI_CPU_DVFS_HELP                             #language zh-Hans "\wide禁用\narrow - CPU \wide各簇保持在\narrow CPU \wide性能中设置的频率。\narrow\n\n"
-                                                                             "\wide启用\narrow - \wide操作系统通过\narrow ACPI CPPC \wide设置各簇频率，\narrow A55 1008 \wide至\narrow 1800 MHz\wide，\narrow A76 1200 \wide至\narrow 2400 MHz\wide，固件（\narrowBL31\wide）设置对应电压，不超过\narrow 0.95 V\wide（\narrowA55\wide）和\narrow 1.0 V\wide（\narrowA76\wide）。同时向操作系统提供\narrow WFI \wide空闲状态，并在\narrow 85 C \wide以上降频散热。仅在\narrow ACPI \wide模式下生效。使用设备树的\narrow Linux \wide不受影响。\narrow\n\n"
-                                                                             "\wide启用，\narrowL3 \wide高速\narrow - \wide与启用相同，但大核运行在\narrow 1608\wide、\narrow2016\wide、\narrow2208 MHz \wide及以上时，小核分别不低于\narrow 1416\wide、\narrow1608\wide、\narrow1800 MHz\wide。\narrowL3 \wide缓存与小核共用时钟，否则小核空闲时会降到\narrow 1008 MHz\wide。功耗更高。\narrow"
-#string STR_ACPI_CPU_DVFS_L3                               #language zh-Hans "\wide启用，\narrowL3 \wide高速\narrow"
+                                                                             "\wide启用\narrow - \wide操作系统通过\narrow ACPI CPPC \wide设置各簇频率，\narrow A55 1008 \wide至\narrow 1800 MHz\wide，\narrow A76 1200 \wide至\narrow 2400 MHz\wide，固件（\narrowBL31\wide）设置对应电压，不超过\narrow 0.95 V\wide（\narrowA55\wide）和\narrow 1.0 V\wide（\narrowA76\wide）。同时向操作系统提供\narrow WFI \wide空闲状态，并在\narrow 85 C \wide以上降频散热。仅在\narrow ACPI \wide模式下生效。使用设备树的\narrow Linux \wide不受影响。\narrow"
 #string STR_CONFIG_TABLE_FDT_SUBTITLE                      #language zh-Hans "\wide设备树配置\narrow"
 #string STR_FDT_COMPAT_MODE_PROMPT                         #language zh-Hans "\wide兼容模式\narrow"
 #string STR_FDT_COMPAT_MODE_HELP                           #language zh-Hans "\wide选择向操作系统提供哪种设备树。\narrow\n"

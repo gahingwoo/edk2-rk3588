@@ -597,7 +597,7 @@ SetupCpuDvfsVariables (
                   &Size,
                   &Var8
                   );
-  if (EFI_ERROR (Status) || (Var8 > ACPI_CPU_DVFS_MAX)) {
+  if (EFI_ERROR (Status) || (Var8 > 1)) {
     Status = PcdSet8S (PcdAcpiCpuDvfs, FixedPcdGet8 (PcdAcpiCpuDvfsDefault));
     ASSERT_EFI_ERROR (Status);
   }

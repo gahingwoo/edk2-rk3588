@@ -1,0 +1,166 @@
+From 9c835f1bb065e79f73e61c57375ab4448557618c Mon Sep 17 00:00:00 2001
+From: gahingwoo <gahing@gahingwoo.com>
+Date: Tue, 22 Dec 2026 18:14:15 +1300
+Subject: [PATCH 13/13] fix(rk3588): do not stop the CPPC poll timer over one late
+ tick
+
+The poll timer handler clears the timer's status, reads it back, and
+stopped the timer for good when it read 1, taking that for a status that
+will not clear. The timer keeps running, though: a tick that is taken
+late, because the previous one spent more than 500 us on a voltage step,
+can clear the status just before the next period ends and read the new
+one. On a board where the doorbell interrupt does not arrive (TaishanPi
+4M under Windows) nothing answers PCC commands after that, and the CPU
+clocks stay at their last values until the next reset.
+
+Stop only when it reads 1 in 1000 ticks in a row, like the rate check
+below it, and count such ticks and the reason of a stop in the
+diagnostics page (0x5c, 0x60).
+
+Also try a request that failed, for example on an I2C error, again with
+the next 8 Write commands. Until now it was dropped until the OS asked
+for something else, which it does not do while a core stays busy.
+
+Signed-off-by: gahingwoo <gahing@gahingwoo.com>
+---
+ .../rk3588/drivers/cppc/rk3588_cppc.c         | 52 ++++++++++++++-----
+ 1 file changed, 40 insertions(+), 12 deletions(-)
+
+diff --git a/plat/rockchip/rk3588/drivers/cppc/rk3588_cppc.c b/plat/rockchip/rk3588/drivers/cppc/rk3588_cppc.c
+index 85c04b3..b3dc935 100644
+--- a/plat/rockchip/rk3588/drivers/cppc/rk3588_cppc.c
++++ b/plat/rockchip/rk3588/drivers/cppc/rk3588_cppc.c
+@@ -136,7 +136,9 @@
+  *   0x28 regulator/clock errors
+  *   0x2c + 4*d domain d's current MHz, 0x38 + 4*d its current uV
+  *   0x44 + 4*d domain d's last request (MHz)
+- *   0x50 doorbell register in use
++ *   0x50 doorbell register in use       0x54 poll timer interrupts
++ *   0x58 commands found by the poll    0x5c late ticks (see poll_tick)
++ *   0x60 why the poll timer was stopped, 0 while it runs
+  * The firmware's Cppc.asl reads two of them back as thermal zones.
+  */
+ #define CPPC_DIAG_BASE		CPPC_DIAG_PAGE_BASE
+@@ -158,6 +160,8 @@
+ #define DIAG_DOORBELL		0x50U
+ #define DIAG_TICKS		0x54U	/* poll timer interrupts */
+ #define DIAG_POLLED		0x58U	/* commands found by the poll */
++#define DIAG_REARMED		0x5cU	/* ticks with the next one already due */
++#define DIAG_STOPPED		0x60U	/* poll timer stopped: 1 status, 2 rate */
+ 
+ /*
+  * Poll timer: NSTIMER0 channel 0 (Rockchip timer, 24 MHz, SPI 289), unused
+@@ -171,6 +175,8 @@
+ #define CPPC_POLL_FAST		12000U	/* 500 us at 24 MHz, while commands come */
+ #define CPPC_POLL_SLOW		48000U	/* 2 ms, after 32 ms without one */
+ #define CPPC_POLL_BUSY_CNT	(24000000U / 1000U * 32U)	/* 32 ms of CNTPCT */
++#define CPPC_POLL_BAD_TICKS	1000U	/* in a row, before the timer is stopped */
++#define CPPC_APPLY_RETRIES	8U	/* Write commands, for a failed request */
+ #define RK_TIMER_LOAD_COUNT0	0x00U
+ #define RK_TIMER_LOAD_COUNT1	0x04U
+ #define RK_TIMER_CURRENT0	0x08U
+@@ -260,6 +266,7 @@ struct cppc_domain {
+ 	bool rail_broken;
+ 
+ 	uint32_t desired;	/* last request handled, MHz */
++	uint32_t failures;	/* of that request, in a row */
+ 	uint32_t cur_mhz;
+ 	uint32_t cur_uv;	/* 0: not known */
+ 	uint64_t ref_ctr;
+@@ -509,12 +516,17 @@ static void cppc_apply_requests(void)
+ 		uint32_t desired = mmio_read_32(blk + DOM_DESIRED);
+ 		const struct cppc_opp *opp;
+ 
+-		if (desired == d->desired) {
++		if (desired != d->desired) {
++			d->failures = 0;
++		} else if (d->failures == 0U || d->failures > CPPC_APPLY_RETRIES) {
+ 			continue;
+ 		}
+ 
+ 		opp = dom_pick(d, desired);
+-		if (dom_apply(d, opp) != 0) {
++		if (dom_apply(d, opp) == 0) {
++			d->failures = 0;
++		} else {
++			d->failures++;
+ 			WARN("CPPC: %s: %u MHz not applied, staying at %u MHz\n",
+ 			     d->name, opp->mhz, d->cur_mhz);
+ 			diag_inc(DIAG_ERRORS);
+@@ -523,7 +535,11 @@ static void cppc_apply_requests(void)
+ 				      PERF_LIMITED_DESIRED);
+ 		}
+ 
+-		/* Retry a failed request only when the OS changes it. */
++		/*
++		 * A failed request is tried again with the next few Write
++		 * commands, not only when the OS changes it: a core that is
++		 * kept busy never does.
++		 */
+ 		d->desired = desired;
+ 		mmio_write_32(CPPC_DIAG_BASE + DIAG_DESIRED(i), desired);
+ 	}
+@@ -619,8 +635,9 @@ void rk3588_cppc_doorbell(void)
+ 	(void)cppc_service(false);
+ }
+ 
+-static void cppc_poll_stop(const char *why)
++static void cppc_poll_stop(uint32_t reason, const char *why)
+ {
++	mmio_write_32(CPPC_DIAG_BASE + DIAG_STOPPED, reason);
+ 	mmio_write_32(CPPC_POLL_TIMER + RK_TIMER_CONTROL, 0U);
+ 	mmio_write_32(CPPC_POLL_TIMER + RK_TIMER_INT_STATUS, 1U);
+ 	gicv3_disable_interrupt(CPPC_POLL_IRQ, plat_my_core_pos());
+@@ -631,6 +648,7 @@ void rk3588_cppc_poll_tick(void)
+ {
+ 	static uint64_t last;
+ 	static uint32_t fast;
++	static uint32_t stuck;
+ 	uint64_t now = read_cntpct_el0();
+ 
+ 	mmio_write_32(CPPC_POLL_TIMER + RK_TIMER_INT_STATUS, 1U);
+@@ -638,16 +656,26 @@ void rk3588_cppc_poll_tick(void)
+ 
+ 	/*
+ 	 * Never let a timer that does not behave flood EL3: a status that
+-	 * will not clear, or ticks far closer together than 500 us, stops it
+-	 * (the doorbell path still works without it).
++	 * will not clear, or ticks far closer together than 500 us, stops it.
++	 * Only when that lasts: the timer keeps running, so a tick taken late
++	 * (a voltage step keeps EL3 for longer than one period) can clear the
++	 * status just before the next period ends and read it set again.
++	 * Nothing else completes the OS's commands on a board whose doorbell
++	 * interrupt does not arrive, so stopping leaves the CPU clocks where
++	 * they are until the next reset.
+ 	 */
+ 	if ((mmio_read_32(CPPC_POLL_TIMER + RK_TIMER_INT_STATUS) & 1U) != 0U) {
+-		cppc_poll_stop("interrupt status does not clear");
+-		return;
++		diag_inc(DIAG_REARMED);
++		if (++stuck > CPPC_POLL_BAD_TICKS) {
++			cppc_poll_stop(1U, "interrupt status does not clear");
++			return;
++		}
++	} else {
++		stuck = 0;
+ 	}
+ 	if ((now - last) < 2400U) {	/* < 100 us */
+-		if (++fast > 1000U) {
+-			cppc_poll_stop("ticking too fast");
++		if (++fast > CPPC_POLL_BAD_TICKS) {
++			cppc_poll_stop(2U, "ticking too fast");
+ 			return;
+ 		}
+ 	} else {
+@@ -709,7 +737,7 @@ int rk3588_cppc_enable(uint32_t big0, uint32_t big1, uint32_t lit,
+ 		/* Fresh counters each boot (DRAM keeps them over a reset). */
+ 		zeromem((void *)CPPC_DIAG_BASE, 0x100U);
+ 		mmio_write_32(CPPC_DIAG_BASE + DIAG_MAGIC, CPPC_DIAG_MAGIC);
+-		mmio_write_32(CPPC_DIAG_BASE + DIAG_VERSION, 2U);
++		mmio_write_32(CPPC_DIAG_BASE + DIAG_VERSION, 3U);
+ 	}
+ 	diag_inc(DIAG_ENABLES);
+ 
+-- 
+2.43.0
+

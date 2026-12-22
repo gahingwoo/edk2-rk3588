@@ -16,10 +16,6 @@
 #define __RK3588_CPPC_H__
 
 #define RK_SIP_CPPC_ENABLE  0x82000032
-// x4 of RK_SIP_CPPC_ENABLE: hold the little cluster, whose clock and rail the
-// L3 cache shares, up while a big cluster is fast (patch 0013).
-#define RK_SIP_CPPC_L3_FOLLOWS_BIG  0x1
-
 #define RK_SIP_CPPC_STATUS  0x82000033   // doorbell IRQs, probe, commands
 
 // Shared memory of PCC subspace 0: page 14 of BL31's 1 MiB share.

@@ -309,7 +309,7 @@ CpuDvfsReady (
     return FALSE;
   }
 
-  if (PcdGet8 (PcdAcpiCpuDvfs) == ACPI_CPU_DVFS_OFF) {
+  if (PcdGet8 (PcdAcpiCpuDvfs) == 0) {
     DEBUG ((DEBUG_INFO, "AcpiPlatform: CPU frequency scaling off in setup\n"));
     return CpuDvfsFinish (CPU_DVFS_STAGE_OFF);
   }
@@ -326,7 +326,6 @@ CpuDvfsReady (
   Args.Arg1 = Big0;
   Args.Arg2 = Big1;
   Args.Arg3 = FixedPcdGet32 (PcdAcpiCpuDvfsLitRk806Id);
-  Args.Arg4 = (PcdGet8 (PcdAcpiCpuDvfs) == ACPI_CPU_DVFS_L3_FOLLOWS_BIG) ? RK_SIP_CPPC_L3_FOLLOWS_BIG : 0;
   ArmCallSmc (&Args);
   mCpuDvfsDiag[2] = (UINT32)Args.Arg0;
 

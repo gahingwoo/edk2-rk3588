@@ -129,8 +129,7 @@
 
   # CPU frequency scaling for an ACPI OS (AcpiTables/Cppc.asl, Pcct.aslc,
   # Include/RK3588Cppc.h): a board that sets PcdAcpiCpuDvfsSupported gets
-  # "CPU Frequency Scaling" (PcdAcpiCpuDvfs, ACPI_CPU_DVFS_* in
-  # VarStoreData.h, default PcdAcpiCpuDvfsDefault).
+  # "CPU Frequency Scaling" (PcdAcpiCpuDvfs, default PcdAcpiCpuDvfsDefault).
   # On, AcpiPlatformDxe asks BL31 to serve the CPPC registers
   # (RK_SIP_CPPC_ENABLE) and installs the SSDT "RKCPPC" and the PCCT; the OS
   # then sets the cluster clocks and BL31 their voltages. The board names its
