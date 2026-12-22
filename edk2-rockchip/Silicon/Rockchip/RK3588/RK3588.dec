@@ -127,6 +127,13 @@
   gRK3588TokenSpaceGuid.PcdAcpiVdecSupported|FALSE|BOOLEAN|0x0001090A
   gRK3588TokenSpaceGuid.PcdAcpiVdecDefault|0|UINT8|0x0001090B
 
+  # One video encoder core (rkvenc0, VEPU580) for an ACPI OS (RK3588Dxe
+  # Venc.c, AcpiTables/Venc.asl), the same way: PcdAcpiVencSupported gives
+  # the board "Video encoder (experimental)" (PcdAcpiVenc, default
+  # PcdAcpiVencDefault); the SSDT has OEM table ID "RKVENC".
+  gRK3588TokenSpaceGuid.PcdAcpiVencSupported|FALSE|BOOLEAN|0x0001090D
+  gRK3588TokenSpaceGuid.PcdAcpiVencDefault|0|UINT8|0x0001090E
+
   # CPU frequency scaling for an ACPI OS (AcpiTables/Cppc.asl, Pcct.aslc,
   # Include/RK3588Cppc.h): a board that sets PcdAcpiCpuDvfsSupported gets
   # "CPU Frequency Scaling" (PcdAcpiCpuDvfs, default PcdAcpiCpuDvfsDefault).
@@ -228,6 +235,7 @@
 
   gRK3588TokenSpaceGuid.PcdAcpiNpu|0|UINT8|0x00000901
   gRK3588TokenSpaceGuid.PcdAcpiVdec|0|UINT8|0x00000902
+  gRK3588TokenSpaceGuid.PcdAcpiVenc|0|UINT8|0x00000904
 
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfs|0|UINT8|0x00000903
 

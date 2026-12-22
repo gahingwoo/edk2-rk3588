@@ -176,6 +176,13 @@
   gRK3588TokenSpaceGuid.PcdAcpiVdecDefault|0
 
   #
+  # Video encoder for Windows (woa-rockchip rkvenc, a test driver): "Video
+  # encoder (experimental)", off by default.
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiVencSupported|TRUE
+  gRK3588TokenSpaceGuid.PcdAcpiVencDefault|0
+
+  #
   # CPU frequency scaling for Windows (ACPI CPPC, AcpiTables/Cppc.asl): "CPU
   # Frequency Scaling", off by default until it is board-tested together
   # with the rest. The OS picks each cluster's clock, BL31 sets

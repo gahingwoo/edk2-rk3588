@@ -31,6 +31,9 @@
   # Video decoder SSDT, installed only when "Video decoder (experimental)"
   # is on (PcdAcpiVdec)
   $(RK_COMMON_ACPI_DIR)/Vdec.asl
+  # Video encoder SSDT, installed only when "Video encoder (experimental)"
+  # is on (PcdAcpiVenc)
+  $(RK_COMMON_ACPI_DIR)/Venc.asl
   # CPU DVFS SSDT and PCCT, installed only when "CPU Frequency Scaling" is
   # on (PcdAcpiCpuDvfs) and BL31 serves them
   $(RK_COMMON_ACPI_DIR)/Cppc.asl

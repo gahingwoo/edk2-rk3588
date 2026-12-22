@@ -30,6 +30,7 @@
   HdmiRx.c
   Npu.c
   Vdec.c
+  Venc.c
   Tsadc.c
   UsbDebugMonitor.c
 
@@ -156,6 +157,9 @@
   gRK3588TokenSpaceGuid.PcdAcpiVdecSupported
   gRK3588TokenSpaceGuid.PcdAcpiVdecDefault
   gRK3588TokenSpaceGuid.PcdAcpiVdec
+  gRK3588TokenSpaceGuid.PcdAcpiVencSupported
+  gRK3588TokenSpaceGuid.PcdAcpiVencDefault
+  gRK3588TokenSpaceGuid.PcdAcpiVenc
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsSupported
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsDefault
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfs
