@@ -74,6 +74,9 @@
 ################################################################################
 
 [PcdsFixedAtBuild.common]
+  # For an installer on the PC, edk2-extras docs/USB-DISK-AUTO.md
+  gRockchipTokenSpaceGuid.PcdUsbDiskBoardId|0x35880001
+
   # SMBIOS platform config
   gRockchipTokenSpaceGuid.PcdPlatformName|"TaishanPi 4M"
   gRockchipTokenSpaceGuid.PcdPlatformVendorName|"JLCLab (LCKFB)"

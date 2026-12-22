@@ -38,6 +38,7 @@
 #include <Protocol/NonDiscoverableDevice.h>
 #include <Protocol/PciIo.h>
 #include <Protocol/UsbDevicePort.h>
+#include <Protocol/UsbDiskAuto.h>
 
 #include "UsbcDp.h"
 
@@ -241,6 +242,23 @@ STATIC EXTRAS_USB_DEVICE_PORT_PROTOCOL  mPort = {
   PortDisconnect
 };
 
+//
+// For an installer: edk2-extras docs/USB-DISK-AUTO.md.
+//
+STATIC CONST EXTRAS_USB_DISK_REGION  mRegions[] = {
+  { 34 * 512,    0x7FF * 512  },         // the place, idblock; then the Armbian request
+  { 0x800 * 512, 0x4800 * 512 }          // FIT and the variable store
+};
+STATIC EXTRAS_USB_DISK_PLATFORM_PROTOCOL  mPlatform = {
+  EXTRAS_USB_DISK_PLATFORM_REVISION,
+  0,                                     // PcdUsbDiskBoardId
+  NULL,
+  ARRAY_SIZE (mRegions),
+  mRegions,
+  &gRockchipResetTypeMaskromGuid,
+  NULL
+};
+
 VOID
 UsbDevicePortInstall (
   VOID
@@ -272,5 +290,14 @@ UsbDevicePortInstall (
   Status = gBS->InstallMultipleProtocolInterfaces (&Handle, &gExtrasUsbDevicePortProtocolGuid, &mPort, NULL);
   if (EFI_ERROR (Status)) {
     DEBUG ((DEBUG_ERROR, "UsbDevicePort: %r\n", Status));
+    return;
   }
+
+  if (FixedPcdGet32 (PcdUsbDiskBoardId) != 0x35880001) {
+    return;                              // no ID, nothing for an installer
+  }
+
+  mPlatform.BoardId   = FixedPcdGet32 (PcdUsbDiskBoardId);
+  mPlatform.BoardName = "TaishanPi 4M";
+  gBS->InstallMultipleProtocolInterfaces (&Handle, &gExtrasUsbDiskPlatformProtocolGuid, &mPlatform, NULL);
 }
