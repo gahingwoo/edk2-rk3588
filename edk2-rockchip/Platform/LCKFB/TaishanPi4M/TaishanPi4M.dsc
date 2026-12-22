@@ -191,6 +191,11 @@
   # "Hardware watchdog (experimental)", off by default.
   #
   gRK3588TokenSpaceGuid.PcdHwWatchdogSupported|TRUE
+  # Video encoder for Windows (woa-rockchip rkvenc, a test driver): "Video
+  # encoder (experimental)", off by default.
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiVencSupported|TRUE
+  gRK3588TokenSpaceGuid.PcdAcpiVencDefault|0
 
   #
   # CPU frequency scaling for Windows (ACPI CPPC, AcpiTables/Cppc.asl): "CPU

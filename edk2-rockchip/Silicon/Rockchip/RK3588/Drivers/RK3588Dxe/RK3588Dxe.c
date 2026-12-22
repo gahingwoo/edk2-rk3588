@@ -47,6 +47,7 @@
 #include "HdmiRx.h"
 #include "Npu.h"
 #include "Vdec.h"
+#include "Venc.h"
 #include "UsbDebugMonitor.h"
 
 extern UINT8  RK3588DxeHiiBin[];
@@ -370,6 +371,7 @@ SetupVariables (
   SetupVdecVariables ();
   SetupThermalVariables ();
   SetupEmmcHs200Variables ();
+  SetupVencVariables ();
   SetupDefaultBootOsVariables ();
   SetupNvStoreFlushVariables ();
 
@@ -625,6 +627,11 @@ RK3588NotifyReadyToBoot (
   // The video decoder, under the same three conditions (Vdec.c).
   //
   VdecPowerOn ();
+
+  //
+  // The video encoder, likewise (Venc.c).
+  //
+  VencPowerOn ();
 
   gBS->CloseEvent (Event);
 }

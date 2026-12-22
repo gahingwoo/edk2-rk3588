@@ -212,6 +212,11 @@ AcpiDsdtFixupStatus (
 #define GPU_COOL_SSDT_OEM_TABLE_ID  SIGNATURE_64 ('R', 'K', 'G', 'P', 'U', 'C', ' ', ' ')
 
 //
+// The video encoder SSDT (Venc.asl, OEM table ID "RKVENC"), the same way.
+//
+#define VENC_SSDT_OEM_TABLE_ID  SIGNATURE_64 ('R', 'K', 'V', 'E', 'N', 'C', ' ', ' ')
+
+//
 // The CPU DVFS tables, the SSDT "RKCPPC" (Cppc.asl) and the PCCT
 // (Pcct.aslc), go in together or not at all: only on a board that sets
 // PcdAcpiCpuDvfsSupported, with "CPU Frequency Scaling" on in setup, and
@@ -529,6 +534,18 @@ AcpiTableCheck (
     }
 
     DEBUG ((DEBUG_INFO, "AcpiPlatform: GPU passive cooling on, installing its SSDT\n"));
+    return TRUE;
+  }
+
+  if ((AcpiHeader->Signature == EFI_ACPI_6_3_SECONDARY_SYSTEM_DESCRIPTION_TABLE_SIGNATURE) &&
+      (AcpiHeader->OemTableId == VENC_SSDT_OEM_TABLE_ID))
+  {
+    if (!FixedPcdGetBool (PcdAcpiVencSupported) || (PcdGet8 (PcdAcpiVenc) == 0)) {
+      DEBUG ((DEBUG_INFO, "AcpiPlatform: video encoder off in setup or unsupported here, its SSDT not installed\n"));
+      return FALSE;
+    }
+
+    DEBUG ((DEBUG_INFO, "AcpiPlatform: video encoder on, installing its SSDT\n"));
     return TRUE;
   }
 

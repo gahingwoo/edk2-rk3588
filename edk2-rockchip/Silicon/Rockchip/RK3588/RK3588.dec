@@ -159,6 +159,12 @@
   # installed and the block is not touched.
   gRK3588TokenSpaceGuid.PcdHwWatchdogSupported|FALSE|BOOLEAN|0x00010960
   gRK3588TokenSpaceGuid.PcdHwWatchdogDefault|0|UINT8|0x00010961
+  # One video encoder core (rkvenc0, VEPU580) for an ACPI OS (RK3588Dxe
+  # Venc.c, AcpiTables/Venc.asl), the same way: PcdAcpiVencSupported gives
+  # the board "Video encoder (experimental)" (PcdAcpiVenc, default
+  # PcdAcpiVencDefault); the SSDT has OEM table ID "RKVENC".
+  gRK3588TokenSpaceGuid.PcdAcpiVencSupported|FALSE|BOOLEAN|0x00010950
+  gRK3588TokenSpaceGuid.PcdAcpiVencDefault|0|UINT8|0x00010951
 
   # CPU frequency scaling for an ACPI OS (AcpiTables/Cppc.asl, Pcct.aslc,
   # Include/RK3588Cppc.h): a board that sets PcdAcpiCpuDvfsSupported gets
@@ -285,6 +291,7 @@
   gRK3588TokenSpaceGuid.PcdAcpiVdec|0|UINT8|0x00000902
   gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200|0|UINT8|0x00000910
   gRK3588TokenSpaceGuid.PcdHwWatchdog|0|UINT8|0x00000960
+  gRK3588TokenSpaceGuid.PcdAcpiVenc|0|UINT8|0x00000950
 
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfs|0|UINT8|0x00000903
   gRK3588TokenSpaceGuid.PcdAcpiGpu|0|UINT8|0x00000940

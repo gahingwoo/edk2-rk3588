@@ -306,6 +306,10 @@
   #
   gRK3588TokenSpaceGuid.PcdHwWatchdogSupported|FALSE
   gRK3588TokenSpaceGuid.PcdHwWatchdogDefault|0
+  # Video encoder for an ACPI OS (setup option "Video encoder (experimental)")
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiVencSupported|FALSE
+  gRK3588TokenSpaceGuid.PcdAcpiVencDefault|0
 
   #
   # CPU frequency scaling for an ACPI OS (setup option "CPU Frequency Scaling")
@@ -483,6 +487,9 @@
   # Watchdog (WDAT)
   #
   gRK3588TokenSpaceGuid.PcdHwWatchdog|L"HwWatchdog"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdHwWatchdogDefault
+  # Video encoder
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiVenc|L"AcpiVenc"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdAcpiVencDefault
 
   #
   # CPU frequency scaling
