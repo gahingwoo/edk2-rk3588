@@ -97,8 +97,10 @@ for the `usbc-dp` design to carry over:
 
 - Under Windows, hot-plug needs woa-rockchip's `rkusbcpd` (TaishanPi 4M:
   ACPI `\_SB.I2C1.PDC0`, `RKCP0302`, present only with the option on). It
-  adopts the PD session left here with Soft_Reset. Without it a cable
-  plugged in after ExitBootServices gets nothing.
+  adopts the PD session left here with Soft_Reset. Without it a cable or a
+  USB device plugged in after ExitBootServices gets nothing, not even 5 V:
+  VBUS is off on an idle port. Plug it in before power-on, or set "USB-C
+  DisplayPort" to Disabled, which leaves VBUS on all the time.
 - No GOP at boot (nothing detected and Force Output off): a hot-plugged
   monitor is not lit.
 - Hot-plug lights DP0 with the GOP's current mode; a mode the link cannot
