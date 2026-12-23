@@ -132,6 +132,11 @@ jobs:
               EDK2_BUILD_FLAGS=""
           fi
 
+          if [ "${{matrix.PLATFORM}}" = "tspi-4m" ]; then
+              sudo apt-get install -y -qq bison flex libssl-dev libgnutls28-dev swig python3-dev python3-setuptools
+              misc/build-spl.sh
+          fi
+
           ./build.sh --device ${{matrix.PLATFORM}} ${EXTRA_ARGS} --release ${{matrix.CONFIGURATION}} --edk2-flags "${EDK2_BUILD_FLAGS}"
           mv RK3588_NOR_FLASH.img ${{matrix.PLATFORM}}_UEFI_${{matrix.CONFIGURATION}}_${{steps.get_version_tag.outputs.version}}.img
 
