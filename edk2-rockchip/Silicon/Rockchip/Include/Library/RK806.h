@@ -62,6 +62,8 @@
 
 #define RK806_SYS_CFG1            0x5f
 #define RK806_SYS_CFG3            0x72
+#define RK806_ON_SOURCE           0x74
+#define RK806_OFF_SOURCE          0x75
 #define RK806_PWRON_KEY           0x76
 #define RK806_INT_STS0            0x77
 #define RK806_INT_MSK0            0x78
@@ -207,6 +209,16 @@ RK806PinSetFunction (
   IN UINT8  RegId,
   IN UINT8  Pin,
   IN UINT8  Function
+  );
+
+/**
+  Read ON_SOURCE and OFF_SOURCE: why the PMIC last powered on and off.
+**/
+RETURN_STATUS
+RK806GetPowerSources (
+  IN  UINT8  RegId,
+  OUT UINT8  *OnSource,
+  OUT UINT8  *OffSource
   );
 
 #endif

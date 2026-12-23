@@ -17,6 +17,11 @@
 // RK3588Dxe sets the form set title to PcdPlatformName followed by this, per language.
 #string STR_PLATFORM_CONFIGURATION     #language en-US "Platform Configuration"
 
+#string STR_LAST_RESET_PROMPT          #language en-US "Last reset"
+#string STR_LAST_RESET_HELP            #language en-US "What the PMIC (RK806 ON_SOURCE and OFF_SOURCE) and the SoC (CRU GLBRST_ST) recorded about the last power-on or reset. For bug reports."
+// Set by RK3588Dxe.
+#string STR_LAST_RESET_VALUE           #language en-US "Unknown"
+
 /*
  * Common strings
  */
