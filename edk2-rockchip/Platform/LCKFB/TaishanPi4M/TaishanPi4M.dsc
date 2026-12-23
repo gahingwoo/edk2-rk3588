@@ -273,6 +273,7 @@
   # putting HDMI first in setup's order makes a connected monitor win.
   # ("Duplicate Output" would send the panel's 800x1280 timing to HDMI.)
   #
+  gRK3588TokenSpaceGuid.PcdDisplayDsiFirst|TRUE
   gRK3588TokenSpaceGuid.PcdDisplayConnectors|{CODE({
     VOP_OUTPUT_IF_MIPI0,
     VOP_OUTPUT_IF_MIPI1,

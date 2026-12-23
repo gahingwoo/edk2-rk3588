@@ -235,6 +235,9 @@
     <HeaderFiles>
       RockchipDisplay.h
   }
+  # The MIPI DSI connectors come first in PcdDisplayConnectors: the setup
+  # menu lists them first too, so that F9 sets the order of the first start.
+  gRK3588TokenSpaceGuid.PcdDisplayDsiFirst|FALSE|BOOLEAN|0x0001080B
   gRK3588TokenSpaceGuid.PcdDisplayModePresetDefault|{ 0x0 }|DISPLAY_MODE_PRESET_VARSTORE_DATA|0x00010802 {
     <Packages>
       Silicon/Rockchip/RockchipPkg.dec

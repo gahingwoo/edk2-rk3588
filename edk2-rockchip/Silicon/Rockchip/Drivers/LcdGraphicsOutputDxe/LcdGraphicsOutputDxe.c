@@ -597,6 +597,33 @@ SetupAllDisplays (
   return EFI_SUCCESS;
 }
 
+/**
+  The porches and sync widths of a custom mode: the range the setup menu
+  offers.  A stored mode can be older than the menu, or written by a tool.
+**/
+STATIC
+BOOLEAN
+IsCustomBlankingSupported (
+  IN CONST DISPLAY_MODE  *Mode
+  )
+{
+  UINTN   Index;
+  UINT32  Horizontal[] = { Mode->HFrontPorch, Mode->HSync, Mode->HBackPorch };
+  UINT32  Vertical[]   = { Mode->VFrontPorch, Mode->VSync, Mode->VBackPorch };
+
+  for (Index = 0; Index < ARRAY_SIZE (Horizontal); Index++) {
+    if ((Horizontal[Index] < VOP_HORIZONTAL_BLANK_MIN) ||
+        (Horizontal[Index] > VOP_HORIZONTAL_BLANK_MAX) ||
+        (Vertical[Index] < VOP_VERTICAL_BLANK_MIN) ||
+        (Vertical[Index] > VOP_VERTICAL_BLANK_MAX))
+    {
+      return FALSE;
+    }
+  }
+
+  return TRUE;
+}
+
 STATIC
 EFI_STATUS
 GetSupportedDisplayModes (
@@ -661,7 +688,8 @@ GetSupportedDisplayModes (
             (Mode->HActive < VOP_HORIZONTAL_RES_MIN) ||
             (Mode->HActive > VOP_HORIZONTAL_RES_MAX) ||
             (Mode->VActive < VOP_VERTICAL_RES_MIN) ||
-            (Mode->VActive > VOP_VERTICAL_RES_MAX))
+            (Mode->VActive > VOP_VERTICAL_RES_MAX) ||
+            !IsCustomBlankingSupported (Mode))
         {
           Mode = NULL;
           DEBUG ((DEBUG_ERROR, "%a: Custom mode unsupported!\n", __func__));

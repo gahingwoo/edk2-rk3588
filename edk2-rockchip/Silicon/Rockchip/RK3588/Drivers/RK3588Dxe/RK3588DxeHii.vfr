@@ -452,8 +452,8 @@ formset
             prompt        = STRING_TOKEN(STR_DISPLAY_MODE_CUSTOM_HORIZONTAL_FRONT_PORCH),
             help          = STRING_TOKEN(STR_NULL_STRING),
             flags         = DISPLAY_UINT_DEC | NUMERIC_SIZE_4 | INTERACTIVE | RESET_REQUIRED,
-            minimum       = VOP_HORIZONTAL_RES_MIN,
-            maximum       = VOP_HORIZONTAL_RES_MAX,
+            minimum       = VOP_HORIZONTAL_BLANK_MIN,
+            maximum       = VOP_HORIZONTAL_BLANK_MAX,
             step          = 0,
             default value = get(DisplayModeCustomDefault.HFrontPorch),
           endnumeric;
@@ -461,8 +461,8 @@ formset
             prompt        = STRING_TOKEN(STR_DISPLAY_MODE_CUSTOM_HORIZONTAL_SYNC_WIDTH),
             help          = STRING_TOKEN(STR_NULL_STRING),
             flags         = DISPLAY_UINT_DEC | NUMERIC_SIZE_4 | INTERACTIVE | RESET_REQUIRED,
-            minimum       = VOP_HORIZONTAL_RES_MIN,
-            maximum       = VOP_HORIZONTAL_RES_MAX,
+            minimum       = VOP_HORIZONTAL_BLANK_MIN,
+            maximum       = VOP_HORIZONTAL_BLANK_MAX,
             step          = 0,
             default value = get(DisplayModeCustomDefault.HSync),
           endnumeric;
@@ -470,8 +470,8 @@ formset
             prompt        = STRING_TOKEN(STR_DISPLAY_MODE_CUSTOM_HORIZONTAL_BACK_PORCH),
             help          = STRING_TOKEN(STR_NULL_STRING),
             flags         = DISPLAY_UINT_DEC | NUMERIC_SIZE_4 | INTERACTIVE | RESET_REQUIRED,
-            minimum       = VOP_HORIZONTAL_RES_MIN,
-            maximum       = VOP_HORIZONTAL_RES_MAX,
+            minimum       = VOP_HORIZONTAL_BLANK_MIN,
+            maximum       = VOP_HORIZONTAL_BLANK_MAX,
             step          = 0,
             default value = get(DisplayModeCustomDefault.HBackPorch),
           endnumeric;
@@ -496,8 +496,8 @@ formset
             prompt        = STRING_TOKEN(STR_DISPLAY_MODE_CUSTOM_VERTICAL_FRONT_PORCH),
             help          = STRING_TOKEN(STR_NULL_STRING),
             flags         = DISPLAY_UINT_DEC | NUMERIC_SIZE_4 | INTERACTIVE | RESET_REQUIRED,
-            minimum       = VOP_VERTICAL_RES_MIN,
-            maximum       = VOP_VERTICAL_RES_MAX,
+            minimum       = VOP_VERTICAL_BLANK_MIN,
+            maximum       = VOP_VERTICAL_BLANK_MAX,
             step          = 0,
             default value = get(DisplayModeCustomDefault.VFrontPorch),
           endnumeric;
@@ -505,8 +505,8 @@ formset
             prompt        = STRING_TOKEN(STR_DISPLAY_MODE_CUSTOM_VERTICAL_SYNC_WIDTH),
             help          = STRING_TOKEN(STR_NULL_STRING),
             flags         = DISPLAY_UINT_DEC | NUMERIC_SIZE_4 | INTERACTIVE | RESET_REQUIRED,
-            minimum       = VOP_VERTICAL_RES_MIN,
-            maximum       = VOP_VERTICAL_RES_MAX,
+            minimum       = VOP_VERTICAL_BLANK_MIN,
+            maximum       = VOP_VERTICAL_BLANK_MAX,
             step          = 0,
             default value = get(DisplayModeCustomDefault.VSync),
           endnumeric;
@@ -514,8 +514,8 @@ formset
             prompt        = STRING_TOKEN(STR_DISPLAY_MODE_CUSTOM_VERTICAL_BACK_PORCH),
             help          = STRING_TOKEN(STR_NULL_STRING),
             flags         = DISPLAY_UINT_DEC | NUMERIC_SIZE_4 | INTERACTIVE | RESET_REQUIRED,
-            minimum       = VOP_VERTICAL_RES_MIN,
-            maximum       = VOP_VERTICAL_RES_MAX,
+            minimum       = VOP_VERTICAL_BLANK_MIN,
+            maximum       = VOP_VERTICAL_BLANK_MAX,
             step          = 0,
             default value = get(DisplayModeCustomDefault.VBackPorch),
           endnumeric;
@@ -535,6 +535,18 @@ formset
           prompt      = STRING_TOKEN(STR_DISPLAY_CONNECTORS_PRIORITY_PROMPT),
           help        = STRING_TOKEN(STR_DISPLAY_CONNECTORS_PRIORITY_HELP),
           flags       = RESET_REQUIRED,
+        //
+        // F9 sets the order in which the connectors stand here, which must be
+        // that of the board's PcdDisplayConnectors, the first start's.
+        //
+#if FixedPcdGetBool (PcdDisplayDsiFirst)
+        suppressif (get(DisplayConnectorsMask) & VOP_OUTPUT_IF_MIPI0) == 0;
+          option text	= STRING_TOKEN(STR_DISPLAY_CONNECTOR_MIPI0), value = VOP_OUTPUT_IF_MIPI0, flags = 0;
+        endif;
+        suppressif (get(DisplayConnectorsMask) & VOP_OUTPUT_IF_MIPI1) == 0;
+          option text	= STRING_TOKEN(STR_DISPLAY_CONNECTOR_MIPI1), value = VOP_OUTPUT_IF_MIPI1, flags = 0;
+        endif;
+#endif
         suppressif (get(DisplayConnectorsMask) & VOP_OUTPUT_IF_HDMI0) == 0;
           option text	= STRING_TOKEN(STR_DISPLAY_CONNECTOR_HDMI0), value = VOP_OUTPUT_IF_HDMI0, flags = 0;
         endif;
@@ -553,12 +565,14 @@ formset
         suppressif (get(DisplayConnectorsMask) & VOP_OUTPUT_IF_DP1) == 0;
           option text	= STRING_TOKEN(STR_DISPLAY_CONNECTOR_DP1), value = VOP_OUTPUT_IF_DP1, flags = 0;
         endif;
+#if !FixedPcdGetBool (PcdDisplayDsiFirst)
         suppressif (get(DisplayConnectorsMask) & VOP_OUTPUT_IF_MIPI0) == 0;
           option text	= STRING_TOKEN(STR_DISPLAY_CONNECTOR_MIPI0), value = VOP_OUTPUT_IF_MIPI0, flags = 0;
         endif;
         suppressif (get(DisplayConnectorsMask) & VOP_OUTPUT_IF_MIPI1) == 0;
           option text	= STRING_TOKEN(STR_DISPLAY_CONNECTOR_MIPI1), value = VOP_OUTPUT_IF_MIPI1, flags = 0;
         endif;
+#endif
         endlist;
 
         subtitle text = STRING_TOKEN(STR_NULL_STRING);
@@ -1125,6 +1139,7 @@ formset
               flags   = INTERACTIVE | RESET_REQUIRED,
               minsize = 0,
               maxsize = FDT_OVERRIDE_PATH_MAX_LEN,
+              default = STRING_TOKEN(STR_NULL_STRING),
             endstring;
 
             string varid = FdtOverrideOverlayPath.Path,
@@ -1133,6 +1148,7 @@ formset
               flags   = INTERACTIVE | RESET_REQUIRED,
               minsize = 0,
               maxsize = FDT_OVERRIDE_PATH_MAX_LEN,
+              default = STRING_TOKEN(STR_NULL_STRING),
             endstring;
           endif;
         endif;
@@ -1184,7 +1200,7 @@ formset
 
         numeric varid = DebugSerialPortBaudRate.Value,
           prompt  = STRING_TOKEN(STR_DEBUG_SERIAL_PORT_BAUD_RATE_PROMPT),
-          help    = STRING_TOKEN(STR_NULL_STRING),
+          help    = STRING_TOKEN(STR_DEBUG_SERIAL_PORT_BAUD_RATE_HELP),
           flags   = DISPLAY_UINT_DEC | NUMERIC_SIZE_8 | INTERACTIVE | RESET_REQUIRED,
           minimum = DEBUG_SERIAL_PORT_BAUD_RATE_MIN,
           maximum = DEBUG_SERIAL_PORT_BAUD_RATE_MAX,

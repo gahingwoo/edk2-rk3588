@@ -1,0 +1,93 @@
+diff --git a/NetworkPkg/IScsiDxe/IScsiConfigStrings.uni b/NetworkPkg/IScsiDxe/IScsiConfigStrings.uni
+index 70dfff9..1bb94a9 100644
+--- a/NetworkPkg/IScsiDxe/IScsiConfigStrings.uni
++++ b/NetworkPkg/IScsiDxe/IScsiConfigStrings.uni
+@@ -18,6 +18,7 @@
+ /=#
+ 
+ #langdef en-US "English"
++#langdef zh-Hans "\wide简体中文\narrow"
+ #langdef x-UEFI-ns "UefiNameSpace"
+ 
+ #string STR_ISCSI_CONFIG_FORM_TITLE     #language en-US "iSCSI Configuration"
+@@ -94,3 +95,80 @@
+ #string STR_ISCSI_ATTEMPT_ORDER         #language en-US "New Attempt Order"
+                                         #language x-UEFI-ns "iSCSIAttemptOrder"
+ #string STR_ISCSI_ISID_HELP             #language en-US "The iSCSI ISID. Default value are derived from MAC address. Only last 3 bytes are configurable."
++
++//
++// Simplified Chinese.
++//
++// Every run of CJK text is bracketed by \wide ... \narrow, and every string
++// needs a zh-Hans entry: a missing one is drawn as a lone !, not as English.
++// Check new text with edk2-extras/scripts/gen-zh-hans-font.py.
++//
++
++#string STR_ISCSI_CONFIG_FORM_TITLE     #language zh-Hans "iSCSI \wide配置\narrow"
++#string STR_ISCSI_CONFIG_FORM_HELP      #language zh-Hans "\wide从\narrow iSCSI \wide网络磁盘启动时使用的参数。\narrow"
++#string STR_ISCSI_MAIN_FORM_TITLE       #language zh-Hans "iSCSI \wide配置\narrow"
++#string STR_ISCSI_MAC_FORM_TITLE        #language zh-Hans "\wide选择\narrow MAC \wide地址\narrow"
++#string STR_ISCSI_CONFIG_INIT_NAME      #language zh-Hans "iSCSI \wide发起方名称\narrow"
++#string STR_ISCSI_CONFIG_INIT_NAME_HELP #language zh-Hans "iSCSI \wide发起方的名称，不能重复，只接受\narrow IQN \wide格式。\narrow"
++#string STR_ISCSI_ATTEMPT_NAME          #language zh-Hans "iSCSI \wide连接名称\narrow"
++#string STR_ISCSI_ATTEMPT_NAME_HELP     #language zh-Hans "\wide为这个连接设定的名称。\narrow"
++#string STR_ISCSI_CONFIG_RETRY          #language zh-Hans "\wide连接重试次数\narrow"
++#string STR_ISCSI_CONFIG_RETRY_HELP     #language zh-Hans "\wide最小为\narrow 0\wide，最大为\narrow 16\wide。\narrow0 \wide表示不重试。\narrow"
++#string STR_ISCSI_CONFIG_TIMEOUT        #language zh-Hans "\wide连接超时时间\narrow"
++#string STR_ISCSI_CONFIG_TIMEOUT_HELP   #language zh-Hans "\wide超时时间，单位为\narrow ms\wide。最小\narrow 100 ms\wide，最大\narrow 20 \wide秒。\narrow"
++#string STR_ADD_ATTEMPT_ENTRY           #language zh-Hans "\wide添加连接\narrow"
++#string STR_ISCSI_ATTEMPT_FORM_TITLE    #language zh-Hans "\wide连接配置\narrow"
++#string STR_DEL_ATTEMPT_ENTRY           #language zh-Hans "\wide删除连接\narrow"
++#string STR_DEL_ATTEMPT_ENTRY_HELP      #language zh-Hans "\wide删除一个或多个连接\narrow"
++#string STR_ORDER_ATTEMPT_ENTRY         #language zh-Hans "\wide更改连接顺序\narrow"
++#string STR_ISCSI_MODE_PROMPT           #language zh-Hans "iSCSI \wide模式\narrow"
++#string STR_ISCSI_MODE_HELP             #language zh-Hans "\wide禁用、启用，或为\narrow MPIO \wide启用\narrow"
++#string STR_ISCSI_MODE_DISABLED         #language zh-Hans "\wide禁用\narrow"
++#string STR_ISCSI_MODE_ENABLED          #language zh-Hans "\wide启用\narrow"
++#string STR_ISCSI_MODE_ENABLED_FOR_MPIO #language zh-Hans "\wide为\narrow MPIO \wide启用\narrow"
++#string STR_IP_MODE_PROMPT              #language zh-Hans "\wide网际协议\narrow"
++#string STR_IP_MODE_HELP                #language zh-Hans "IP6 \wide模式下发起方的\narrow IP \wide地址由系统分配。自动模式下先用\narrow IPv4 \wide连接\narrow iSCSI \wide目标，失败后再用\narrow IPv6\wide。\narrow"
++#string STR_IP_MODE_IP4                 #language zh-Hans "IP4"
++#string STR_IP_MODE_IP6                 #language zh-Hans "IP6"
++#string STR_IP_MODE_AUTOCONFIG          #language zh-Hans "\wide自动\narrow"
++#string STR_AUTHEN_TYPE_PROMPT          #language zh-Hans "\wide认证方式\narrow"
++#string STR_AUTHEN_TYPE_HELP            #language zh-Hans "\wide认证方式：\narrowCHAP\wide、\narrowKerberos \wide或无\narrow"
++#string STR_AUTHEN_TYPE_CHAP            #language zh-Hans "CHAP"
++#string STR_AUTHEN_TYPE_KERBEROS        #language zh-Hans "Kerberos"
++#string STR_AUTHEN_TYPE_NONE            #language zh-Hans "\wide无\narrow"
++#string STR_ISCSI_LOCAL_IP_ADDRESS      #language zh-Hans "  \wide发起方\narrow IP \wide地址\narrow"
++#string STR_ISCSI_LOCAL_MASK            #language zh-Hans "  \wide发起方子网掩码\narrow"
++#string STR_ISCSI_LOCAL_GATEWAY         #language zh-Hans "  \wide网关\narrow"
++#string STR_ISCSI_IP_ADDRESS_HELP       #language zh-Hans "\wide以点分十进制格式输入\narrow IP \wide地址。\narrow"
++#string STR_ISCSI_TARGET_NAME           #language zh-Hans "  \wide目标名称\narrow"
++#string STR_ISCSI_TARGET_NAME_HELP      #language zh-Hans "\wide目标的名称，不能重复，只接受\narrow iqn. \wide格式。\narrow"
++#string STR_ISCSI_TARGET_ADDRESS        #language zh-Hans "  \wide目标地址\narrow"
++#string STR_ISCSI_TARGET_ADDRESS_HELP   #language zh-Hans "\wide以\narrow IPv4\wide、\narrowIPv6 \wide或\narrow URL \wide格式输入目标地址。使用\narrow URL \wide时，请先配置\narrow DNS \wide服务器地址。\narrow"
++#string STR_ISCSI_TARGET_PORT           #language zh-Hans "  \wide目标端口\narrow"
++#string STR_ISCSI_BOOT_LUN              #language zh-Hans "  \wide启动\narrow LUN"
++#string STR_ISCSI_BOOT_LUN_HELP         #language zh-Hans "LUN \wide的十六进制值。例如：\narrow4752-3A4F-6b7e-2F99\wide、\narrow6734-9-156f-127\wide、\narrow4186-9"
++#string STR_ISCSI_ENABLE_DHCP           #language zh-Hans "\wide启用\narrow DHCP"
++#string STR_ISCSI_ENABLE_DHCP_ON_TARGET #language zh-Hans "\wide通过\narrow DHCP \wide获取目标信息\narrow"
++#string STR_CHAP_TYPE_PROMPT            #language zh-Hans "  CHAP \wide类型\narrow"
++#string STR_CHAP_TYPE_HELP              #language zh-Hans "\wide无、单向\narrow CHAP \wide或双向\narrow CHAP"
++#string STR_CHAP_TYPE_UNI               #language zh-Hans "\wide单向\narrow"
++#string STR_CHAP_TYPE_MUTUAL            #language zh-Hans "\wide双向\narrow"
++#string STR_ISCSI_CHAP_NAME             #language zh-Hans "    CHAP \wide名称\narrow"
++#string STR_ISCSI_CHAP_SECRET           #language zh-Hans "    CHAP \wide密码\narrow"
++#string STR_ISCSI_CHAP_SECRET_HELP      #language zh-Hans "\wide长度为\narrow 12 \wide到\narrow 16 \wide字节。\narrow"
++#string STR_ISCSI_REVERSE_CHAP_NAME     #language zh-Hans "    \wide反向\narrow CHAP \wide名称\narrow"
++#string STR_ISCSI_REVERSE_CHAP_SECRET   #language zh-Hans "    \wide反向\narrow CHAP \wide密码\narrow"
++#string STR_RETURN_MAIN_FORM            #language zh-Hans "\wide返回上一页\narrow"
++#string STR_SAVE_CHANGES                #language zh-Hans "\wide保存更改\narrow"
++#string STR_SAVE_CHANGES_HELP           #language zh-Hans "\wide更改在手动重启后生效。\narrow"
++#string STR_NULL                        #language zh-Hans ""
++#string STR_SAVE_AND_EXIT               #language zh-Hans "\wide保存更改并退出\narrow"
++#string STR_NO_SAVE_AND_EXIT            #language zh-Hans "\wide放弃更改并退出\narrow"
++#string STR_ISCSI_CONFIG_ISID           #language zh-Hans "ISID"
++#string STR_ISCSI_CONFIG_ISID_HELP      #language zh-Hans "6 \wide字节的\narrow OUI \wide格式\narrow ISID\wide，默认值来自\narrow MAC \wide地址。只能修改最后\narrow 3 \wide字节。例如：输入\narrow F07901\wide，\narrow0ABBCCDDEEFF \wide会变为\narrow 0ABBCCF07901\wide。\narrow"
++#string STR_ISCSI_MAC_PROMPT            #language zh-Hans "\wide设置此连接的\narrow MAC \wide地址\narrow"
++#string STR_ISCSI_ADD_ATTEMPTS          #language zh-Hans "\wide添加连接\narrow"
++#string STR_ISCSI_DELETE_ATTEMPTS       #language zh-Hans "\wide删除连接\narrow"
++#string STR_ISCSI_DISPLAY_ATTEMPTS      #language zh-Hans "\wide显示连接\narrow"
++#string STR_ISCSI_ATTEMPT_ORDER         #language zh-Hans "\wide新的连接顺序\narrow"
++#string STR_ISCSI_ISID_HELP             #language zh-Hans "iSCSI \wide的\narrow ISID\wide，默认值来自\narrow MAC \wide地址。只能修改最后\narrow 3 \wide字节。\narrow"
