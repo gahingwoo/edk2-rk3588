@@ -445,6 +445,66 @@ DetectDisplays (
   return EFI_SUCCESS;
 }
 
+//
+// How long a first HDMI sink is waited for when nothing is connected, and how
+// often an EDID is read.
+//
+#define LATE_SINK_WAIT_MS  1000
+#define LATE_SINK_STEP_MS  20
+#define EDID_TRIES         3
+#define EDID_RETRY_MS      100
+
+/**
+  No connector had a sink.  Right after a reset the hot-plug line may only
+  come up a little later than it was looked at: a filter behind the pin, or a
+  monitor that saw the picture go.  Wait for the first HDMI connector that
+  has a sink, or NULL.
+**/
+STATIC
+DISPLAY_STATE *
+WaitForHdmiSink (
+  IN LCD_INSTANCE  *Instance
+  )
+{
+  ROCKCHIP_CONNECTOR_PROTOCOL  *Connector;
+  DISPLAY_STATE                *DisplayState;
+  UINTN                        Index;
+  UINTN                        Ms;
+  BOOLEAN                      Any;
+
+  for (Ms = 0; Ms <= LATE_SINK_WAIT_MS; Ms += LATE_SINK_STEP_MS) {
+    Any = FALSE;
+    for (Index = 0; Index < Instance->DisplayStatesCount; Index++) {
+      DisplayState = Instance->DisplayStates[Index];
+      if (ConnectorKind (DisplayState) != DSP_HDMI) {
+        continue;
+      }
+
+      Any       = TRUE;
+      Connector = (ROCKCHIP_CONNECTOR_PROTOCOL *)DisplayState->ConnectorState.Connector;
+      if ((Connector->Detect != NULL) && !EFI_ERROR (Connector->Detect (Connector, DisplayState))) {
+        DEBUG ((
+          DEBUG_INFO,
+          "%a: %a has a sink after %u ms more\n",
+          __func__,
+          GetVopOutputIfName (DisplayState->ConnectorState.OutputInterface),
+          (UINT32)Ms
+          ));
+        return DisplayState;
+      }
+    }
+
+    if (!Any) {
+      break;
+    }
+
+    gBS->Stall (LATE_SINK_STEP_MS * 1000);
+  }
+
+  DEBUG ((DEBUG_INFO, "%a: no HDMI sink\n", __func__));
+  return NULL;
+}
+
 STATIC
 EFI_STATUS
 IdentifyDisplay (
@@ -454,6 +514,7 @@ IdentifyDisplay (
   EFI_STATUS                   Status;
   CONNECTOR_STATE              *ConnectorState;
   ROCKCHIP_CONNECTOR_PROTOCOL  *Connector;
+  UINTN                        Try;
 
   ConnectorState = &DisplayState->ConnectorState;
   Connector      = (ROCKCHIP_CONNECTOR_PROTOCOL *)ConnectorState->Connector;
@@ -480,7 +541,19 @@ IdentifyDisplay (
   // Get sink info from EDID.
   //
   if (Connector->GetEdid != NULL) {
-    Status = Connector->GetEdid (Connector, DisplayState);
+    //
+    // A monitor that is waking up may answer a moment later.
+    //
+    for (Try = 1; ; Try++) {
+      Status = Connector->GetEdid (Connector, DisplayState);
+      if (!EFI_ERROR (Status) || (Try == EDID_TRIES) || (ConnectorKind (DisplayState) != DSP_HDMI)) {
+        break;
+      }
+
+      DEBUG ((DEBUG_WARN, "%a: EDID try %u: %r\n", __func__, (UINT32)Try, Status));
+      gBS->Stall (EDID_RETRY_MS * 1000);
+    }
+
     if (EFI_ERROR (Status)) {
       DEBUG ((
         DEBUG_ERROR,
@@ -836,6 +909,10 @@ LcdGraphicsOutputInit (
   }
 
   DisplayState = NULL;
+
+  if ((PrimaryDisplayState == NULL) && ForceOutput) {
+    PrimaryDisplayState = WaitForHdmiSink (Instance);
+  }
 
   if (PrimaryDisplayState != NULL) {
     DisplayState = PrimaryDisplayState;

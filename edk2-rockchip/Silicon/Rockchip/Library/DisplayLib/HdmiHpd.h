@@ -8,7 +8,7 @@
  *  second reading is waited for.  If it does not come back it is not there:
  *  another connector may have a sink, and with none at all "Force Output"
  *  lights HDMI anyway.  A line that was low from the start is not waited
- *  for, so a board without a monitor does not start slower.
+ *  for here; the display driver looks again when no connector has a sink.
  *
  *  Copyright (c) 2026, Jiaxing Hu <gahing@gahingwoo.com>
  *

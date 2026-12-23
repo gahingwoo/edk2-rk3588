@@ -1115,6 +1115,9 @@ DwHdmiQpConnectorDetect (
   Ops.Wait    = HpdWait;
   Ops.Context = Hdmi;
   Sink        = HpdDetect (&Ops, Hdmi->SinkSeen);
+  if (Sink == HPD_ABSENT) {
+    Hdmi->SinkSeen = FALSE;    // waited for once; asked again, only the line counts
+  }
 
   DEBUG ((
     DEBUG_INFO,
