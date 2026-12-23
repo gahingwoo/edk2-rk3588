@@ -10,10 +10,6 @@ font = "edk2-extras/scripts/gen-zh-hans-font.py"
 # Where a fetch of "whatever is newest" would change the firmware unnoticed.
 scripts = ["build.sh", "misc/*.sh", ".github/workflows/build.yml"]
 
-[[known]]
-what = "U.81F3"
-why = "the glyph is in edk2-extras f3b766d; the submodule here is older, so this character is blank"
-
 # Boards with a list of their own in ref/: the ones tested here.
 [boards]
 tspi-4m = "edk2-rockchip/Platform/LCKFB/TaishanPi4M/TaishanPi4M.dsc"

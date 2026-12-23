@@ -22,11 +22,13 @@ PRP0001   none: for Linux, which goes by "compatible"
 RKCP0161  inbox: SATA (storahci, by its class code)
 RKCP0302  woa rkusbcpd
 RKCP0381  woa vdpu383
+RKCP0580  woa rkvenc: off by default in setup
 RKCP0981  woa vdpu383
 RKCP0ADC  woa rk3xsaradc
 RKCP0D20  woa rkcp0d20-ehci
 RKCP0D21  woa rkohci
 RKCP0D40  woa dwcsdhc: eMMC
+RKCP0E50  woa rktsadc: off by default in setup
 RKCP1ED0  woa rkled
 RKCP3001  woa rk3xi2c
 RKCP3002  woa rk3xgpio

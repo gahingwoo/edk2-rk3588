@@ -123,12 +123,6 @@ _SB.I2S5 hid=RKCP3003 uid=5
 _SB.I2S6 hid=RKCP3003 uid=6
   mem 0xfddf4000 +0x1000
   irq 218 level exclusive
-_SB.GPU0 hid=RKCP7410 uid=0 sta=15
-  mem 0xfb000000 +0x200000
-  mem 0xfebf0030 +0x10
-  irq 124 level exclusive
-  irq 125 level exclusive
-  irq 126 level exclusive
 _SB.HDRX hid=RKCPDEE0 uid=0
   mem 0xfdee0000 +0x6000
   irq 210 level exclusive
@@ -167,6 +161,13 @@ _SB.XHC2 hid=PNP0D10 uid=2
 _SB.ADC0 hid=RKCP0ADC uid=0
   mem 0xfec10000 +0x10000
   irq 430 level exclusive
+_SB.TSN0 hid=RKCP0E50 uid=0
+_SB.TSN1 hid=RKCP0E50 uid=1
+_SB.TSN2 hid=RKCP0E50 uid=2
+_SB.TSN3 hid=RKCP0E50 uid=3
+_SB.TSN4 hid=RKCP0E50 uid=4
+_SB.TSN5 hid=RKCP0E50 uid=5
+_SB.TSN6 hid=RKCP0E50 uid=6
 _SB.LEDS hid=RKCP1ED0 uid=0
   gpioio _SB.GPI0 pin 0 PullNone
 _SB.I2C4.JACK hid=ESSX8388 uid=0
@@ -184,6 +185,14 @@ _SB.I2C5.TCH0 hid=RKCP9271 uid=0
 _SB.I2C6.TCH0 hid=RKCP9271 uid=1
   i2c _SB.I2C6 at 0x5d 400000 Hz
   gpioint _SB.GPI3 pin 16 Edge ActiveLow PullUp
+
+[Gpu.asl]
+_SB.GPU0 hid=RKCP7410 uid=0 sta=15
+  mem 0xfb000000 +0x200000
+  mem 0xfebf0030 +0x10
+  irq 124 level exclusive
+  irq 125 level exclusive
+  irq 126 level exclusive
 
 [Fan.asl]
 _SB.FAN0 hid=PNP0C0B uid=0
@@ -213,12 +222,58 @@ _SB.AV1D hid=RKCP0981 uid=0
   irq 140 level exclusive
   irq 141 level exclusive
 
+[Wdat.aslc]
+  Revision=01  Header Length=00000020  PCI Segment=00FF  PCI Bus=FF  PCI Device=FF  PCI Function=FF  Timer Period=000003E8  Max Count=00000258  Min Count=0000003C  Flags (decoded below)=01  Watchdog Entry Count=00000011
+  Watchdog Action=01  Instruction=02
+  Bit Width=20  Encoded Access Width=03  Address=00000000FEAF000C  Value=00000076  Register Mask=000000FF
+  Watchdog Action=08
+  Bit Width=20  Encoded Access Width=03  Address=00000000FEAF0000  Value=00000001  Register Mask=00000001
+  Watchdog Action=0A
+  Bit Width=20  Encoded Access Width=03  Address=00000000FEAF0000  Register Mask=00000001
+  Watchdog Action=09  Instruction=02
+  Bit Width=20  Encoded Access Width=03  Address=00000000FEAF0004  Value=0000000F  Register Mask=0000000F
+  Watchdog Action=09  Instruction=02
+  Bit Width=20  Encoded Access Width=03  Address=00000000FEAF0000  Value=0000000B  Register Mask=0000001F
+  Watchdog Action=09  Instruction=02
+  Bit Width=20  Encoded Access Width=03  Address=00000000FEAF000C  Value=00000076  Register Mask=000000FF
+  Watchdog Action=0B  Instruction=02
+  Bit Width=20  Encoded Access Width=03  Address=00000000FD7C0A3C  Value=00030003  Register Mask=FFFFFFFF
+  Watchdog Action=0B  Instruction=02
+  Bit Width=20  Encoded Access Width=03  Address=00000000FD7C0A3C  Value=00030003  Register Mask=FFFFFFFF
+  Watchdog Action=0B  Instruction=02
+  Bit Width=20  Encoded Access Width=03  Address=00000000FD7C0A3C  Value=00030003  Register Mask=FFFFFFFF
+  Watchdog Action=0B  Instruction=02
+  Bit Width=20  Encoded Access Width=03  Address=00000000FD7C0A3C  Value=00030003  Register Mask=FFFFFFFF
+  Watchdog Action=0B  Instruction=02
+  Bit Width=20  Encoded Access Width=03  Address=00000000FD7C0A3C  Value=00030000  Register Mask=FFFFFFFF
+  Watchdog Action=06  Instruction=03
+  Bit Width=20  Encoded Access Width=03  Address=FFFF574400000004  Register Mask=FFFFFFFF
+  Watchdog Action=05  Instruction=01
+  Bit Width=20  Encoded Access Width=03  Address=FFFF574400000004  Register Mask=FFFFFFFF
+  Watchdog Action=10
+  Bit Width=20  Encoded Access Width=03  Address=FFFF574400000008  Value=00000001  Register Mask=00000001
+  Watchdog Action=11  Instruction=02
+  Bit Width=20  Encoded Access Width=03  Address=FFFF574400000008  Value=00000001  Register Mask=00000001
+  Watchdog Action=20
+  Bit Width=20  Encoded Access Width=03  Address=FFFF574400000000  Value=00000001  Register Mask=00000001
+  Watchdog Action=21  Instruction=82
+  Bit Width=20  Encoded Access Width=03  Address=FFFF574400000000  Register Mask=00000001
+
+[Venc.asl]
+_SB.VENC hid=RKCP0580 uid=0
+  mem 0xfdbd0000 +0x10000
+  irq 133 level exclusive
+  irq 131 level exclusive
+  irq 132 level exclusive
+
 [Cppc.asl]
 
 [Pcct.aslc]
   Revision=02
   Subtable Type=01  Length=3E  Base Address=000000000010E000  Address Length=0000000000000100
   Bit Width=20  Encoded Access Width=03  Address=00000000FEC6003C  Write Mask=0000000000000001  Command Latency=000003E8
+
+[GpuCool.asl]
 
 [Madt.aslc]
   Revision=04
@@ -236,6 +291,9 @@ _SB.AV1D hid=RKCP0981 uid=0
 [Fadt.aslc]
   Revision=06  PM Profile=06  Boot Flags (decoded below)=0008  Flags (decoded below)=00100021
   ARM Flags (decoded below)=0001  FADT Minor Revision=03
+
+[Facs.aslc]
+  Length=00000040  Version=02
 
 [Gtdt.aslc]
   Revision=02  Counter Block Address=FFFFFFFFFFFFFFFF  Secure EL1 Interrupt=0000001D  EL1 Flags (decoded below)=00000002  Non-Secure EL1 Interrupt=0000001E  NEL1 Flags (decoded below)=00000002  Virtual Timer Interrupt=0000001B  VT Flags (decoded below)=00000002  Non-Secure EL2 Interrupt=0000001A  NEL2 Flags (decoded below)=00000002  Counter Read Block Address=FFFFFFFFFFFFFFFF
