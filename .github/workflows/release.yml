@@ -16,6 +16,14 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Licences
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /LICENSES.txt
+            /THIRD_PARTY.md
+          sparse-checkout-cone-mode: false
+
       - name: Download all workflow run artifacts
         uses: actions/download-artifact@v4
 
@@ -24,5 +32,8 @@ jobs:
         with:
           draft: true
           prerelease: false
-          files: "*/*Release*.img"
+          files: |
+            */*Release*.img
+            LICENSES.txt
+            THIRD_PARTY.md
           fail_on_unmatched_files: true

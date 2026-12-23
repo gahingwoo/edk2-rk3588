@@ -452,6 +452,8 @@ The firmware expects these exact offsets, do not change them.
 | 0xff100000 |            | ATF (PMU_MEM)         | bl31_0xff100000.bin |
 
 ## Licenses
+[THIRD_PARTY.md](THIRD_PARTY.md) lists what an image contains, and [LICENSES.txt](LICENSES.txt) has the texts.
+
 Most of the UEFI code is licensed under the default EDK2 license, which is [BSD-2-Clause-Patent](https://github.com/tianocore/edk2/blob/master/License.txt).
 
 Some components ported from Linux and Rockchip's U-Boot fork are licensed as **GPL-2.0** (check `SPDX-License-Identifier`).
