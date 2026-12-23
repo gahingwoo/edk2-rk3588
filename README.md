@@ -144,19 +144,19 @@ Also check the configuration options described below, some of which may need to 
 If you experience any issues, please see the [Troubleshooting](#troubleshooting) section.
 
 # Configuration settings
-The UEFI provides a few configuration options, like CPU frequency, PCIe/SATA selection for an M.2 port, fan control, etc. These can be viewed and changed using the UI configuration menu (under `Device Manager`->`Rockchip Platform Configuration`).
+The UEFI provides a few configuration options, like CPU frequency, PCIe/SATA selection for an M.2 port, fan control, etc. These can be viewed and changed using the UI configuration menu (under `Platform Configuration` on the first page, named after the board). What each option does on the TaishanPi 4M: [English](docs/settings-guide.md), [简体中文](docs/settings-guide.zh-CN.md).
 
 Configuration through the user interface is fairly straightforward and help/navigation information is provided around the menus.
 
 ## Tips
 ### Boot time optimization
-* If there are unused M.2/PCIe slots, you can disable them to skip initialization: `Device Manager`->`Rockchip Platform Configuration`->`PCIe/SATA/USB Combo PIPE PHY` and set the relevant PHYs to `Unconnected`. Do the same for `PCI Express 3.0` by setting `Support State` to `Disabled`.
+* If there are unused M.2/PCIe slots, you can disable them to skip initialization: `Platform Configuration`->`PCIe/SATA/USB Combo PIPE PHY` and set the relevant PHYs to `Unconnected`. Do the same for `PCI Express 3.0` by setting `Support State` to `Disabled`.
 
 * Auto boot time-out can be decreased from `Boot Maintenance Manager`.
 
 * If network boot is not used, it can be disabled: `Device Manager`->`Network Stack Configuration` then uncheck `Network Stack`.
 
-* If you do not need the ability to hot-plug displays or use DisplayPort while in the firmware: `Device Manager`->`Rockchip Platform Configuration`->`Display` and set `Force Output` to `Disabled`. This will skip display initialization when none is connected.
+* If you do not need the ability to hot-plug displays or use DisplayPort while in the firmware: `Platform Configuration`->`Display` and set `Force Output` to `Disabled`. This will skip display initialization when none is connected.
 
 * By default, the firmware connects all boot devices regardless of whether they are needed for the current boot. This is done to address potential compatibility issues and generally takes a negligible amount of time, thus it is recommended to not change it. However, it is still possible to do so: `Boot Maintenance Manager`->`Boot Discovery Policy`.
 
@@ -164,10 +164,10 @@ Configuration through the user interface is fairly straightforward and help/navi
 * If you're getting a Synchronous Exception when booting certain distros, go to `Device Manager`->`EFI Memory Attribute Protocol` and uncheck `Enable Protocol`.
 
 ## CPU frequency scaling for Windows
-On the TaishanPi 4M, `Device Manager`->`Rockchip Platform Configuration`->`ACPI / Device Tree`->`CPU Frequency Scaling` lets Windows change the CPU clocks. It is off by default. In v1.1-tspi4m.1 the clocks can get stuck after a while, until the next restart. Later firmware fixes this: it ran two times 30 minutes under full load on the board, where an earlier build failed within 18 minutes.
+On the TaishanPi 4M, `Platform Configuration`->`ACPI / Device Tree`->`CPU Frequency Scaling` lets Windows change the CPU clocks. It is off by default. In v1.1-tspi4m.1 the clocks can get stuck after a while, until the next restart. Later firmware fixes this: it ran two times 30 minutes under full load on the board, where an earlier build failed within 18 minutes.
 
 ## GPU for Windows
-The Mali-G610 driver for Windows on Arm ([wddm-mali](https://github.com/gahingwoo/wddm-mali), work in progress) needs the firmware to power the GPU and describe it in ACPI. To turn that on, go to `Device Manager`->`Rockchip Platform Configuration`->`ACPI / Device Tree` and set `GPU for Windows (experimental)` to `Enabled`. `Config Table Mode` must be `ACPI` or `Both`.
+The Mali-G610 driver for Windows on Arm ([wddm-mali](https://github.com/gahingwoo/wddm-mali), work in progress) needs the firmware to power the GPU and describe it in ACPI. To turn that on, go to `Platform Configuration`->`ACPI / Device Tree` and set `GPU for Windows (experimental)` to `Enabled`. `Config Table Mode` must be `ACPI` or `Both`.
 
 * Every platform has the option. It is enabled by default on the TaishanPi 4M and the Orange Pi 5 Pro and disabled on all others, where nobody has tried it yet.
 * When enabled, the firmware also arms a hardware reset at 110 C, because the driver runs the GPU at up to 750 MHz. If it cannot arm it, the GPU stays off and Windows does not see it. Use a heatsink.
@@ -185,7 +185,7 @@ On the TaishanPi 4M, `Device Manager`->`USB Disk Mode` shows the eMMC, an NVMe d
 The firmware and its settings are on the eMMC too. Writing a whole image to the eMMC erases them, and the board only starts again if that image has its own boot loader.
 
 ## Device Tree configuration
-For rich Linux support, it is recommended to enable Device Tree mode. You can do so by going to `Device Manager`->`Rockchip Platform Configuration`->`ACPI / Device Tree` and setting `Config Table Mode` to `Device Tree`.
+For rich Linux support, it is recommended to enable Device Tree mode. You can do so by going to `Platform Configuration`->`ACPI / Device Tree` and setting `Config Table Mode` to `Device Tree`.
 
 The firmware provides two compatibility modes:
 * `Vendor` - compatible with Rockchip SDK Linux 5.10/6.1 kernel only.
@@ -194,10 +194,10 @@ The firmware provides two compatibility modes:
 [Platinum](#platinum) platforms will have the `Mainline` option enabled by default, while [Bronze](#bronze) ones will fall back to `Vendor`.
 
 > [!TIP]
-> In `Mainline` mode with generic Linux kernels older than 6.15, the HDMI output will not be usable. To use the UEFI-initialized display instead, go to `Device Manager`->`Rockchip Platform Configuration`->`ACPI / Device Tree` and enable `Force UEFI GOP Display`. Note that GPU acceleration cannot work in this mode.
+> In `Mainline` mode with generic Linux kernels older than 6.15, the HDMI output will not be usable. To use the UEFI-initialized display instead, go to `Platform Configuration`->`ACPI / Device Tree` and enable `Force UEFI GOP Display`. Note that GPU acceleration cannot work in this mode.
 
 ### Custom Device Tree Blob (DTB) override and overlays
-It is also possible to provide a custom DTB and overlays. This is useful in cases where the firmware DTB is outdated, does not match the kernel used or for testing purposes. To enable overrides, go to `Device Manager`->`Rockchip Platform Configuration`->`ACPI / Device Tree` and set `Support DTB override & overlays` to `Enabled`.
+It is also possible to provide a custom DTB and overlays. This is useful in cases where the firmware DTB is outdated, does not match the kernel used or for testing purposes. To enable overrides, go to `Platform Configuration`->`ACPI / Device Tree` and set `Support DTB override & overlays` to `Enabled`.
 
 The firmware will now look for overrides in all supported file systems / partitions (FAT, ext4) on the selected boot device.
 
@@ -337,7 +337,7 @@ Make sure you've flashed the firmware correctly and that it is the version desig
 Assuming the firmware loads fine:
 * The display must support a resolution of at least 640 x 480 at 60 Hz.
 
-* Try booting without any display connected, then plug it in after a couple of seconds (when the status LED pattern changes). This will force the firmware to output at the minimum supported resolution. You can then increase the resolution by going to `Device Manager`->`Rockchip Platform Configuration`->`Display`.
+* Try booting without any display connected, then plug it in after a couple of seconds (when the status LED pattern changes). This will force the firmware to output at the minimum supported resolution. You can then increase the resolution by going to `Platform Configuration`->`Display`.
 
 * If you're using USB-C to DisplayPort, only one orientation of the USB-C connector will work. Check both.
 

@@ -11,6 +11,7 @@ It takes about a minute and prints a table. `tests/run.sh acpi` runs only the te
 | --- | --- |
 | `fwcheck/acpi.py` | ACPI tables that do not compile, a changed address, interrupt or hardware ID, two devices with the same ID, a device without a Windows driver |
 | `fwcheck/sources.py` | a platform that will not build, a missing file, a build that takes the newest state of another repository, a Chinese character without a glyph |
+| `misc/gen-settings-guide --check` | a setup option that `docs/settings-guide.md` does not explain, a renamed option or changed default, a help text in only one language. After a change to the menu: edit `misc/settings-guide.toml`, run it without `--check` and commit |
 | `*-host/` | a driver's logic, compiled for the PC with made-up hardware |
 
 **You changed an ACPI table on purpose?** Run `python3 tests/fwcheck/acpi.py update`, read `git diff tests/fwcheck/ref` and commit it with your change. A new `_HID` also needs a line in `fwcheck/ids.txt`.

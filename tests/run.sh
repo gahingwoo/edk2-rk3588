@@ -49,6 +49,7 @@ run() {     # name, command...
 WORDS=("$@")
 run changed-boards  python3 "$HERE/changed.py"
 run fwcheck-sources python3 "$HERE/fwcheck/sources.py"
+run settings-guide  python3 "$TOP/misc/gen-settings-guide" --check
 run fwcheck-acpi    python3 "$HERE/fwcheck/acpi.py" check
 for mk in "$HERE"/*/Makefile edk2-rockchip/Silicon/Rockchip/*/*/HostTest/Makefile; do
     [ -f "$mk" ] || continue
