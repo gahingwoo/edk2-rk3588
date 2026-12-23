@@ -187,6 +187,10 @@
   #
   gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Supported|TRUE
   gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Default|0
+  # The FACS for Windows hibernation: "Hibernation (experimental)", off by
+  # default.
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiHibernateSupported|TRUE
   # The SoC's watchdog for Windows' in-box driver (AcpiTables/Wdat.aslc):
   # "Hardware watchdog (experimental)", off by default.
   #

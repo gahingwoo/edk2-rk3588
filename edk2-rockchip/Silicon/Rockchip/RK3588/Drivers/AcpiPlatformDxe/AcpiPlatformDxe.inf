@@ -65,6 +65,7 @@
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfs
   gRK3588TokenSpaceGuid.PcdAcpiThermalSensor
   gRK3588TokenSpaceGuid.PcdAcpiGpuCooling
+  gRK3588TokenSpaceGuid.PcdAcpiHibernate
   gRK3588TokenSpaceGuid.PcdHwWatchdog
   gRK3588TokenSpaceGuid.PcdUsbcDp
   gRockchipTokenSpaceGuid.PcdRk860xRegulatorAddresses
@@ -85,6 +86,7 @@
   gRK3588TokenSpaceGuid.PcdAcpiFanControlSupported
   gRK3588TokenSpaceGuid.PcdAcpiGpuSupported
   gRK3588TokenSpaceGuid.PcdAcpiNpuSupported
+  gRK3588TokenSpaceGuid.PcdAcpiHibernateSupported
   gRK3588TokenSpaceGuid.PcdHwWatchdogSupported
   gRK3588TokenSpaceGuid.PcdUsbcDpSupported
   gRK3588TokenSpaceGuid.PcdAcpiVdecSupported

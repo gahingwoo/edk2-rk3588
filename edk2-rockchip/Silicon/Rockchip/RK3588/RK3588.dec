@@ -152,6 +152,12 @@
   # board whose eMMC I/O supply is 1.8 V.
   gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Supported|FALSE|BOOLEAN|0x00010920
   gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Default|0|UINT8|0x00010921
+  # The FACS, which Windows reads to hibernate (AcpiTables/Facs.aslc):
+  # "Hibernation (experimental)" (PcdAcpiHibernate, default
+  # PcdAcpiHibernateDefault). Only on a board that sets
+  # PcdAcpiHibernateSupported and lists the table.
+  gRK3588TokenSpaceGuid.PcdAcpiHibernateSupported|FALSE|BOOLEAN|0x00010970
+  gRK3588TokenSpaceGuid.PcdAcpiHibernateDefault|0|UINT8|0x00010971
   # The SoC's watchdog for an ACPI OS (AcpiPlatformDxe Watchdog.c,
   # AcpiTables/Wdat.aslc): a board that sets PcdHwWatchdogSupported and
   # lists the WDAT gets "Hardware watchdog (experimental)" (PcdHwWatchdog,
@@ -290,6 +296,7 @@
   gRK3588TokenSpaceGuid.PcdAcpiNpuClock|0|UINT8|0x00000920
   gRK3588TokenSpaceGuid.PcdAcpiVdec|0|UINT8|0x00000902
   gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200|0|UINT8|0x00000910
+  gRK3588TokenSpaceGuid.PcdAcpiHibernate|0|UINT8|0x00000970
   gRK3588TokenSpaceGuid.PcdHwWatchdog|0|UINT8|0x00000960
   gRK3588TokenSpaceGuid.PcdAcpiVenc|0|UINT8|0x00000950
 

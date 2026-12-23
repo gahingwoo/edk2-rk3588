@@ -301,6 +301,10 @@
   #
   gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Supported|FALSE
   gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Default|0
+  # FACS for Windows hibernation (setup option "Hibernation (experimental)")
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiHibernateSupported|FALSE
+  gRK3588TokenSpaceGuid.PcdAcpiHibernateDefault|0
   # Watchdog (WDAT) for an ACPI OS (setup option "Hardware watchdog
   # (experimental)")
   #
@@ -484,6 +488,9 @@
   # eMMC HS200 for Windows
   #
   gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200|L"AcpiEmmcHs200"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Default
+  # Hibernation (FACS)
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiHibernate|L"AcpiHibernate"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdAcpiHibernateDefault
   # Watchdog (WDAT)
   #
   gRK3588TokenSpaceGuid.PcdHwWatchdog|L"HwWatchdog"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdHwWatchdogDefault

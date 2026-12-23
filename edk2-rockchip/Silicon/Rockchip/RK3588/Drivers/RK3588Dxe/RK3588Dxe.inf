@@ -168,6 +168,10 @@
   gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200Default
   gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200
 
+  gRK3588TokenSpaceGuid.PcdAcpiHibernateSupported
+  gRK3588TokenSpaceGuid.PcdAcpiHibernateDefault
+  gRK3588TokenSpaceGuid.PcdAcpiHibernate
+
   gRK3588TokenSpaceGuid.PcdHwWatchdogSupported
   gRK3588TokenSpaceGuid.PcdHwWatchdogDefault
   gRK3588TokenSpaceGuid.PcdHwWatchdog
