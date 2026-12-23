@@ -48,6 +48,7 @@
   Rk3588Helper.S
 
 [FixedPcd]
+  gRK3588TokenSpaceGuid.PcdRecoveryKeyMaskrom
   gArmTokenSpaceGuid.PcdFvBaseAddress
   gArmTokenSpaceGuid.PcdFvSize
   gEfiMdeModulePkgTokenSpaceGuid.PcdSerialRegisterBase
