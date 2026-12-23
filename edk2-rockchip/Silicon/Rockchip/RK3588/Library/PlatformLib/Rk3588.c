@@ -12,6 +12,7 @@
 #include <Library/IoLib.h>
 #include <Library/ArmPlatformLib.h>
 #include <Library/DebugLib.h>
+#include <Library/PcdLib.h>
 #include <Library/BaseVariableLib.h>
 #include <Library/ResetUtilityLib.h>
 #include <Library/SaradcLib.h>
@@ -53,11 +54,13 @@ ArmPlatformInitialize (
   UINTN          Size;
   UINT64         BaudRate;
 
-  ReturnStatus = SaradcReadChannel (RECOVERY_KEY_SARADC_CHANNEL, &KeyAdcValue);
-  if (ReturnStatus == RETURN_SUCCESS) {
-    if (KeyAdcValue < RECOVERY_KEY_PRESS_MAX_THRESHOLD) {
-      DEBUG ((DEBUG_INFO, "%a: Recovery key pressed - entering MASKROM.\n", __func__));
-      ResetPlatformSpecificGuid (&gRockchipResetTypeMaskromGuid);
+  if (FixedPcdGetBool (PcdRecoveryKeyMaskrom)) {
+    ReturnStatus = SaradcReadChannel (RECOVERY_KEY_SARADC_CHANNEL, &KeyAdcValue);
+    if (ReturnStatus == RETURN_SUCCESS) {
+      if (KeyAdcValue < RECOVERY_KEY_PRESS_MAX_THRESHOLD) {
+        DEBUG ((DEBUG_INFO, "%a: Recovery key pressed - entering MASKROM.\n", __func__));
+        ResetPlatformSpecificGuid (&gRockchipResetTypeMaskromGuid);
+      }
     }
   }
 

@@ -74,6 +74,12 @@
 ################################################################################
 
 [PcdsFixedAtBuild.common]
+  # The SPL looks at the Recovery key (misc/uboot-patches), this firmware not.
+  gRK3588TokenSpaceGuid.PcdRecoveryKeyMaskrom|FALSE
+
+  # For an installer on the PC, edk2-extras docs/USB-DISK-AUTO.md
+  gRockchipTokenSpaceGuid.PcdUsbDiskBoardId|0x35880001
+
   # SMBIOS platform config
   gRockchipTokenSpaceGuid.PcdPlatformName|"TaishanPi 4M"
   gRockchipTokenSpaceGuid.PcdPlatformVendorName|"JLCLab (LCKFB)"

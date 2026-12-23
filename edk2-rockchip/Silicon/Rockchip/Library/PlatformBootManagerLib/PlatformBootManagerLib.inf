@@ -34,6 +34,7 @@
   PlatformBm.h
   BootProgress.h
   PlatformBmStrings.uni
+  UsbDiskAuto.c
   WindowsBcd.h
   WindowsBootPlan.h
   WindowsBoot.c
@@ -109,6 +110,7 @@
   gEfiIfrBootMaintenanceGuid            ## formset class: listed in Boot Maintenance Manager
 
 [Protocols]
+  gExtrasUsbDiskAutoProtocolGuid
   gEdkiiNonDiscoverableDeviceProtocolGuid
   gEfiBootManagerPolicyProtocolGuid
   gEdkiiPlatformSpecificResetFilterProtocolGuid

@@ -284,6 +284,15 @@ function _pack_image() {
             || _error "FIT image hashes do not match the way a mainline SPL reads them"
     fi
 
+    #
+    # The card that tells an installer on a PC that this firmware can show
+    # the storage as a USB disk on request (edk2-extras
+    # docs/USB-DISK-AUTO.md).
+    #
+    if ${EXTRAS} && [ "${DEVICE}" = "tspi-4m" ]; then
+        python3 ${ROOTDIR}/edk2-extras/scripts/usb-disk-auto.py stamp --board tspi4m \
+            ${WORKSPACE}/RK3588_NOR_FLASH.img || _error "no USB disk card in the image"
+    fi
     cp ${WORKSPACE}/RK3588_NOR_FLASH.img ${ROOTDIR}/
 }
 

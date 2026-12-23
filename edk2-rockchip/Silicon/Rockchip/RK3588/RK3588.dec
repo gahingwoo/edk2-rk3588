@@ -30,6 +30,12 @@
   gRK3588DxeFormSetGuid = { 0x10f41c33, 0xa468, 0x42cd, { 0x85, 0xee, 0x70, 0x43, 0x21, 0x3f, 0x73, 0xa3 } }
 
 [PcdsFixedAtBuild]
+  # Look at the Recovery key (SARADC channel 1) once when the firmware starts,
+  # and restart into MaskROM when it is down.  FALSE on a board whose SPL does
+  # it, held for a second (misc/uboot-patches): one reading takes a short
+  # press at the wrong moment for it, and the key may be the power button.
+  gRK3588TokenSpaceGuid.PcdRecoveryKeyMaskrom|TRUE|BOOLEAN|0x00000F01
+
   gRK3588TokenSpaceGuid.PcdCPULClusterClockPresetDefault|0|UINT32|0x00010001
   gRK3588TokenSpaceGuid.PcdCPUB01ClusterClockPresetDefault|0|UINT32|0x00010002
   gRK3588TokenSpaceGuid.PcdCPUB23ClusterClockPresetDefault|0|UINT32|0x00010003

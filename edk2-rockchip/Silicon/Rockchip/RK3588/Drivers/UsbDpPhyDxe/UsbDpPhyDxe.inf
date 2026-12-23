@@ -52,15 +52,18 @@
   gEdkiiNonDiscoverableDeviceProtocolGuid  ## SOMETIMES_CONSUMES
   gEfiPciIoProtocolGuid             ## SOMETIMES_CONSUMES
   gExtrasUsbDevicePortProtocolGuid  ## SOMETIMES_PRODUCES
+  gExtrasUsbDiskPlatformProtocolGuid  ## SOMETIMES_PRODUCES
 
 [Guids]
   gRK3588DxeFormSetGuid             ## SOMETIMES_CONSUMES (DEBUG: UsbDebug variable)
   gRockchipDisplayHotplugEventGuid  ## SOMETIMES_PRODUCES
+  gRockchipResetTypeMaskromGuid
   gEfiEndOfDxeEventGroupGuid
   gEfiEventExitBootServicesGuid
 
 [FixedPcd]
   gRockchipTokenSpaceGuid.PcdUsbDiskMode
+  gRockchipTokenSpaceGuid.PcdUsbDiskBoardId
 
 [Pcd]
   gRK3588TokenSpaceGuid.PcdUsbDpPhy0Supported
