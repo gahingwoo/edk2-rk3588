@@ -347,9 +347,10 @@ function _build(){
     # DEBUG_REPORT_ENABLE, USB_DISK_ENABLE) and
     # the setup UI patches of edk2-ui-patches (zh-Hans strings of the stock
     # menus, mouse clicks in the menus, Shut Down on the front page, ...).
-    # These patches are applied after, and reset, edk2-patches; there are
-    # none of those at the moment. Without --extras, an edk2 tree left
-    # patched by an earlier --extras build is reset to its pin.
+    # These patches are applied after, and reset, edk2-patches, so a patch
+    # of edk2-patches has a link in edk2-ui-patches as well. Without
+    # --extras, an edk2 tree left patched by an earlier --extras build is
+    # reset to its pin.
     #
     EXTRAS_EDK2_FLAGS=""
     if ${EXTRAS}; then
