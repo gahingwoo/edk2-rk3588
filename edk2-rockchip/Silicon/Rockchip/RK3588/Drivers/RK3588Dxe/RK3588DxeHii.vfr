@@ -189,6 +189,26 @@ formset
       name  = Pcie30PhyMode,
       guid  = RK3588DXE_FORMSET_GUID;
 
+    efivarstore UINT8,
+      attribute = EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS | EFI_VARIABLE_NON_VOLATILE,
+      name  = Pcie30Aspm,
+      guid  = RK3588DXE_FORMSET_GUID;
+
+    efivarstore UINT8,
+      attribute = EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS | EFI_VARIABLE_NON_VOLATILE,
+      name  = Pcie30Speed,
+      guid  = RK3588DXE_FORMSET_GUID;
+
+    efivarstore UINT8,
+      attribute = EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS | EFI_VARIABLE_NON_VOLATILE,
+      name  = Pcie30Intx,
+      guid  = RK3588DXE_FORMSET_GUID;
+
+    efivarstore UINT8,
+      attribute = EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS | EFI_VARIABLE_NON_VOLATILE,
+      name  = Pcie30NvmeStop,
+      guid  = RK3588DXE_FORMSET_GUID;
+
     efivarstore CONFIG_TABLE_MODE_VARSTORE_DATA,
       attribute = EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS | EFI_VARIABLE_NON_VOLATILE,
       name  = ConfigTableMode,
@@ -905,6 +925,43 @@ formset
             option text = STRING_TOKEN(STR_PCIE30_PHY_MODE_NABIBI), value = PCIE30_PHY_MODE_NABIBI, flags = 0;
           endoneof;
         endif;
+
+        oneof varid = Pcie30Aspm,
+          prompt      = STRING_TOKEN(STR_PCIE30_ASPM_PROMPT),
+          help        = STRING_TOKEN(STR_PCIE30_ASPM_HELP),
+          flags       = NUMERIC_SIZE_1 | INTERACTIVE | RESET_REQUIRED,
+          default     = 0,
+          option text = STRING_TOKEN(STR_PCIE30_ASPM_HARDWARE), value = 0, flags = 0;
+          option text = STRING_TOKEN(STR_DISABLED), value = 1, flags = 0;
+        endoneof;
+
+        oneof varid = Pcie30Speed,
+          prompt      = STRING_TOKEN(STR_PCIE30_SPEED_PROMPT),
+          help        = STRING_TOKEN(STR_PCIE30_SPEED_HELP),
+          flags       = NUMERIC_SIZE_1 | INTERACTIVE | RESET_REQUIRED,
+          default     = 3,
+          option text = STRING_TOKEN(STR_PCIE30_SPEED_GEN3), value = 3, flags = 0;
+          option text = STRING_TOKEN(STR_PCIE30_SPEED_GEN2), value = 2, flags = 0;
+          option text = STRING_TOKEN(STR_PCIE30_SPEED_GEN1), value = 1, flags = 0;
+        endoneof;
+
+        oneof varid = Pcie30Intx,
+          prompt      = STRING_TOKEN(STR_PCIE30_INTX_PROMPT),
+          help        = STRING_TOKEN(STR_PCIE30_INTX_HELP),
+          flags       = NUMERIC_SIZE_1 | INTERACTIVE | RESET_REQUIRED,
+          default     = 1,
+          option text = STRING_TOKEN(STR_ENABLED), value = 1, flags = 0;
+          option text = STRING_TOKEN(STR_DISABLED), value = 0, flags = 0;
+        endoneof;
+
+        oneof varid = Pcie30NvmeStop,
+          prompt      = STRING_TOKEN(STR_PCIE30_NVME_STOP_PROMPT),
+          help        = STRING_TOKEN(STR_PCIE30_NVME_STOP_HELP),
+          flags       = NUMERIC_SIZE_1 | INTERACTIVE | RESET_REQUIRED,
+          default     = 0,
+          option text = STRING_TOKEN(STR_DISABLED), value = 0, flags = 0;
+          option text = STRING_TOKEN(STR_ENABLED), value = 1, flags = 0;
+        endoneof;
     endform;
 #endif
 

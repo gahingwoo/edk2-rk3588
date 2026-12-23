@@ -61,4 +61,32 @@ SetupPcie30Variables (
     Status = PcdSet8S (PcdPcie30PhyMode, FixedPcdGet8 (PcdPcie30PhyModeDefault));
     ASSERT_EFI_ERROR (Status);
   }
+
+  Size   = sizeof (UINT8);
+  Status = gRT->GetVariable (L"Pcie30Aspm", &gRK3588DxeFormSetGuid, NULL, &Size, &Var8);
+  if (EFI_ERROR (Status)) {
+    Status = PcdSet8S (PcdPcie30Aspm, PCIE30_ASPM_HARDWARE);
+    ASSERT_EFI_ERROR (Status);
+  }
+
+  Size   = sizeof (UINT8);
+  Status = gRT->GetVariable (L"Pcie30Speed", &gRK3588DxeFormSetGuid, NULL, &Size, &Var8);
+  if (EFI_ERROR (Status)) {
+    Status = PcdSet8S (PcdPcie30Speed, 3);
+    ASSERT_EFI_ERROR (Status);
+  }
+
+  Size   = sizeof (UINT8);
+  Status = gRT->GetVariable (L"Pcie30Intx", &gRK3588DxeFormSetGuid, NULL, &Size, &Var8);
+  if (EFI_ERROR (Status)) {
+    Status = PcdSet8S (PcdPcie30Intx, 1);
+    ASSERT_EFI_ERROR (Status);
+  }
+
+  Size   = sizeof (UINT8);
+  Status = gRT->GetVariable (L"Pcie30NvmeStop", &gRK3588DxeFormSetGuid, NULL, &Size, &Var8);
+  if (EFI_ERROR (Status)) {
+    Status = PcdSet8S (PcdPcie30NvmeStop, 0);
+    ASSERT_EFI_ERROR (Status);
+  }
 }

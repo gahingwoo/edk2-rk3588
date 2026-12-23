@@ -33,6 +33,7 @@
 #include <RK3588Cppc.h>
 #include <VarStoreData.h>
 
+#include "PcieHandoff.h"
 #include "Watchdog.h"
 
 STATIC CONST EFI_GUID  mAcpiTableFile = {
@@ -1191,6 +1192,8 @@ AcpiPlatformExitBootServicesOsHandler (
   }
 
   AcpiFixupPcieEcam (OsType);
+
+  PcieHandoff ();
 
   AcpiFixupThermal (OsType);
 

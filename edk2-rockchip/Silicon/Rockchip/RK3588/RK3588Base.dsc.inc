@@ -444,6 +444,10 @@
   #
   gRK3588TokenSpaceGuid.PcdPcie30State|L"Pcie30State"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdPcie30Supported
   gRK3588TokenSpaceGuid.PcdPcie30PhyMode|L"Pcie30PhyMode"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdPcie30PhyModeDefault
+  gRK3588TokenSpaceGuid.PcdPcie30Aspm|L"Pcie30Aspm"|gRK3588DxeFormSetGuid|0x0|0
+  gRK3588TokenSpaceGuid.PcdPcie30Speed|L"Pcie30Speed"|gRK3588DxeFormSetGuid|0x0|3
+  gRK3588TokenSpaceGuid.PcdPcie30Intx|L"Pcie30Intx"|gRK3588DxeFormSetGuid|0x0|1
+  gRK3588TokenSpaceGuid.PcdPcie30NvmeStop|L"Pcie30NvmeStop"|gRK3588DxeFormSetGuid|0x0|0
 
   #
   # ACPI / Device Tree

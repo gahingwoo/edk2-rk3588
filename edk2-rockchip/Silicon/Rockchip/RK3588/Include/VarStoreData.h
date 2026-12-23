@@ -58,6 +58,12 @@ typedef struct {
   UINT8    Mode;
 } PCIE30_PHY_MODE_VARSTORE_DATA;
 
+//
+// Test switches for a drive in the PCIe 3.0 slot that stops the OS.
+//
+#define PCIE30_ASPM_HARDWARE  0   // what the root port and CLKREQ# allow
+#define PCIE30_ASPM_OFF       1   // the root port reports no ASPM at all
+
 #define CONFIG_TABLE_MODE_ACPI      0x00000001
 #define CONFIG_TABLE_MODE_FDT       0x00000002
 #define CONFIG_TABLE_MODE_ACPI_FDT  0x00000003

@@ -19,6 +19,8 @@
 [Sources]
   AcpiPlatformDxe.c
   Watchdog.c
+  PcieHandoff.c
+  PcieHandoff.h
   Watchdog.h
 
 [Packages]
@@ -78,6 +80,9 @@
   gRK3588TokenSpaceGuid.PcdPcie30State
   gRK3588TokenSpaceGuid.PcdPcie30PhyMode
   gRK3588TokenSpaceGuid.PcdPcieEcamCompliantSegmentsMask
+  gRK3588TokenSpaceGuid.PcdPcieLinkUpSegmentsMask
+  gRK3588TokenSpaceGuid.PcdPcie30Intx
+  gRK3588TokenSpaceGuid.PcdPcie30NvmeStop
   gRockchipTokenSpaceGuid.PcdRkSdmmcBaseAddress
 
 [FixedPcd]

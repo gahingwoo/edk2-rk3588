@@ -53,6 +53,7 @@
 #define PCI_BAR0                  0x0010
 #define PCI_BAR1                  0x0014
 #define PCIE_LINK_CAPABILITY      0x007C
+#define  LINK_CAPABILITY_ASPM     (BIT10 | BIT11)
 #define PCIE_LINK_STATUS          0x0080
 #define  LINK_STATUS_WIDTH_SHIFT  20
 #define  LINK_STATUS_WIDTH_MASK   (0xFU << LINK_STATUS_WIDTH_SHIFT)
@@ -72,6 +73,12 @@
 #define  DBI_RO_WR_EN             BIT0
 
 #define PCIE_TYPE0_HDR_DBI2_OFFSET  0x100000
+
+/* Extended capabilities */
+#define PCIE_EXT_CAP_BASE     0x100
+#define PCIE_EXT_CAP_ID_L1SS  0x001E
+#define L1SS_CAPABILITY       0x4
+#define  L1SS_CAPABILITY_ALL  0x1FU   /* PCI-PM and ASPM L1.1 and L1.2, L1 PM Substates */
 
 /* ATU Registers */
 #define ATU_CAP_BASE  0x300000
@@ -294,7 +301,7 @@ PciSetRcMode (
   } else {
     MmioWrite32 (ApbBase + PCIE_CLIENT_POWER_CON, APP_CLK_REQ_N << 16);
     MmioWrite32 (ApbBase + PCIE_CLIENT_POWER_CON, ((CLK_REQ_N_BYPASS|CLK_REQ_N_CON) << 16) | CLK_REQ_N_BYPASS);
-    // Maybe also disable PCIE L1SS capabilities here?
+    // PciSetupPowerSaving() hides the L1 substates, which need CLKREQ#.
   }
 
   MmioWrite32 (
@@ -314,6 +321,49 @@ PciSetupBars (
   // Disable BAR0 + BAR1 of root port as they're invalid.
   MmioWrite32 (DbiBase + PCIE_TYPE0_HDR_DBI2_OFFSET + PCI_BAR0, 0x0);
   MmioWrite32 (DbiBase + PCIE_TYPE0_HDR_DBI2_OFFSET + PCI_BAR1, 0x0);
+}
+
+/*
+ * L1 substates need CLKREQ#.  On a slot where it is not muxed to the
+ * controller (PciSetRcMode overrides it there) the root port still reports
+ * them, and an OS that turns them on can lose the link.  Linux hides them in
+ * the same case (dw_pcie_hide_unsupported_l1ss).  Needs DBI_RO_WR_EN.
+ */
+STATIC
+VOID
+PciSetupPowerSaving (
+  IN UINT32                Segment,
+  IN EFI_PHYSICAL_ADDRESS  DbiBase
+  )
+{
+  UINT32  Offset;
+  UINT32  Header;
+  UINTN   Count;
+
+  if (!PcieSupportClkreq[Segment]) {
+    Offset = PCIE_EXT_CAP_BASE;
+    for (Count = 0; (Offset >= PCIE_EXT_CAP_BASE) && (Count < 48); Count++) {
+      Header = MmioRead32 (DbiBase + Offset);
+      if ((Header == 0) || (Header == MAX_UINT32)) {
+        break;
+      }
+
+      if ((Header & 0xFFFF) == PCIE_EXT_CAP_ID_L1SS) {
+        DEBUG ((DEBUG_INIT, "PCIe: L1 substates hidden, capability was 0x%08X\n", MmioRead32 (DbiBase + Offset + L1SS_CAPABILITY)));
+        MmioAnd32 (DbiBase + Offset + L1SS_CAPABILITY, ~L1SS_CAPABILITY_ALL);
+        break;
+      }
+
+      Offset = (Header >> 20) & 0xFFC;
+    }
+  }
+
+  if (((Segment == PCIE_SEGMENT_PCIE30X4) || (Segment == PCIE_SEGMENT_PCIE30X2)) &&
+      (PcdGet8 (PcdPcie30Aspm) == PCIE30_ASPM_OFF))
+  {
+    DEBUG ((DEBUG_INIT, "PCIe: ASPM hidden (setup)\n"));
+    MmioAnd32 (DbiBase + PCIE_LINK_CAPABILITY, ~(UINT32)LINK_CAPABILITY_ASPM);
+  }
 }
 
 STATIC
@@ -614,6 +664,12 @@ InitializePciHost (
     return EFI_UNSUPPORTED;
   }
 
+  if (((Segment == PCIE_SEGMENT_PCIE30X4) || (Segment == PCIE_SEGMENT_PCIE30X2)) &&
+      (PcdGet8 (PcdPcie30Speed) >= 1) && (PcdGet8 (PcdPcie30Speed) < LinkSpeed))
+  {
+    LinkSpeed = PcdGet8 (PcdPcie30Speed);
+  }
+
   /* Log settings */
   DEBUG ((DEBUG_INIT, "\nPCIe: Segment %u\n", Segment));
   DEBUG ((DEBUG_INIT, "PCIe: ApbBase 0x%lx\n", ApbBase));
@@ -647,6 +703,7 @@ InitializePciHost (
 
   DEBUG ((DEBUG_INIT, "PCIe: Setup BARs\n"));
   PciSetupBars (DbiBase);
+  PciSetupPowerSaving (Segment, DbiBase);
 
   DEBUG ((DEBUG_INIT, "PCIe: Setup iATU\n"));
   CfgBase = PCIE_CFG_BASE (Segment) + PCIE_BUS_BASE_OFFSET (Segment);
@@ -720,6 +777,9 @@ InitializePciHost (
 
   PciGetLinkSpeedWidth (DbiBase, &LinkSpeed, &LinkWidth);
   PciPrintLinkSpeedWidth (LinkSpeed, LinkWidth);
+
+  Status = PcdSet32S (PcdPcieLinkUpSegmentsMask, PcdGet32 (PcdPcieLinkUpSegmentsMask) | (1U << Segment));
+  ASSERT_EFI_ERROR (Status);
 
   PciValidateCfg0 (Segment, CfgBase + SIZE_1MB);
 

@@ -262,6 +262,10 @@
 
   gRK3588TokenSpaceGuid.PcdPcie30State|0|UINT32|0x00000201
   gRK3588TokenSpaceGuid.PcdPcie30PhyMode|0|UINT8|0x00000204
+  gRK3588TokenSpaceGuid.PcdPcie30Aspm|0|UINT8|0x00000205
+  gRK3588TokenSpaceGuid.PcdPcie30Speed|0|UINT8|0x00000206
+  gRK3588TokenSpaceGuid.PcdPcie30Intx|0|UINT8|0x00000207
+  gRK3588TokenSpaceGuid.PcdPcie30NvmeStop|0|UINT8|0x00000208
 
   gRK3588TokenSpaceGuid.PcdConfigTableMode|0|UINT32|0x00000300
   gRK3588TokenSpaceGuid.PcdAcpiPcieEcamCompatMode|0|UINT32|0x00000301
@@ -333,3 +337,5 @@
 
 [PcdsDynamicEx]
   gRK3588TokenSpaceGuid.PcdPcieEcamCompliantSegmentsMask|0|UINT32|0x20000001
+  # Segments whose link came up (their registers are clocked and safe to read)
+  gRK3588TokenSpaceGuid.PcdPcieLinkUpSegmentsMask|0|UINT32|0x20000002
