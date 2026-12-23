@@ -1184,7 +1184,7 @@ formset
 
         numeric varid = DebugSerialPortBaudRate.Value,
           prompt  = STRING_TOKEN(STR_DEBUG_SERIAL_PORT_BAUD_RATE_PROMPT),
-          help    = STRING_TOKEN(STR_NULL_STRING),
+          help    = STRING_TOKEN(STR_DEBUG_SERIAL_PORT_BAUD_RATE_HELP),
           flags   = DISPLAY_UINT_DEC | NUMERIC_SIZE_8 | INTERACTIVE | RESET_REQUIRED,
           minimum = DEBUG_SERIAL_PORT_BAUD_RATE_MIN,
           maximum = DEBUG_SERIAL_PORT_BAUD_RATE_MAX,
