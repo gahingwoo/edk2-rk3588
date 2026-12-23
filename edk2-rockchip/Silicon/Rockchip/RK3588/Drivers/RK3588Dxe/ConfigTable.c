@@ -101,6 +101,19 @@ SetupConfigTableVariables (
     ASSERT_EFI_ERROR (Status);
   }
 
+  Size   = sizeof (UINT8);
+  Status = gRT->GetVariable (
+                  L"AcpiHideNvme",
+                  &gRK3588DxeFormSetGuid,
+                  NULL,
+                  &Size,
+                  &Var8
+                  );
+  if (EFI_ERROR (Status)) {
+    Status = PcdSet8S (PcdAcpiHideNvme, 0);
+    ASSERT_EFI_ERROR (Status);
+  }
+
   if (FixedPcdGetBool (PcdAcpiHibernateSupported)) {
     Size   = sizeof (UINT8);
     Status = gRT->GetVariable (

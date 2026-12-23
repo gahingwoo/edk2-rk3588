@@ -280,6 +280,8 @@
 
   gRK3588TokenSpaceGuid.PcdConfigTableMode|0|UINT32|0x00000300
   gRK3588TokenSpaceGuid.PcdAcpiPcieEcamCompatMode|0|UINT32|0x00000301
+  # 1: hide the root complex of an NVMe drive from Windows
+  gRK3588TokenSpaceGuid.PcdAcpiHideNvme|0|UINT8|0x00000302
   gRK3588TokenSpaceGuid.PcdFdtCompatMode|0|UINT32|0x00000351
   gRK3588TokenSpaceGuid.PcdFdtForceGop|0|UINT8|0x00000352
   gRK3588TokenSpaceGuid.PcdFdtSupportOverrides|0|UINT8|0x00000353
@@ -349,3 +351,5 @@
 
 [PcdsDynamicEx]
   gRK3588TokenSpaceGuid.PcdPcieEcamCompliantSegmentsMask|0|UINT32|0x20000001
+  # Segments whose link came up (their registers are clocked and safe to read)
+  gRK3588TokenSpaceGuid.PcdPcieLinkUpSegmentsMask|0|UINT32|0x20000002

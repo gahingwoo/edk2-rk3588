@@ -117,6 +117,7 @@
   gRK3588TokenSpaceGuid.PcdConfigTableMode
   gRK3588TokenSpaceGuid.PcdAcpiPcieEcamCompatModeDefault
   gRK3588TokenSpaceGuid.PcdAcpiPcieEcamCompatMode
+  gRK3588TokenSpaceGuid.PcdAcpiHideNvme
   gRK3588TokenSpaceGuid.PcdFdtCompatModeDefault
   gRK3588TokenSpaceGuid.PcdFdtCompatMode
   gRK3588TokenSpaceGuid.PcdFdtForceGopDefault

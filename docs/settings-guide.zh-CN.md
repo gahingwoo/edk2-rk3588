@@ -115,6 +115,7 @@
 |---|---|---|---|
 | **系统配置表模式**<br>Config Table Mode | 用哪种方式向系统描述硬件：Windows 需要 **ACPI**，Linux 使用**设备树**。 | 两者都提供 | 保持**两者都提供**。只选**设备树**时 Windows 不能启动。 |
 | **PCIe ECAM 兼容模式**<br>PCIe ECAM Compatibility Mode | ACPI 模式下怎样向系统提供 PCIe 设备。 | 自动 | 不要改。Windows 以外的系统找不到 NVMe 硬盘时，试试**单设备**。 |
+| **Windows 中的 NVMe**<br>NVMe in Windows | Windows 能不能看到 NVMe 硬盘。Linux 和固件始终能看到。 | 启用 | 插着硬盘时 Windows 启动就停住（没有本板的 NVMe 驱动，或被更新换掉了）：选**禁用**，进 Windows 装好 woa-rockchip 的驱动，再选**启用**。Windows 装在 NVMe 硬盘上时保持启用。 |
 | **Windows 用 GPU（实验性）**<br>GPU for Windows (experimental) | 为 Windows 显卡驱动（wddm-mali）打开 GPU。 | 启用 | 更新显卡驱动后 Windows 没有画面时禁用，Windows 会改用基本显示。 |
 | **NPU（实验性）**<br>NPU (experimental) | 为 Windows 的 NPU 驱动打开 AI 处理器。 | 启用 | 不用 NPU、想省电时禁用。 |
 | **NPU 时钟**<br>NPU Clock | Windows 驱动可以使用的最高 NPU 时钟。 | 1 GHz | 运行 AI 任务太热时改成 **750 MHz**。 |

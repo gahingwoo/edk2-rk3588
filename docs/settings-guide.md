@@ -115,6 +115,7 @@ Names and defaults in these tables come from the menu's source, and CI checks th
 |---|---|---|---|
 | **Config Table Mode**<br>系统配置表模式 | How the hardware is described to the system: Windows needs **ACPI**, Linux uses **Device Tree**. | Both | Leave it on **Both**. With **Device Tree** alone Windows does not start. |
 | **PCIe ECAM Compatibility Mode**<br>PCIe ECAM 兼容模式 | How PCIe devices are shown to the system in ACPI mode. | Auto | Leave it. Try **Single Device** when a system other than Windows does not see the NVMe drive. |
+| **NVMe in Windows**<br>Windows 中的 NVMe | Whether Windows sees an NVMe drive. Linux and the firmware always do. | Enabled | Windows freezes at start with a drive in the slot, because it has no NVMe driver for this board or an update replaced it: **Disabled**, start Windows, install the woa-rockchip driver, then **Enabled**. Keep it enabled when Windows is on the NVMe drive. |
 | **GPU for Windows (experimental)**<br>Windows 用 GPU（实验性） | Turns on the GPU for the Windows driver (wddm-mali). | Enabled | Disable it when Windows no longer shows a picture after a GPU driver update; it then uses the basic display. |
 | **NPU (experimental)**<br>NPU（实验性） | Turns on the AI processor for the Windows NPU driver. | Enabled | Disable it if you do not use the NPU and want to save power. |
 | **NPU Clock**<br>NPU 时钟 | The highest NPU clock a Windows driver may use. | 1 GHz | Set **750 MHz** when the board gets too hot during AI work. |

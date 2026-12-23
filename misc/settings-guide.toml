@@ -263,6 +263,12 @@ what_zh = "ACPI 模式下怎样向系统提供 PCIe 设备。"
 when_en = "Leave it. Try **Single Device** when a system other than Windows does not see the NVMe drive."
 when_zh = "不要改。Windows 以外的系统找不到 NVMe 硬盘时，试试**单设备**。"
 
+[text.AcpiHideNvme]
+what_en = "Whether Windows sees an NVMe drive. Linux and the firmware always do."
+what_zh = "Windows 能不能看到 NVMe 硬盘。Linux 和固件始终能看到。"
+when_en = "Windows freezes at start with a drive in the slot, because it has no NVMe driver for this board or an update replaced it: **Disabled**, start Windows, install the woa-rockchip driver, then **Enabled**. Keep it enabled when Windows is on the NVMe drive."
+when_zh = "插着硬盘时 Windows 启动就停住（没有本板的 NVMe 驱动，或被更新换掉了）：选**禁用**，进 Windows 装好 woa-rockchip 的驱动，再选**启用**。Windows 装在 NVMe 硬盘上时保持启用。"
+
 [text.AcpiFanControl]
 what_en = "**Always on** is full speed. **Performance**, **Balanced** and **Quiet** let Windows switch the fan on at 50, 60 or 70 C. **Off** keeps it off."
 what_zh = "**常开**是全速。**性能**、**均衡**、**静音**由 Windows 在 50、60 或 70 C 时打开风扇。**关闭**则一直不转。"

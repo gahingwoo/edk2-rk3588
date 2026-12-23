@@ -22,7 +22,14 @@
         Return (PBMI)                                                          \
       }                                                                        \
     }                                                                          \
-    Name (_STA, 0xF)                                                           \
+    Name (PST ## Segment, 0xF)     /* enabled in setup */                      \
+    Name (PHD ## Segment, Zero)    /* hidden from Windows, see PcieNvme.c */   \
+    Method (_STA) {                                                            \
+      If (PHD ## Segment) {                                                    \
+        Return (Zero)                                                          \
+      }                                                                        \
+      Return (PST ## Segment)                                                  \
+    }                                                                          \
                                                                                \
     Name (_PRT, Package() {                                                    \
       Package (4) { 0x0FFFF, 0, 0, LegacyIrq },                                \

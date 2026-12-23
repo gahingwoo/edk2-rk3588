@@ -33,6 +33,7 @@
 #include <RK3588Cppc.h>
 #include <VarStoreData.h>
 
+#include "PcieNvme.h"
 #include "Watchdog.h"
 
 STATIC CONST EFI_GUID  mAcpiTableFile = {
@@ -126,18 +127,18 @@ AcpiDsdtFixupStatus (
     CHAR8      *ObjectPath;
     BOOLEAN    Enabled;
   } DevStatus[] = {
-    { "\\_SB.PCI0._STA", PcdGet32 (PcdPcie30State) == PCIE30_STATE_ENABLED  },
-    { "\\_SB.PCI1._STA", PcdGet32 (PcdPcie30State) == PCIE30_STATE_ENABLED &&
+    { "\\_SB.PCI0.PST0", PcdGet32 (PcdPcie30State) == PCIE30_STATE_ENABLED  },
+    { "\\_SB.PCI1.PST1", PcdGet32 (PcdPcie30State) == PCIE30_STATE_ENABLED &&
       FixedPcdGetBool (PcdPcie30x2Supported) &&
       PcdGet8 (PcdPcie30PhyMode) != PCIE30_PHY_MODE_AGGREGATION },
-    { "\\_SB.PCI2._STA", PcdGet32 (PcdComboPhy1Mode) == COMBO_PHY_MODE_PCIE ||
+    { "\\_SB.PCI2.PST2", PcdGet32 (PcdComboPhy1Mode) == COMBO_PHY_MODE_PCIE ||
       (PcdGet32 (PcdPcie30State) == PCIE30_STATE_ENABLED &&
       (PcdGet8 (PcdPcie30PhyMode) & 0x1) != 0) },
-    { "\\_SB.PCI3._STA", PcdGet32 (PcdComboPhy2Mode) == COMBO_PHY_MODE_PCIE ||
+    { "\\_SB.PCI3.PST3", PcdGet32 (PcdComboPhy2Mode) == COMBO_PHY_MODE_PCIE ||
       (PcdGet32 (PcdPcie30State) == PCIE30_STATE_ENABLED &&
       (PcdGet8 (PcdPcie30PhyMode) & 0x2) != 0) },
 
-    { "\\_SB.PCI4._STA", PcdGet32 (PcdComboPhy0Mode) == COMBO_PHY_MODE_PCIE },
+    { "\\_SB.PCI4.PST4", PcdGet32 (PcdComboPhy0Mode) == COMBO_PHY_MODE_PCIE },
     { "\\_SB.ATA0._STA", PcdGet32 (PcdComboPhy0Mode) == COMBO_PHY_MODE_SATA },
     { "\\_SB.ATA1._STA", PcdGet32 (PcdComboPhy1Mode) == COMBO_PHY_MODE_SATA },
     { "\\_SB.ATA2._STA", PcdGet32 (PcdComboPhy2Mode) == COMBO_PHY_MODE_SATA },
@@ -1158,6 +1159,32 @@ AcpiFixupUsbcXhci (
     ));
 }
 
+/**
+  "NVMe in Windows" off: hide the root complex of each NVMe drive.  Windows'
+  own NVMe driver stops the machine here; this is for a Windows without
+  rk3xnvme11 of woa-rockchip.  UEFI and Linux still have the drive.
+**/
+STATIC
+VOID
+AcpiHideNvme (
+  VOID
+  )
+{
+  EFI_STATUS  Status;
+  UINT32      Segments;
+  UINTN       Index;
+  CHAR8       Name[] = "PHD0";
+
+  Segments = PcieNvmeSegments ();
+  for (Index = 0; Index < NUM_PCIE_CONTROLLER; Index++) {
+    if ((Segments & (1U << Index)) != 0) {
+      Name[3] = (CHAR8)('0' + Index);
+      Status  = AcpiUpdateSdtNameInteger (mDsdtTable, Name, 1);
+      DEBUG ((DEBUG_INFO, "AcpiPlatform: NVMe drive on PCIe segment %u hidden from Windows: %r\n", (UINT32)Index, Status));
+    }
+  }
+}
+
 STATIC
 VOID
 EFIAPI
@@ -1183,6 +1210,10 @@ AcpiPlatformExitBootServicesOsHandler (
     // Windows only: Linux skips a protocol capability it cannot use.
     //
     AcpiFixupUsbcXhci ();
+
+    if (PcdGet8 (PcdAcpiHideNvme) != 0) {
+      AcpiHideNvme ();
+    }
   }
 
   //

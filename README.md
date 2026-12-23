@@ -341,6 +341,9 @@ If you are still not able to get any display output, the only way to interact wi
 ### Configuration settings do not get saved
 This has been observed in cases where firmware was present on more than one device (SPI NOR, eMMC or SD). This is not a supported scenario, because UEFI will be unable to accurately determine the boot device it belongs to. The solution is to unplug or erase devices that may have other firmware on them.
 
+### Windows freezes at start with an NVMe drive
+The NVMe driver of Windows does not work on RK3588, and an update of Windows can bring it back. Set `Platform Configuration`->`ACPI / Device Tree`->`NVMe in Windows` to `Disabled`: Windows then starts without the drive. Install the NVMe driver of [woa-rockchip](https://github.com/gahingwoo/woa-rockchip) and enable it again. A Windows on the NVMe drive itself cannot start while it is disabled.
+
 ### USB 3 devices do not work
 * Try a different port.
 * If you're using USB-C, 3.0 devices will only work in one orientation of the connector. Check both.

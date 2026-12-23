@@ -55,6 +55,7 @@
   gRK3588TokenSpaceGuid.PcdPcie30PhyMode
 
   gRK3588TokenSpaceGuid.PcdPcieEcamCompliantSegmentsMask
+  gRK3588TokenSpaceGuid.PcdPcieLinkUpSegmentsMask
 
 [Depex]
   gRockchipPlatformConfigAppliedProtocolGuid

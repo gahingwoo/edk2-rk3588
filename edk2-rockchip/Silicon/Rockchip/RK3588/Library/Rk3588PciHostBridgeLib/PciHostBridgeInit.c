@@ -766,6 +766,9 @@ InitializePciHost (
   PciGetLinkSpeedWidth (DbiBase, &LinkSpeed, &LinkWidth);
   PciPrintLinkSpeedWidth (LinkSpeed, LinkWidth);
 
+  Status = PcdSet32S (PcdPcieLinkUpSegmentsMask, PcdGet32 (PcdPcieLinkUpSegmentsMask) | (1U << Segment));
+  ASSERT_EFI_ERROR (Status);
+
   PciValidateCfg0 (Segment, CfgBase + SIZE_1MB);
 
   return EFI_SUCCESS;
