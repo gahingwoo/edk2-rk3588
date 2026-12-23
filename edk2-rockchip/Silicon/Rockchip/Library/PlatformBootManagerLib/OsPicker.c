@@ -52,9 +52,15 @@
  *
  *  It takes the place of the countdown: what it starts is started from
  *  here.  A choice does not change the default (BootOrder is not touched),
- *  so the next boot offers the default again.  When what was started comes
- *  back (an error, or an application that returns), the boot manager goes
- *  on as it would have without the picker.
+ *  so the next boot offers the default again.  A choice that does not start
+ *  gives one sentence that says so, and the list again, without a countdown.
+ *  When the default the countdown started comes back, or an application that
+ *  returns without an error, the boot manager goes on as it would have
+ *  without the picker.
+ *
+ *  When the partition the boot order starts with is not here (its drive is
+ *  unplugged, or slow), the default is what the boot order starts then.  The
+ *  first one is looked for once more at the end of the countdown.
  *
  *  Not shown when BootNext is set (an OS's "restart to", or a tool that
  *  boots something once), when OsIndications asks for setup, or when a
@@ -102,6 +108,7 @@
 #include <Guid/GlobalVariable.h>
 #include <Guid/MdeModuleHii.h>
 #include <Library/BaseLib.h>
+#include <Library/BootEntryLib.h>
 #include <Library/BootLogoLib.h>
 #include <Library/DebugLib.h>
 #include <Library/PcdLib.h>
@@ -251,6 +258,9 @@ typedef enum {
   PickerGoingOn,      // %u the seconds
   PickerContinue,
   PickerSetup,
+  PickerGone,         // %s the system
+  PickerFailed,       // %s the system
+  PickerBack,
   PickerTextCount
 } PICKER_TEXT;
 
@@ -265,6 +275,9 @@ STATIC CONST EFI_STRING_ID  mTextIds[PickerTextCount] = {
   STRING_TOKEN (STR_PICKER_GOING_ON),
   STRING_TOKEN (STR_PICKER_CONTINUE),
   STRING_TOKEN (STR_PICKER_SETUP),
+  STRING_TOKEN (STR_PICKER_GONE),
+  STRING_TOKEN (STR_PICKER_FAILED),
+  STRING_TOKEN (STR_PICKER_BACK),
 };
 
 STATIC CONST CHAR16  *mEnglish[PickerTextCount] = {
@@ -278,6 +291,9 @@ STATIC CONST CHAR16  *mEnglish[PickerTextCount] = {
   L"Going on to the boot menu in %u s.",
   L"Continue normal boot",
   L"Enter Setup",
+  L"%s cannot start: it is not on any connected drive.",
+  L"%s did not start.",
+  L"Press any key to go back to the list.",
 };
 
 STATIC CHAR16  *mText[PickerTextCount];
@@ -1405,9 +1421,65 @@ PickerTouchCell (
   return (*CellColumn < Columns) && (*CellRow < Rows);
 }
 
+/**
+  Drop the trigger of the boot manager's continue key: Enter in the picker is
+  not a wish to skip its countdown.
+**/
+STATIC
 VOID
-PlatformPickOs (
+PickerDropContinueKey (
   VOID
+  )
+{
+  if ((mBmHotkeyTriggered != NULL) && (gBS->CheckEvent (mBmHotkeyTriggered) == EFI_SUCCESS)) {
+    DEBUG ((DEBUG_INFO, "%a: the continue key's trigger is dropped\n", __func__));
+  }
+}
+
+/**
+  Say that System, which the user chose, did not start, and wait for a key.
+  "Armbian (U-Boot)" that gave up has said why and waited itself.
+**/
+STATIC
+VOID
+PickerSayFailed (
+  IN CONST PICKER_SYSTEM  *System
+  )
+{
+  CHAR16       Text[PICKER_LINE_SIZE];
+  PICKER_TEXT  Which;
+  UINTN        Index;
+
+  if (PlatformIsArmbianOnceOption (System->Option)) {
+    return;
+  }
+
+  Which = BootEntryPartitionIsHere (System->Option->FilePath) ? PickerFailed : PickerGone;
+  DEBUG ((DEBUG_INFO, "%a: %a\n", __func__, (Which == PickerGone) ? "its partition is not here" : "it did not start"));
+
+  PickerLoadTexts ();
+  UnicodeSPrint (Text, sizeof (Text), PickerText (Which), System->Name);
+  Print (L"\n  %s\n\n  %s\n", Text, PickerText (PickerBack));
+  PickerFreeTexts ();
+
+  PickerFlushKeys ();
+  gBS->WaitForEvent (1, &gST->ConIn->WaitForKey, &Index);
+  PickerFlushKeys ();
+}
+
+/**
+  Show the list once.
+
+  @param[in] Again  the list comes back after a choice that did not start:
+                    no countdown, and what keeps it away was looked at before
+
+  @retval TRUE   a choice did not start: show the list again
+  @retval FALSE  done, the boot manager goes on
+**/
+STATIC
+BOOLEAN
+PickerShow (
+  IN BOOLEAN  Again
   )
 {
   EFI_STATUS                       Status;
@@ -1424,6 +1496,7 @@ PlatformPickOs (
   UINTN                            ItemCount;
   EFI_BOOT_MANAGER_LOAD_OPTION     BootManagerMenu;
   UINTN                            First;
+  UINTN                            Next;
   UINTN                            Default;
   UINTN                            Choice;
   UINTN                            Start;
@@ -1460,16 +1533,18 @@ PlatformPickOs (
   BOOLEAN                          Hotkey;
   BOOLEAN                          Middle;
   BOOLEAN                          Tap;
+  BOOLEAN                          FirstIsHere;
+  BOOLEAN                          Failed;
 
   Timeout = PickerTimeout ();
   if ((Timeout == 0) || (gST->ConIn == NULL) || (gST->ConOut == NULL)) {
-    DEBUG ((DEBUG_INFO, "%a: off\n", __func__));
-    return;
+    DEBUG ((DEBUG_INFO, "PlatformPickOs: off\n"));
+    return FALSE;
   }
 
   if (PlatformBootStyle () == BOOT_STYLE_NORMAL) {
-    DEBUG ((DEBUG_INFO, "%a: off (Boot Style: normal boot)\n", __func__));
-    return;
+    DEBUG ((DEBUG_INFO, "PlatformPickOs: off (Boot Style: normal boot)\n"));
+    return FALSE;
   }
 
   Options     = EfiBootManagerGetLoadOptions (&Count, LoadOptionTypeBoot);
@@ -1485,7 +1560,7 @@ PlatformPickOs (
 
   Setup  = SetupRuns (Options, Count, &SetupKind);
   Hotkey = PickerFlushKeys ();
-  if (!WbpPickerShown ((wbp_u32)Timeout, (wbp_u32)SystemCount, PickerHasBootNext (), PickerToFirmwareUi (), Setup != WBP_SETUP_NONE, Hotkey)) {
+  if (!Again && !WbpPickerShown ((wbp_u32)Timeout, (wbp_u32)SystemCount, PickerHasBootNext (), PickerToFirmwareUi (), Setup != WBP_SETUP_NONE, Hotkey)) {
     if (WbpPickerShown ((wbp_u32)Timeout, (wbp_u32)SystemCount, PickerHasBootNext (), PickerToFirmwareUi (), 0, Hotkey)) {
       mSetup     = Setup;                     // the only reason: say so
       mSetupKind = SetupKind;
@@ -1493,24 +1568,33 @@ PlatformPickOs (
 
     DEBUG ((
       DEBUG_INFO,
-      "%a: not shown (%u systems%a%a%a)\n",
-      __func__,
+      "PlatformPickOs: not shown (%u systems%a%a%a)\n",
       (UINT32)SystemCount,
       PickerHasBootNext () ? ", BootNext set" : "",
       (Setup == WBP_SETUP_MARKER) ? ", Windows setup is not done" : (Setup == WBP_SETUP_MEDIUM) ? ", the boot order starts an installer" : "",
       Hotkey ? ", a hotkey was typed" : ""
       ));
     PickerFreeOptions (Options, Count, Installers, InstallerCount);
-    return;
+    return FALSE;
   }
 
   //
   // The default: the system the boot order would start.
   //
-  First   = PickerFirstInOrder (Options, Count);
+  // Options whose partition is not here are passed over, as the boot manager
+  // does (DefaultBoot.c puts a Windows that is here behind such a default).
+  //
+  First       = PickerFirstInOrder (Options, Count);
+  Next        = First;
+  FirstIsHere = TRUE;
+  while ((Next < Count) && !BootEntryPartitionIsHere (Options[Next].FilePath)) {
+    FirstIsHere = FALSE;
+    Next       += 1 + PickerFirstInOrder (&Options[Next + 1], Count - Next - 1);
+  }
+
   Default = PICKER_NO_DEFAULT;
   for (Index = 0; Index < SystemCount; Index++) {
-    if ((First < Count) && (Systems[Index].Option == &Options[First])) {
+    if ((Next < Count) && (Systems[Index].Option == &Options[Next])) {
       Default = Index;
       break;
     }
@@ -1530,7 +1614,7 @@ PlatformPickOs (
   Status = gBS->CreateEvent (EVT_TIMER, TPL_CALLBACK, NULL, NULL, &Timer);
   if (EFI_ERROR (Status)) {
     PickerFreeOptions (Options, Count, Installers, InstallerCount);
-    return;
+    return FALSE;
   }
 
   gBS->SetTimer (Timer, TimerPeriodic, EFI_TIMER_PERIOD_SECONDS (1));
@@ -1570,10 +1654,10 @@ PlatformPickOs (
 
   Choice      = (Default != PICKER_NO_DEFAULT) ? Default : 0;
   SecondsLeft = Timeout;
-  Counting    = TRUE;
+  Counting    = !Again;
   Leave       = FALSE;
   Start       = PICKER_NO_DEFAULT;
-  DEBUG ((DEBUG_INFO, "%a: %u systems, default %d, %u s\n", __func__, (UINT32)SystemCount, (Default == PICKER_NO_DEFAULT) ? -1 : (INT32)Default, (UINT32)Timeout));
+  DEBUG ((DEBUG_INFO, "PlatformPickOs: %u systems, default %d, %u s%a\n", (UINT32)SystemCount, (Default == PICKER_NO_DEFAULT) ? -1 : (INT32)Default, (UINT32)Timeout, Again ? ", again" : ""));
 
   DrawnChoice   = MAX_UINTN;
   DrawnSeconds  = MAX_UINTN;
@@ -1602,6 +1686,19 @@ PlatformPickOs (
     if (Which == TimerEvent) {
       Pointers.TapEnded = FALSE;
       if (Counting && (--SecondsLeft == 0)) {
+        if (!FirstIsHere) {
+          //
+          // Once more: its drive may have needed the time
+          //
+          EfiBootManagerConnectAll ();
+          FirstIsHere = BootEntryPartitionIsHere (Options[First].FilePath);
+          DEBUG ((DEBUG_INFO, "PlatformPickOs: the default's partition is %a\n", FirstIsHere ? "here now" : "still not here"));
+          if (FirstIsHere) {
+            Leave = TRUE;   // first in the boot order: the boot manager starts it
+            continue;
+          }
+        }
+
         if (Default == PICKER_NO_DEFAULT) {
           Leave = TRUE;     // the boot order starts something else: let it
         } else {
@@ -1727,7 +1824,15 @@ PlatformPickOs (
         Start = Number;
         break;
       case WBP_KEY_LEAVE:
-        Leave = TRUE;
+        if (Again) {
+          //
+          // The boot manager's hotkeys are gone once something was started.
+          //
+          Start = SystemCount + PICKER_ACTION_SETUP;
+        } else {
+          Leave = TRUE;
+        }
+
         break;
       default:
         break;
@@ -1744,22 +1849,17 @@ PlatformPickOs (
     // An action.  Drop the continue key's trigger, if Enter picked it, so
     // that the boot manager counts down as it would without the picker.
     //
-    if ((mBmHotkeyTriggered != NULL) && (gBS->CheckEvent (mBmHotkeyTriggered) == EFI_SUCCESS)) {
-      DEBUG ((DEBUG_INFO, "%a: the continue key's trigger is dropped\n", __func__));
-    }
-
+    PickerDropContinueKey ();
     if (Start - SystemCount == PICKER_ACTION_SETUP) {
-      DEBUG ((DEBUG_INFO, "%a: Enter Setup\n", __func__));
+      DEBUG ((DEBUG_INFO, "PlatformPickOs: Enter Setup\n"));
       if (!EFI_ERROR (EfiBootManagerGetBootManagerMenu (&BootManagerMenu))) {
         EfiBootManagerBoot (&BootManagerMenu);
         EfiBootManagerFreeLoadOption (&BootManagerMenu);
         PickerClear ();
-        if ((mBmHotkeyTriggered != NULL) && (gBS->CheckEvent (mBmHotkeyTriggered) == EFI_SUCCESS)) {
-          DEBUG ((DEBUG_INFO, "%a: the continue key's trigger is dropped\n", __func__));
-        }
+        PickerDropContinueKey ();
       }
     } else {
-      DEBUG ((DEBUG_INFO, "%a: Continue normal boot\n", __func__));
+      DEBUG ((DEBUG_INFO, "PlatformPickOs: Continue normal boot\n"));
     }
 
     Start = PICKER_NO_DEFAULT;
@@ -1770,23 +1870,40 @@ PlatformPickOs (
     // Back to the boot manager's screen: its hotkey service has the key
     // that was pressed, and otherwise it counts down as usual.
     //
-    DEBUG ((DEBUG_INFO, "%a: left to the boot manager\n", __func__));
+    DEBUG ((DEBUG_INFO, "PlatformPickOs: left to the boot manager\n"));
     BootLogoEnableLogo ();
     PickerFreeOptions (Options, Count, Installers, InstallerCount);
-    return;
+    return FALSE;
   }
 
   DEBUG ((
     DEBUG_INFO,
-    "%a: starting Boot%04x \"%s\"%a\n",
-    __func__,
+    "PlatformPickOs: starting Boot%04x \"%s\"%a\n",
     (UINT32)Systems[Start].Option->OptionNumber,
     Systems[Start].Name,
     (Start == Default) ? " (the default)" : ""
     ));
   EfiBootManagerBoot (Systems[Start].Option);
-  DEBUG ((DEBUG_INFO, "%a: Boot%04x came back: %r\n", __func__, (UINT32)Systems[Start].Option->OptionNumber, Systems[Start].Option->Status));
+  DEBUG ((DEBUG_INFO, "PlatformPickOs: Boot%04x came back: %r\n", (UINT32)Systems[Start].Option->OptionNumber, Systems[Start].Option->Status));
 
   PickerClear ();
+  Failed = (BOOLEAN)(!Counting && EFI_ERROR (Systems[Start].Option->Status));
+  if (Failed) {
+    PickerDropContinueKey ();
+    PickerSayFailed (&Systems[Start]);
+  }
+
   PickerFreeOptions (Options, Count, Installers, InstallerCount);
+  return Failed;
+}
+
+VOID
+PlatformPickOs (
+  VOID
+  )
+{
+  BOOLEAN  Again;
+
+  for (Again = PickerShow (FALSE); Again; Again = PickerShow (TRUE)) {
+  }
 }
