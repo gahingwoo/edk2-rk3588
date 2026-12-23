@@ -18,36 +18,36 @@ on:
   workflow_dispatch:
 
 jobs:
+  # A pull request builds the boards it changes (tests/changed.py); a push to
+  # master, the nightly and a release build all of them.
+  plan:
+    name: Which boards
+    runs-on: ubuntu-latest
+    outputs:
+      boards: ${{ steps.plan.outputs.boards }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - id: plan
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$BASE" ]; then
+            boards=$(python3 tests/changed.py "$BASE")
+          else
+            boards=$(cd configs && grep -l '^DSC_FILE=' *.conf | sed 's/\.conf$//' | jq -Rnc '[inputs]')
+          fi
+          echo "boards=$boards" | tee -a "$GITHUB_OUTPUT"
+
   build:
+    needs: plan
+    if: needs.plan.outputs.boards != '[]'
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        PLATFORM:
-          - aio-3588q
-          - blade3
-          - edge2
-          - fydetab-duo
-          - h88k
-          - indiedroid-nova
-          - itx-3588j
-          - nanopc-cm3588-nas
-          - nanopc-t6
-          - nanopi-m6
-          - nanopi-r6c
-          - nanopi-r6s
-          - orangepi-5
-          - orangepi-5pro
-          - orangepi-5plus
-          - powerstation-6
-          - r58-mini
-          - r58x
-          - roc-rk3588s-pc
-          - rock-5-itx
-          - rock-5a
-          - rock-5b
-          - rock-5bplus
-          - station-m3
-          - tspi-4m
+        PLATFORM: ${{ fromJSON(needs.plan.outputs.boards) }}
         CONFIGURATION: ${{ fromJSON(format('[{0}]', inputs.build-configs || '"Debug"')) }}
     steps:
       - name: Checkout
