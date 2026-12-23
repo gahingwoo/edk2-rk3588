@@ -6,7 +6,7 @@
  *  so the GPU must already be on when it takes over.
  *
  *  Runs once, at the first ReadyToBoot, only when the board sets
- *  PcdAcpiGpuSupported, "GPU for Windows (experimental)" is enabled in setup
+ *  PcdAcpiGpuSupported, "Windows graphics driver" is enabled in setup
  *  (PcdAcpiGpu) and the firmware hands the OS ACPI tables. With any of those
  *  missing nothing in here touches the hardware, and AcpiPlatformDxe does
  *  not install the GPU's SSDT (Gpu.asl) either.
@@ -165,7 +165,7 @@ SetupGpuVariables (
                   &Size,
                   &Var8
                   );
-  if (EFI_ERROR (Status) || (Var8 > 1)) {
+  if (EFI_ERROR (Status) || (Var8 > ACPI_GPU_ONCE)) {
     Status = PcdSet8S (PcdAcpiGpu, FixedPcdGet8 (PcdAcpiGpuDefault));
     ASSERT_EFI_ERROR (Status);
   }
@@ -177,7 +177,16 @@ GpuPowerOn (
   VOID
   )
 {
-  if (!FixedPcdGetBool (PcdAcpiGpuSupported) || (PcdGet8 (PcdAcpiGpu) == 0) ||
+  //
+  // "Off, next start only" is used up: a system starts now, and this one has
+  // no GPU SSDT, which AcpiPlatformDxe decided at EndOfDxe.
+  //
+  if (FixedPcdGetBool (PcdAcpiGpuSupported) && (PcdGet8 (PcdAcpiGpu) == ACPI_GPU_ONCE)) {
+    PcdSet8S (PcdAcpiGpu, ACPI_GPU_ON);
+    return;
+  }
+
+  if (!FixedPcdGetBool (PcdAcpiGpuSupported) || (PcdGet8 (PcdAcpiGpu) != ACPI_GPU_ON) ||
       ((PcdGet32 (PcdConfigTableMode) & CONFIG_TABLE_MODE_ACPI) == 0))
   {
     return;

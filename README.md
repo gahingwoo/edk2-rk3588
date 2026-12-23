@@ -167,7 +167,7 @@ Configuration through the user interface is fairly straightforward and help/navi
 On the TaishanPi 4M, `Platform Configuration`->`ACPI / Device Tree`->`CPU Frequency Scaling` lets Windows change the CPU clocks. It is off by default. In v1.1-tspi4m.1 the clocks can get stuck after a while, until the next restart. Later firmware fixes this: it ran two times 30 minutes under full load on the board, where an earlier build failed within 18 minutes.
 
 ## GPU for Windows
-The Mali-G610 driver for Windows on Arm ([wddm-mali](https://github.com/gahingwoo/wddm-mali), work in progress) needs the firmware to power the GPU and describe it in ACPI. To turn that on, go to `Platform Configuration`->`ACPI / Device Tree` and set `GPU for Windows (experimental)` to `Enabled`. `Config Table Mode` must be `ACPI` or `Both`.
+The Mali-G610 driver for Windows on Arm ([wddm-mali](https://github.com/gahingwoo/wddm-mali), work in progress) needs the firmware to power the GPU and describe it in ACPI. To turn that on, go to `Platform Configuration`->`ACPI / Device Tree` and set `Windows graphics driver` to `On`. `Config Table Mode` must be `ACPI` or `Both`.
 
 * Every platform has the option. It is enabled by default on the TaishanPi 4M and the Orange Pi 5 Pro and disabled on all others, where nobody has tried it yet.
 * When enabled, the firmware also arms a hardware reset at 110 C, because the driver runs the GPU at up to 750 MHz. If it cannot arm it, the GPU stays off and Windows does not see it. Use a heatsink.
@@ -343,6 +343,9 @@ This has been observed in cases where firmware was present on more than one devi
 
 ### Windows freezes at start with an NVMe drive
 The NVMe driver of Windows does not work on RK3588, and an update of Windows can bring it back. Set `Platform Configuration`->`ACPI / Device Tree`->`NVMe in Windows` to `Disabled`: Windows then starts without the drive. Install the NVMe driver of [woa-rockchip](https://github.com/gahingwoo/woa-rockchip) and enable it again. A Windows on the NVMe drive itself cannot start while it is disabled.
+
+### Windows hangs or shows nothing because of the graphics driver
+Set `Platform Configuration`->`ACPI / Device Tree`->`Windows graphics driver` to `Off`: Windows then shows the firmware's picture with its basic display driver. `Off, next start only` does it for one start. With two or more systems, the list at start also has `Windows ..., no graphics driver (once)`. Then update or remove the driver in Windows and set it to `On` again. While it is off there is one resolution and no 3D, and the monitor goes black but does not switch off.
 
 ### USB 3 devices do not work
 * Try a different port.

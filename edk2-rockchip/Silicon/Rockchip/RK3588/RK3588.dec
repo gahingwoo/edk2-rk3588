@@ -109,7 +109,7 @@
   gRK3588TokenSpaceGuid.PcdHdmiAudioWordLength|16|UINT8|0x0001080A
 
   # GPU (Mali-G610) for an ACPI OS (RK3588Dxe Gpu.c, AcpiTables/Gpu.asl):
-  # with PcdAcpiGpuSupported the board gets "GPU for Windows (experimental)"
+  # with PcdAcpiGpuSupported the board gets "Windows graphics driver"
   # (PcdAcpiGpu, default PcdAcpiGpuDefault). On, RK3588Dxe arms the TSADC's
   # hardware thermal shutdown and powers and clocks the GPU at ReadyToBoot,
   # and AcpiPlatformDxe installs the SSDT with OEM table ID "RKGPU"; off or
@@ -353,3 +353,6 @@
   gRK3588TokenSpaceGuid.PcdPcieEcamCompliantSegmentsMask|0|UINT32|0x20000001
   # Segments whose link came up (their registers are clocked and safe to read)
   gRK3588TokenSpaceGuid.PcdPcieLinkUpSegmentsMask|0|UINT32|0x20000002
+  # Hide the GPU from Windows this start (the list of systems sets it,
+  # AcpiPlatformDxe reads it at ExitBootServices)
+  gRK3588TokenSpaceGuid.PcdAcpiGpuHideOnce|FALSE|BOOLEAN|0x20000003

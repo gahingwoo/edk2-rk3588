@@ -275,7 +275,7 @@
   gRK3588TokenSpaceGuid.PcdUsbcDpDefault|0
 
   #
-  # GPU for an ACPI OS (setup option "GPU for Windows (experimental)").
+  # GPU for an ACPI OS (setup option "Windows graphics driver").
   # Every board here sets vdd_gpu_s0 (RK806 BUCK1) to 750 mV or more in its
   # RockchipPlatformLib; a board that does not must set Supported to FALSE.
   #

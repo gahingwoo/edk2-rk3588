@@ -25,7 +25,7 @@
 
 [Sources]
   Dsdt.asl
-  # GPU SSDT, installed only when "GPU for Windows (experimental)" is on
+  # GPU SSDT, installed only when "Windows graphics driver" is on
   # (PcdAcpiGpu)
   $(RK_COMMON_ACPI_DIR)/Gpu.asl
   $(RK_COMMON_ACPI_DIR)/Madt.aslc

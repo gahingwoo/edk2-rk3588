@@ -503,7 +503,7 @@ AcpiTableCheck (
   if ((AcpiHeader->Signature == EFI_ACPI_6_3_SECONDARY_SYSTEM_DESCRIPTION_TABLE_SIGNATURE) &&
       (AcpiHeader->OemTableId == GPU_SSDT_OEM_TABLE_ID))
   {
-    if (!FixedPcdGetBool (PcdAcpiGpuSupported) || (PcdGet8 (PcdAcpiGpu) == 0)) {
+    if (!FixedPcdGetBool (PcdAcpiGpuSupported) || (PcdGet8 (PcdAcpiGpu) != ACPI_GPU_ON)) {
       DEBUG ((DEBUG_INFO, "AcpiPlatform: GPU off in setup or unsupported here, its SSDT not installed\n"));
       return FALSE;
     }
@@ -539,7 +539,12 @@ AcpiTableCheck (
   if ((AcpiHeader->Signature == EFI_ACPI_6_3_SECONDARY_SYSTEM_DESCRIPTION_TABLE_SIGNATURE) &&
       (AcpiHeader->OemTableId == GPU_COOL_SSDT_OEM_TABLE_ID))
   {
-    if (!FixedPcdGetBool (PcdAcpiGpuCoolingSupported) || (PcdGet8 (PcdAcpiGpuCooling) == 0)) {
+    //
+    // It names \_SB.GPU0, which only the GPU SSDT has.
+    //
+    if (!FixedPcdGetBool (PcdAcpiGpuCoolingSupported) || (PcdGet8 (PcdAcpiGpuCooling) == 0) ||
+        !FixedPcdGetBool (PcdAcpiGpuSupported) || (PcdGet8 (PcdAcpiGpu) != ACPI_GPU_ON))
+    {
       DEBUG ((DEBUG_INFO, "AcpiPlatform: GPU passive cooling off in setup or unsupported here, its SSDT not installed\n"));
       return FALSE;
     }
@@ -1236,6 +1241,18 @@ AcpiPlatformExitBootServicesOsHandler (
   AcpiFixupThermal (OsType);
 
   AcpiFixupGpu ();
+
+  //
+  // "Windows ..., no graphics driver (once)" in the list of systems.  Windows
+  // then keeps the firmware's picture with its basic display driver: the
+  // framebuffer is EfiRuntimeServicesData, and the VOP2, its clocks and the
+  // outputs are left running at ExitBootServices.  With the setup option off
+  // there is no GPU SSDT at all.
+  //
+  if ((OsType == ExitBootServicesOsWindows) && (mGpuSsdtTable != NULL) && PcdGetBool (PcdAcpiGpuHideOnce)) {
+    AcpiUpdateSdtNameInteger (mGpuSsdtTable, "_STA", 0);
+    DEBUG ((DEBUG_INFO, "AcpiPlatform: Windows graphics driver off for this start: GPU0 hidden\n"));
+  }
 
   AcpiPublishBacklight ();
 
