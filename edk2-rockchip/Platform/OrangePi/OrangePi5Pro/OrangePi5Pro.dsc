@@ -122,6 +122,14 @@
   gRK3588TokenSpaceGuid.PcdGpuPowerOnAtBoot|TRUE
 
   #
+  # Linux with the device tree resets this board early in its start. Hand
+  # over the PMIC pin the way the device tree wants it, and show in setup
+  # what the PMIC and the SoC recorded about the last reset.
+  #
+  gRK3588TokenSpaceGuid.PcdFdtReleasePmicPowerDown|TRUE
+  gRK3588TokenSpaceGuid.PcdShowLastReset|TRUE
+
+  #
   # On-Board fan output
   #
   gRK3588TokenSpaceGuid.PcdHasOnBoardFanOutput|TRUE

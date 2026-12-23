@@ -28,6 +28,8 @@
 #include <Library/RK806.h>
 #include <Library/Rk3588Pcie.h>
 #include <Guid/BootSettingsFormSet.h>
+#include <Guid/Fdt.h>
+#include <Protocol/ExitBootServicesOsNotify.h>
 #include <VarStoreData.h>
 #include <Soc.h>
 #include <RK3588RegsPeri.h>
@@ -194,6 +196,98 @@ RK3588SetStringPerLanguage (
   FreePool (Languages);
 }
 
+//
+// CRU GLBRST_ST, the SoC's record of its last global resets.
+//
+#define CRU_GLBRST_ST  (0xFD7C0000 + 0x0C04)
+
+STATIC CHAR16  mLastReset[64];
+
+/**
+  Note what the PMIC and the SoC say about the last reset, before anything
+  else changes it. Rk806Configure () must have run.
+**/
+STATIC
+VOID
+RecordLastReset (
+  VOID
+  )
+{
+  UINT32  SocStatus;
+  UINT8   OnSource;
+  UINT8   OffSource;
+
+  SocStatus = MmioRead32 (CRU_GLBRST_ST);
+
+  if (RETURN_ERROR (RK806GetPowerSources (MASTER, &OnSource, &OffSource))) {
+    UnicodeSPrint (mLastReset, sizeof (mLastReset), L"PMIC ?  SoC 0x%08x", SocStatus);
+  } else {
+    UnicodeSPrint (
+      mLastReset,
+      sizeof (mLastReset),
+      L"on 0x%02x  off 0x%02x  SoC 0x%08x",
+      OnSource,
+      OffSource,
+      SocStatus
+      );
+  }
+
+  DEBUG ((DEBUG_INFO, "RK3588Dxe: last reset: %s\n", mLastReset));
+}
+
+/**
+  The board library puts the RK806's PWRCTRL1 pin on its power-down function,
+  so that TF-A can switch the board off through GPIO0_A2 (PMIC_SLEEP1).
+
+  Linux's device trees want that function off (rk806_dvs1_null), but Linux
+  gets there in two steps: the driver core applies the PMIC node's pmic_pins
+  first, which hands GPIO0_A2 to the SoC's sleep signal, and skips the RK806's
+  own pin states because the RK806 pin controller does not exist yet. Until it
+  does, anything the SoC drives on that pin can switch the board off. U-Boot
+  leaves the function off, so Linux never meets this elsewhere.
+
+  Only for Linux with a device tree: its RK806 driver powers the board off
+  over SPI. Everything else still needs the pin.
+**/
+STATIC
+VOID
+EFIAPI
+ReleasePmicPowerDownPin (
+  IN EXIT_BOOT_SERVICES_OS_CONTEXT  *Context
+  )
+{
+  VOID  *Fdt;
+
+  if (Context->OsType != ExitBootServicesOsLinux) {
+    return;
+  }
+
+  if (EFI_ERROR (EfiGetSystemConfigurationTable (&gFdtTableGuid, &Fdt)) || (Fdt == NULL)) {
+    return;
+  }
+
+  if (RETURN_ERROR (RK806PinSetFunction (MASTER, 1, 0))) { // rk806_dvs1_null
+    DEBUG ((DEBUG_ERROR, "RK3588Dxe: cannot release the PMIC power-down pin\n"));
+  }
+}
+
+STATIC
+VOID
+RegisterPmicPinHandover (
+  VOID
+  )
+{
+  EFI_STATUS                             Status;
+  EXIT_BOOT_SERVICES_OS_NOTIFY_PROTOCOL  *Notify;
+
+  Status = gBS->LocateProtocol (&gExitBootServicesOsNotifyProtocolGuid, NULL, (VOID **)&Notify);
+  if (!EFI_ERROR (Status)) {
+    Status = Notify->RegisterHandler (Notify, ReleasePmicPowerDownPin);
+  }
+
+  ASSERT_EFI_ERROR (Status);
+}
+
 STATIC
 EFI_STATUS
 EFIAPI
@@ -250,6 +344,10 @@ InstallHiiPages (
       Name,
       STRING_TOKEN (STR_PLATFORM_CONFIGURATION)
       );
+  }
+
+  if (FixedPcdGetBool (PcdShowLastReset)) {
+    HiiSetString (HiiHandle, STRING_TOKEN (STR_LAST_RESET_VALUE), mLastReset, NULL);
   }
 
   return EFI_SUCCESS;
@@ -446,6 +544,10 @@ RK3588InitPeripherals (
 
   Rk806Configure ();
 
+  if (FixedPcdGetBool (PcdShowLastReset)) {
+    RecordLastReset ();
+  }
+
   return EFI_SUCCESS;
 }
 
@@ -572,6 +674,10 @@ RK3588NotifyReadyToBoot (
   DEBUG ((DEBUG_INFO, "%a: called. Configure CPU voltages once.\n", __FUNCTION__));
 
   ApplyCpuVoltageVariables ();
+
+  if (FixedPcdGetBool (PcdFdtReleasePmicPowerDown)) {
+    RegisterPmicPinHandover ();
+  }
 
   if (FixedPcdGetBool (PcdGpuPowerOnAtBoot)) {
     GpuPowerOn ();

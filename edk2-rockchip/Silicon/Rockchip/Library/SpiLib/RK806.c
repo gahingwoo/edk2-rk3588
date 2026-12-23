@@ -815,3 +815,21 @@ RK806PinSetFunction (
 
   return pmic_clrsetbits (cs_id, conf->fun_reg, mask, val);
 }
+
+RETURN_STATUS
+RK806GetPowerSources (
+  IN  UINT8  RegId,
+  OUT UINT8  *OnSource,
+  OUT UINT8  *OffSource
+  )
+{
+  RETURN_STATUS  Status;
+  UINT8          CsId = (RegId & 0xf00) >> 8;
+
+  Status = pmic_reg_read (CsId, RK806_ON_SOURCE, OnSource, 1);
+  if (Status) {
+    return Status;
+  }
+
+  return pmic_reg_read (CsId, RK806_OFF_SOURCE, OffSource, 1);
+}

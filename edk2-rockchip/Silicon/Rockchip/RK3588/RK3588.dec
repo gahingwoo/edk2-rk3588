@@ -104,6 +104,13 @@
 
   gRK3588TokenSpaceGuid.PcdGpuPowerOnAtBoot|FALSE|BOOLEAN|0x00010901
 
+  # Before Linux starts with a device tree, take the RK806's PWRCTRL1 pin off
+  # the power-down function the board library gives it (RK3588Dxe.c,
+  # ReleasePmicPowerDownPin).
+  gRK3588TokenSpaceGuid.PcdFdtReleasePmicPowerDown|FALSE|BOOLEAN|0x00010D01
+  # Show the PMIC's and the SoC's record of the last reset in setup.
+  gRK3588TokenSpaceGuid.PcdShowLastReset|FALSE|BOOLEAN|0x00010D02
+
   # HDMI receiver for an ACPI OS: the board library sets its pins,
   # RK3588Dxe (HdmiRx.c) opens its clocks and resets at ReadyToBoot and the
   # board's DSDT includes AcpiTables/HdmiRx.asl.

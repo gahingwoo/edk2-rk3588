@@ -67,6 +67,7 @@
   gEfiVariableWriteArchProtocolGuid               ## CONSUMES
   gEfiMemoryAttributeProtocolGuid                 ## CONSUMES
   gEfiSimpleTextInputExProtocolGuid               ## CONSUMES
+  gExitBootServicesOsNotifyProtocolGuid           ## SOMETIMES_CONSUMES
   gRk860xRegulatorProtocolGuid                    ## CONSUMES
   gArmScmiClockProtocolGuid                       ## SOMETIMES_CONSUMES (NPU, log only)
   gRockchipPlatformConfigAppliedProtocolGuid      ## PRODUCES
@@ -147,6 +148,8 @@
   gRK3588TokenSpaceGuid.PcdI2S1Supported
 
   gRK3588TokenSpaceGuid.PcdGpuPowerOnAtBoot
+  gRK3588TokenSpaceGuid.PcdFdtReleasePmicPowerDown
+  gRK3588TokenSpaceGuid.PcdShowLastReset
   gRK3588TokenSpaceGuid.PcdHdmiRxSupported
 
   gRK3588TokenSpaceGuid.PcdAcpiNpuSupported
@@ -182,6 +185,7 @@
   gRK3588TokenSpaceGuid.PcdTsadcTshutTemp
 
 [Guids]
+  gFdtTableGuid                                  ## SOMETIMES_CONSUMES ## SystemTable
   gRK3588DxeFormSetGuid
   gEfiEventExitBootServicesGuid
   gEfiIfrFrontPageGuid                           ## CONSUMES ## GUID (formset class: listed on the front page)

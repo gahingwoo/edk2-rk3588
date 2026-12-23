@@ -334,6 +334,13 @@ formset
         option text = STRING_TOKEN(STR_ENABLED),  value = 1, flags = 0;
       endoneof;
 
+#if FixedPcdGetBool (PcdShowLastReset)
+      text
+        help = STRING_TOKEN(STR_LAST_RESET_HELP),
+        text = STRING_TOKEN(STR_LAST_RESET_PROMPT),
+        text = STRING_TOKEN(STR_LAST_RESET_VALUE);
+#endif
+
 #ifdef DEBUG_REPORT_ENABLE
       //
       // The Debug Report page (edk2-extras DebugReportDxe) is a formset of
