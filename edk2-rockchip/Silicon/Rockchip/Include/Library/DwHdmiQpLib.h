@@ -929,6 +929,7 @@ struct DwHdmiQpDevice {
   UINTN                          Base;
   UINT32                         OutputInterface;
   BOOLEAN                        ForceHpd;
+  BOOLEAN                        SinkSeen;    /* the hot-plug line was high at PreInit */
   UINT8                          SignalingMode;
   struct DwHdmiQpI2c             I2c;
 

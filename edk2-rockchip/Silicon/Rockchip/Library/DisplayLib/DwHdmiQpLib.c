@@ -24,6 +24,8 @@
 
 #include <VarStoreData.h>
 
+#include "HdmiHpd.h"
+
 #define HIWORD_UPDATE(val, mask)  (val | (mask) << 16)
 
 #define RK3588_GRF_SOC_CON2             0x0308
@@ -643,6 +645,8 @@ DwHdmiQpConnectorPreInit (
   DwHdmiQpSetIomux (Hdmi);
   DwHdmiI2cInit (Hdmi);
 
+  Hdmi->SinkSeen = DwHdmiReadHpd (Hdmi);
+
   return EFI_SUCCESS;
 }
 
@@ -1072,6 +1076,29 @@ DwHdmiQpConnectorDisable (
   return EFI_SUCCESS;
 }
 
+STATIC
+INT32
+HpdLevel (
+  IN VOID  *Context
+  )
+{
+  return DwHdmiReadHpd ((struct DwHdmiQpDevice *)Context) ? 1 : 0;
+}
+
+STATIC
+VOID
+HpdWait (
+  IN VOID    *Context,
+  IN UINT32  Ms
+  )
+{
+  MicroSecondDelay ((UINTN)Ms * 1000);
+}
+
+/**
+  Is a sink there?  One that answered in PreInit may have gone since: a cable
+  being plugged in, a monitor waking up (HdmiHpd.h).
+**/
 EFI_STATUS
 DwHdmiQpConnectorDetect (
   OUT ROCKCHIP_CONNECTOR_PROTOCOL  *This,
@@ -1079,10 +1106,25 @@ DwHdmiQpConnectorDetect (
   )
 {
   struct DwHdmiQpDevice  *Hdmi;
+  HPD_OPS                Ops;
+  UINT32                 Sink;
 
   Hdmi = DW_HDMI_QP_FROM_CONNECTOR_PROTOCOL (This);
 
-  return DwHdmiReadHpd (Hdmi) ? EFI_SUCCESS : EFI_NOT_FOUND;
+  Ops.Level   = HpdLevel;
+  Ops.Wait    = HpdWait;
+  Ops.Context = Hdmi;
+  Sink        = HpdDetect (&Ops, Hdmi->SinkSeen);
+
+  DEBUG ((
+    DEBUG_INFO,
+    "%a: HDMI%u: %a\n",
+    __func__,
+    Hdmi->Id,
+    (Sink == HPD_ABSENT) ? "no sink" :
+    (Sink == HPD_RETURNED) ? "sink present, it was gone for a moment" : "sink present"
+    ));
+  return (Sink == HPD_ABSENT) ? EFI_NOT_FOUND : EFI_SUCCESS;
 }
 
 ROCKCHIP_CONNECTOR_PROTOCOL  mHdmiConnectorOps = {
