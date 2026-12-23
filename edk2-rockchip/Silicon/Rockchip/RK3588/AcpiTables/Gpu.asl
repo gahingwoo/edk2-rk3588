@@ -63,6 +63,18 @@ DefinitionBlock ("Gpu.aml", "SSDT", 2, "RKCP  ", "RKGPU   ", 1)
       Name (BLPR, 0)
       Name (BLPA, 0xFEBF0030)
 
+      //
+      // Which video port of the VOP2 each display output is on, for the
+      // display driver: 0 all on VP2, one display at a time; 1 HDMI0 on VP0
+      // with Esmart0, DP0 on VP1 with Esmart1, HDMI1 on VP2 with Esmart3, a
+      // DSI panel on VP3 with Esmart2, clocks, resets and power domains of
+      // all of them on (DisplayPortMap.h, DPM_LAYOUT_*).  AcpiPlatformDxe
+      // sets 1 at ExitBootServices with "Four Displays (experimental)" on and
+      // the VOP2 set up that way.  A plain Name, like BLPR.  No object or 0:
+      // the driver must not use four displays.
+      //
+      Name (DSP4, 0)
+
       Method (_CRS, 0x0, Serialized) {
         Name (RBUF, ResourceTemplate () {
           Memory32Fixed (ReadWrite, 0xfb000000, 0x200000)

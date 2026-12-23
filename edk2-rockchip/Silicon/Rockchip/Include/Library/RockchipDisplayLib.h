@@ -253,6 +253,13 @@ typedef struct {
   struct rockchip_dsc_sink_cap            dsc_sink_cap;
 } CRTC_STATE;
 
+//
+// DISPLAY_STATE.VpsConfigModeID: how the VOP2's windows are spread over its
+// video ports (Vop2Dxe mVpsConfigs).
+//
+#define VPS_CONFIG_ONE_PORT    1    // every output on VP2
+#define VPS_CONFIG_FOUR_PORTS  2    // a port per output, DisplayPortMap.h
+
 typedef struct {
   CRTC_STATE         CrtcState;
   CONNECTOR_STATE    ConnectorState;

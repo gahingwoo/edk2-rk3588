@@ -269,7 +269,8 @@
   # (Library/RockchipPlatformLib/Tspi4mDsiPanel.c) comes first: a screen
   # whose touch controller answers is the display, and HDMI/DP is used
   # when there is none. The firmware drives one connector at a time on
-  # one video port (VP2), so with a screen attached HDMI stays dark;
+  # one video port (VP2, or with "Four Displays (experimental)" the
+  # port of that output), so with a screen attached HDMI stays dark;
   # putting HDMI first in setup's order makes a connected monitor win.
   # ("Duplicate Output" would send the panel's 800x1280 timing to HDMI.)
   #
@@ -280,6 +281,12 @@
     VOP_OUTPUT_IF_HDMI1,
     VOP_OUTPUT_IF_DP0
   })}
+
+  #
+  # "Four Displays (experimental)" in setup, off by default: a video port
+  # per output, for the Windows driver's setting Displays4 (DisplayPortMap.h).
+  #
+  gRK3588TokenSpaceGuid.PcdDisplayFourPortsSupported|TRUE
 
   #
   # DSI bring-up aid: print the DSI host, DCPHY, GRF and CRU registers

@@ -222,6 +222,21 @@ InitializeDisplayVariables (
     ASSERT_EFI_ERROR (Status);
   }
 
+  if (FixedPcdGetBool (PcdDisplayFourPortsSupported)) {
+    Size   = sizeof (Var8);
+    Status = !Reset ? gRT->GetVariable (
+                             L"DisplayFourPorts",
+                             &gRK3588DxeFormSetGuid,
+                             NULL,
+                             &Size,
+                             &Var8
+                             ) : EFI_NOT_FOUND;
+    if (EFI_ERROR (Status)) {
+      Status = PcdSet8S (PcdDisplayFourPorts, 0);
+      ASSERT_EFI_ERROR (Status);
+    }
+  }
+
   return EFI_SUCCESS;
 }
 

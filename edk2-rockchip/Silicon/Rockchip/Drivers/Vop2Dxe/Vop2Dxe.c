@@ -19,6 +19,7 @@
 
 #include <Library/MediaBusFormat.h>
 #include <Library/DrmModes.h>
+#include <Library/DisplayPortMap.h>
 
 #include <Protocol/RockchipCrtcProtocol.h>
 
@@ -61,6 +62,24 @@ STATIC VPS_CONFIG  mVpsConfigs[][VOP2_VP_MAX] = {
     {
       .PlaneMask    = 0,
       .PrimaryPlane = 0,
+    },
+  },
+  { /* VPS_CONFIG_FOUR_PORTS: DisplayPortMap.h, DpmWindow */
+    {
+      .PlaneMask    = (1 << ROCKCHIP_VOP2_CLUSTER0 | 1 << ROCKCHIP_VOP2_ESMART0),
+      .PrimaryPlane = ROCKCHIP_VOP2_ESMART0,
+    },
+    {
+      .PlaneMask    = (1 << ROCKCHIP_VOP2_CLUSTER1 | 1 << ROCKCHIP_VOP2_ESMART1),
+      .PrimaryPlane = ROCKCHIP_VOP2_ESMART1,
+    },
+    {
+      .PlaneMask    = (1 << ROCKCHIP_VOP2_CLUSTER3 | 1 << ROCKCHIP_VOP2_ESMART3),
+      .PrimaryPlane = ROCKCHIP_VOP2_ESMART3,
+    },
+    {
+      .PlaneMask    = (1 << ROCKCHIP_VOP2_CLUSTER2 | 1 << ROCKCHIP_VOP2_ESMART2),
+      .PrimaryPlane = ROCKCHIP_VOP2_ESMART2,
     },
   },
 };
@@ -752,6 +771,92 @@ IsHotPlugDevices (
   }
 }
 
+/**
+  Four ports: the clocks, resets and power domains of all four outputs as an
+  OS driver needs them (DisplayPortMap.h).  They are open after a cold start
+  and the firmware closes none, so this normally changes nothing; what was
+  not as expected is printed.  ACLK_VOP goes to the 500 MHz Linux gives it
+  when it is slower, before any port runs.
+**/
+STATIC
+VOID
+Vop2FourPortsPrepare (
+  VOID
+  )
+{
+  STATIC CONST DPM_CON_BITS  Gates[]  = DPM_GATES;
+  STATIC CONST DPM_CON_BITS  Resets[] = DPM_RESETS;
+  UINTN                      Index;
+  UINT32                     Val;
+  UINT32                     Root;
+  UINT32                     Rate;
+
+  Val = MmioRead32 (DPM_PMU_REPAIR_STATUS);
+  DEBUG ((
+    ((Val & DPM_PD_BITS) == DPM_PD_BITS) ? DEBUG_INFO : DEBUG_ERROR,
+    "[VOP2] four ports: power status 0x%x, VOP %a, VO0 %a, VO1 %a\n",
+    Val,
+    (Val & BIT16) ? "on" : "OFF",
+    (Val & BIT17) ? "on" : "OFF",
+    (Val & BIT18) ? "on" : "OFF"
+    ));
+
+  for (Index = 0; Index < ARRAY_SIZE (Gates); Index++) {
+    Val = MmioRead32 (CRU_BASE + 0x800 + Gates[Index].Con * 4) & Gates[Index].Bits;
+    if (Val != 0) {
+      DEBUG ((DEBUG_WARN, "[VOP2] four ports: CLKGATE_CON%u had 0x%x closed\n", Gates[Index].Con, Val));
+      MmioWrite32 (CRU_BASE + 0x800 + Gates[Index].Con * 4, Val << 16);
+    }
+  }
+
+  for (Index = 0; Index < ARRAY_SIZE (Resets); Index++) {
+    Val = MmioRead32 (CRU_BASE + 0xA00 + Resets[Index].Con * 4) & Resets[Index].Bits;
+    if (Val != 0) {
+      DEBUG ((DEBUG_WARN, "[VOP2] four ports: SOFTRST_CON%u had 0x%x in reset\n", Resets[Index].Con, Val));
+      MmioWrite32 (CRU_BASE + 0xA00 + Resets[Index].Con * 4, Val << 16);
+    }
+  }
+
+  //
+  // aclk_vop_root: CLKSEL_CON(110) mux [7:5] (0 GPLL, 1 CPLL), divider
+  // [4:0]; aclk_vop_sub_src: CLKSEL_CON(115) bit 9, 1 is half of it.
+  //
+  Root = MmioRead32 (CRU_BASE + 0x300 + 110 * 4);
+  Val  = MmioRead32 (CRU_BASE + 0x300 + 115 * 4);
+  switch ((Root >> 5) & 0x7) {
+    case 0:
+      Rate = HAL_CRU_ClkGetFreq (PLL_GPLL);
+      break;
+    case 1:
+      Rate = HAL_CRU_ClkGetFreq (PLL_CPLL);
+      break;
+    case 3:
+      Rate = HAL_CRU_ClkGetFreq (PLL_NPLL);
+      break;
+    case 4:
+      Rate = 702000000;     // SPLL, set before BL31
+      break;
+    default:
+      Rate = 0;
+      break;
+  }
+
+  Rate = Rate / ((Root & 0x1F) + 1) / (((Val & BIT9) != 0) ? 2 : 1);
+  DEBUG ((DEBUG_INFO, "[VOP2] four ports: ACLK_VOP %u Hz (CON110 0x%x, CON115 0x%x)\n", Rate, Root, Val));
+
+  if (Rate < 495000000) {
+    //
+    // The divider first: whatever the parent is, a third of it is no more
+    // than 500 MHz.
+    //
+    Rate = HAL_CRU_ClkGetFreq (PLL_CPLL);
+    MmioWrite32 (CRU_BASE + 0x300 + 110 * 4, (0x1F << 16) | 2);
+    MmioWrite32 (CRU_BASE + 0x300 + 110 * 4, (0xE0 << 16) | (1 << 5));
+    MmioWrite32 (CRU_BASE + 0x300 + 115 * 4, BIT9 << 16);
+    DEBUG ((DEBUG_INFO, "[VOP2] four ports: ACLK_VOP now CPLL / 3, %u Hz\n", Rate / 3));
+  }
+}
+
 STATIC
 VOID
 Vop2GlobalInitial (
@@ -777,6 +882,10 @@ Vop2GlobalInitial (
   /* open the vop global pd */
   MmioWrite32 (0xfd8d8150, 0xffff0000);
   MicroSecondDelay (10);
+
+  if (DisplayState->VpsConfigModeID == VPS_CONFIG_FOUR_PORTS) {
+    Vop2FourPortsPrepare ();
+  }
 
   if ((DisplayState->VpsConfigModeID < 0) || (DisplayState->VpsConfigModeID >= mVpsConfigsSize)) {
     INT32  MainVpIndex = -1;
@@ -946,6 +1055,22 @@ Vop2GlobalInitial (
       PortMux,
       FALSE
       );
+  }
+
+  if (DisplayState->VpsConfigModeID == VPS_CONFIG_FOUR_PORTS) {
+    //
+    // The same windows and ports as the loops above made of mVpsConfigs,
+    // with each port's Esmart below its Cluster: the arrangement the OS
+    // driver runs with, so that it need not write either register.
+    //
+    Vop2Writel (Vop2->BaseAddress, RK3568_OVL_LAYER_SEL, DpmLayerSel ());
+    Vop2Writel (Vop2->BaseAddress, RK3568_OVL_PORT_SEL, DpmPortSel ());
+    //
+    // VP0's HDR mix off (Linux vop2_setup_alpha with an opaque bottom
+    // layer).  With its reset value VP0 shows a uniform grey, as wddm-mali
+    // found when it first used VP0.
+    //
+    Vop2Writel (Vop2->BaseAddress, RK3568_HDR0_SRC_COLOR_CTRL, 0);
   }
 
   Vop2->GlobalInit = TRUE;
@@ -1980,6 +2105,10 @@ Vop2PostConfig (
   BgOvlDly   = Crtc->Vps[CrtcState->CrtcID].BgOvlDly;
   BgDly      = Vop2->Data->VpData[CrtcState->CrtcID].PreScanMaxDly;
   BgDly     -= BgOvlDly;
+  if (DisplayState->VpsConfigModeID == VPS_CONFIG_FOUR_PORTS) {
+    BgDly = DpmBgDelay (CrtcState->CrtcID);
+  }
+
   PreScanDly = BgDly + (HDisplay >> 1) - 1;
   if ((Vop2->Version == VOP_VERSION_RK3588) && (HSyncLen < 8)) {
     HSyncLen = 8;
@@ -1996,7 +2125,12 @@ Vop2PostConfig (
     );
   Vop2Writel (Vop2->BaseAddress, RK3568_VP0_PRE_SCAN_HTIMING + VPOffset, PreScanDly);
 
-  MmioWrite32 (0xfdd906e8, 0x34000000);
+  //
+  // BG_MIX_CTRL of VP2, 52.  With four ports the value above is right.
+  //
+  if (DisplayState->VpsConfigModeID != VPS_CONFIG_FOUR_PORTS) {
+    MmioWrite32 (0xfdd906e8, 0x34000000);
+  }
 }
 
 STATIC
@@ -2086,6 +2220,71 @@ Vop2SetClk (
     __func__,
     HAL_CRU_ClkGetFreq (PLL_V0PLL),
     HAL_CRU_ClkGetFreq (DCLK_VOP2_SRC)
+    ));
+
+  return EFI_SUCCESS;
+}
+
+/**
+  Four ports: the pixel clock of the port of this display.  HDMI runs from
+  its PHY's PLL, which is set later, when the connector is enabled; the DSI
+  panel (VP3) and DP (VP1) from V0PLL.  The two are never lit together by
+  the firmware (DpmMayCopy).
+**/
+STATIC
+EFI_STATUS
+Vop2SetPortClk (
+  IN UINT32  CrtcId,
+  IN UINT32  OutputIf,
+  IN UINT64  Rate
+  )
+{
+  UINT32      Div;
+  HAL_Status  Error;
+
+  if ((OutputIf & (VOP_OUTPUT_IF_HDMI0 | VOP_OUTPUT_IF_HDMI1)) != 0) {
+    ASSERT (CrtcId < 3);
+    MmioWrite32 (
+      CRU_BASE + 0x300 + 112 * 4,
+      DpmClksel112 (CrtcId, ((OutputIf & VOP_OUTPUT_IF_HDMI0) != 0) ? 1 : 2)
+      );
+    return EFI_SUCCESS;
+  }
+
+  if ((CrtcId != 1) && (CrtcId != 3)) {
+    DEBUG ((DEBUG_ERROR, "%a: no clock for output 0x%x on VP%u\n", __func__, OutputIf, CrtcId));
+    return EFI_UNSUPPORTED;
+  }
+
+  Div = DpmV0pllDiv ((UINT32)Rate, (CrtcId == 3) ? DPM_VOP3_MAX_DIV : DPM_VOP1_SRC_MAX_DIV);
+  if (Div == 0) {
+    DEBUG ((DEBUG_ERROR, "%a: %Lu Hz is not possible on VP%u\n", __func__, Rate, CrtcId));
+    return EFI_UNSUPPORTED;
+  }
+
+  /* CRU_MODE_CON00 [5:4]: V0PLL in normal mode */
+  MmioWrite32 (CRU_BASE + 0x0280, (0x30 << 16) | 0x10);
+
+  Error = HAL_CRU_ClkSetFreq (PLL_V0PLL, Div * (UINT32)Rate);
+  if (Error != HAL_OK) {
+    DEBUG ((DEBUG_ERROR, "%a: V0PLL does not do %u Hz (%d)\n", __func__, Div * (UINT32)Rate, Error));
+    return EFI_DEVICE_ERROR;
+  }
+
+  if (CrtcId == 3) {
+    MmioWrite32 (CRU_BASE + 0x300 + 113 * 4, DpmClksel113 (Div));
+  } else {
+    MmioWrite32 (CRU_BASE + 0x300 + 111 * 4, DpmClksel111Vop1 (Div));
+    MmioWrite32 (CRU_BASE + 0x300 + 112 * 4, DpmClksel112 (CrtcId, 0));
+  }
+
+  DEBUG ((
+    DEBUG_INFO,
+    "%a: VP%u: V0PLL=%u / %u\n",
+    __func__,
+    CrtcId,
+    HAL_CRU_ClkGetFreq (PLL_V0PLL),
+    Div
     ));
 
   return EFI_SUCCESS;
@@ -2840,9 +3039,14 @@ Vop2Init (
    * Switch VP DCLK source to the HDMI PHY PLL when HDMI output is enabled,
    * as it's more accurate and necessary for most modes up to 4K @ 60 Hz.
    */
-  /* todo: only support VP2 for now */
-  ASSERT (CrtcState->CrtcID == 2);
-  if (HAL_CRU_ClkGetMux (DCLK_VOP2) == DCLK_VOP2_SEL_DCLK_VOP2_SRC) {
+  if (DisplayState->VpsConfigModeID == VPS_CONFIG_FOUR_PORTS) {
+    EFI_STATUS  Status;
+
+    Status = Vop2SetPortClk (CrtcState->CrtcID, ConnectorState->OutputInterface, DclkRate * 1000);
+    if (EFI_ERROR (Status)) {
+      return Status;
+    }
+  } else if (HAL_CRU_ClkGetMux (DCLK_VOP2) == DCLK_VOP2_SEL_DCLK_VOP2_SRC) {
     if (ConnectorState->OutputInterface & VOP_OUTPUT_IF_HDMI0) {
       HAL_CRU_ClkSetMux (DCLK_VOP2, DCLK_VOP2_SEL_CLK_HDMIPHY_PIXEL0_O);
     } else if (ConnectorState->OutputInterface & VOP_OUTPUT_IF_HDMI1) {

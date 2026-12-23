@@ -203,11 +203,13 @@
   gRK3588TokenSpaceGuid.PcdDisplayRotation
   gRK3588TokenSpaceGuid.PcdHdmiSignalingModeDefault
   gRK3588TokenSpaceGuid.PcdHdmiSignalingMode
+  gRK3588TokenSpaceGuid.PcdDisplayFourPorts
 
 [FixedPcd]
   gRockchipTokenSpaceGuid.PcdDefaultBootOsDefault
   gRockchipTokenSpaceGuid.PcdOsPickerTimeoutDefault
   gRK3588TokenSpaceGuid.PcdTsadcTshutTemp
+  gRK3588TokenSpaceGuid.PcdDisplayFourPortsSupported
 
 [Guids]
   gRK3588DxeFormSetGuid

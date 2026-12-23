@@ -76,7 +76,7 @@ the OS: the alt mode is still entered at boot and kept at ExitBootServices.
 | DP_INIT_RSTN | PMA 0xFED8838C bit 3 | same |
 | Lanes | 2 (pin D) or **4** (C, E) | always 2 |
 | Controller | DP0 0xFDE50000 (DW DP, `rockchip,rk3588-dp`), PD_VO0, quad pixel mode | DP0 0x27E40000, PD_VO1, dual pixel |
-| CRTC | UEFI drives every output from **VP2** (V0PLL). DP the GOP screen: VP2 to DP0. HDMI boot: VP2 to HDMI0, DP0 unclaimed | DP on VP1 (VPLL) |
+| CRTC | UEFI drives every output from **VP2** (V0PLL); with "Four Displays (experimental)" DP0 is on VP1 (`Drivers/Vop2Dxe/FOUR-DISPLAYS.md`). DP the GOP screen: VP2 to DP0. HDMI boot: VP2 to HDMI0, DP0 unclaimed | DP on VP1 (VPLL) |
 
 Without the alt mode the GRF HPD bits are 00 at ExitBootServices, so `11`
 alone says "a DP partner took the configuration".

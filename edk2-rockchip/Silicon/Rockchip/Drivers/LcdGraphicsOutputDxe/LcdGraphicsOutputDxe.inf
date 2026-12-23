@@ -66,6 +66,10 @@
   gRK3588TokenSpaceGuid.PcdDisplayForceOutput
   gRK3588TokenSpaceGuid.PcdDisplayDuplicateOutput
   gRK3588TokenSpaceGuid.PcdDisplayRotation
+  gRK3588TokenSpaceGuid.PcdDisplayFourPorts
+
+[FixedPcd]
+  gRK3588TokenSpaceGuid.PcdDisplayFourPortsSupported
 
 [Depex]
   gEfiCpuArchProtocolGuid AND

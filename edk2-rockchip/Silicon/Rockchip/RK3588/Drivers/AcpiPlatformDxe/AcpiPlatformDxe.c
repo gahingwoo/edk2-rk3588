@@ -24,6 +24,7 @@
 #include <Library/BaseMemoryLib.h>
 #include <Library/DebugLib.h>
 #include <Library/DevicePathLib.h>
+#include <Library/DisplayPortMap.h>
 #include <Library/IoLib.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/UefiBootServicesTableLib.h>
@@ -1051,6 +1052,41 @@ AcpiPublishBacklight (
 }
 
 //
+// \_SB.GPU0.DSP4 = the port layout, when the VOP2 has it: the option alone
+// is not enough, because without a display at boot nothing was set up.  The
+// display driver's four display mode depends on it.
+//
+STATIC
+VOID
+AcpiPublishDisplayPorts (
+  VOID
+  )
+{
+  UINT32  Power;
+  UINT32  PortSel;
+
+  if (!FixedPcdGetBool (PcdDisplayFourPortsSupported) || (PcdGet8 (PcdDisplayFourPorts) == 0) ||
+      (mGpuSsdtTable == NULL))
+  {
+    return;
+  }
+
+  PortSel = 0;
+  Power   = MmioRead32 (DPM_PMU_REPAIR_STATUS) & DPM_PD_BITS;
+  if (Power == DPM_PD_BITS) {
+    PortSel = MmioRead32 (DPM_VOP_OVL_PORT_SEL);
+  }
+
+  if ((PortSel == DpmPortSel ()) &&
+      (AcpiUpdateSdtNameInteger (mGpuSsdtTable, "DSP4", DPM_LAYOUT_FOUR_PORTS) == EFI_SUCCESS))
+  {
+    DEBUG ((DEBUG_INFO, "AcpiPlatform: GPU0.DSP4 = 1, a video port per output\n"));
+  } else {
+    DEBUG ((DEBUG_ERROR, "AcpiPlatform: GPU0.DSP4 stays 0 (power 0x%x, port select 0x%x)\n", Power, PortSel));
+  }
+}
+
+//
 // The xHC of USB3 OTG0 behind a managed USB-C port.  With 4-lane DisplayPort
 // UsbDpPhyDxe disables its USB 3 port in USB_GRF_USB3OTG0_CON1.  Windows'
 // usbxhci.sys refuses a controller with a Supported Protocol capability
@@ -1207,6 +1243,8 @@ AcpiPlatformExitBootServicesOsHandler (
   AcpiFixupGpu ();
 
   AcpiPublishBacklight ();
+
+  AcpiPublishDisplayPorts ();
 
   if (mGpuSsdtTable != NULL) {
     AcpiUpdateChecksum ((UINT8 *)mGpuSsdtTable, mGpuSsdtTable->Length);

@@ -24,6 +24,8 @@
 #include <Protocol/LoadedImage.h>
 #include <Protocol/RockchipDsiPanel.h>
 
+#include <Library/DisplayPortMap.h>
+
 #include "LcdGraphicsOutputDxe.h"
 #include "DisplayPolicy.h"
 
@@ -59,6 +61,20 @@ STATIC BOOLEAN          mRotationEnded;
 STATIC BOOLEAN          mRotationKnown;
 STATIC UINT16           mRotation;
 STATIC EFI_IMAGE_START  mOriginalStartImage;
+
+//
+// Which video port each output is on: "Four Displays (experimental)" in
+// setup, DisplayPortMap.h.
+//
+STATIC
+UINT32
+LcdGraphicsPortLayout (
+  VOID
+  )
+{
+  return (FixedPcdGetBool (PcdDisplayFourPortsSupported) && (PcdGet8 (PcdDisplayFourPorts) != 0)) ?
+         DPM_LAYOUT_FOUR_PORTS : DPM_LAYOUT_ONE_PORT;
+}
 
 /**
   The panel protocol of the DSI host the primary display is on, or NULL
@@ -529,11 +545,9 @@ SetupDisplay (
   Crtc           = (ROCKCHIP_CRTC_PROTOCOL *)CrtcState->Crtc;
   ConnectorState = &DisplayState->ConnectorState;
 
-  //
-  // Only support CRTC port 2.
-  //
-  CrtcState->CrtcID             = 2;
-  DisplayState->VpsConfigModeID = 1;
+  CrtcState->CrtcID             = DpmPort (LcdGraphicsPortLayout (), ConnectorState->OutputInterface);
+  DisplayState->VpsConfigModeID = (LcdGraphicsPortLayout () == DPM_LAYOUT_FOUR_PORTS) ?
+                                  VPS_CONFIG_FOUR_PORTS : VPS_CONFIG_ONE_PORT;
 
   //
   // Use RGB888_1X24 by default as it's the most compatible.
@@ -571,6 +585,15 @@ SetupAllDisplays (
   for (Index = 0; Index < Instance->DisplayStatesCount; Index++) {
     DisplayState = Instance->DisplayStates[Index];
     if ((DisplayState == NULL) || DisplayState->IsEnable) {
+      continue;
+    }
+
+    if (!DpmMayCopy (
+           LcdGraphicsPortLayout (),
+           (PrimaryDisplayState != NULL) ? PrimaryDisplayState->ConnectorState.OutputInterface : 0,
+           DisplayState->ConnectorState.OutputInterface
+           ))
+    {
       continue;
     }
 
@@ -995,6 +1018,14 @@ LcdGraphicsOutputHotplug (
     }
 
     if (DisplayState->ConnectorState.Type != DRM_MODE_CONNECTOR_DisplayPort) {
+      if (New) {
+        FreePool (DisplayState);
+      }
+
+      continue;
+    }
+
+    if (!DpmMayCopy (LcdGraphicsPortLayout (), mPrimaryOutputIf, DisplayState->ConnectorState.OutputInterface)) {
       if (New) {
         FreePool (DisplayState);
       }
