@@ -1002,7 +1002,7 @@ formset
             prompt      = STRING_TOKEN(STR_ACPI_HIDE_NVME_PROMPT),
             help        = STRING_TOKEN(STR_ACPI_HIDE_NVME_HELP),
             flags       = NUMERIC_SIZE_1 | INTERACTIVE | RESET_REQUIRED,
-            default     = FixedPcdGet8 (PcdAcpiHideNvmeDefault),
+            default     = 0,
             option text = STRING_TOKEN(STR_DISABLED), value = 1, flags = 0;
             option text = STRING_TOKEN(STR_ENABLED),  value = 0, flags = 0;
           endoneof;

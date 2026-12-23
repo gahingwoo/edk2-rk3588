@@ -110,7 +110,7 @@ SetupConfigTableVariables (
                   &Var8
                   );
   if (EFI_ERROR (Status)) {
-    Status = PcdSet8S (PcdAcpiHideNvme, FixedPcdGet8 (PcdAcpiHideNvmeDefault));
+    Status = PcdSet8S (PcdAcpiHideNvme, 0);
     ASSERT_EFI_ERROR (Status);
   }
 

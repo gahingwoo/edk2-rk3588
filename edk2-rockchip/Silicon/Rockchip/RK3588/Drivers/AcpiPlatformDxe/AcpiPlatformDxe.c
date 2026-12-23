@@ -1198,8 +1198,8 @@ AcpiPlatformExitBootServicesOsHandler (
   AcpiFixupPcieEcam (OsType);
 
   //
-  // Windows' own NVMe driver stops the machine here: hide the drive's
-  // root complex from it.
+  // Windows' own NVMe driver stops the machine here. For a Windows without
+  // rk3xnvme11 the setup option hides the drive's root complex.
   //
   NvmeSegments = PcieHandoff ();
   if ((OsType == ExitBootServicesOsWindows) && (PcdGet8 (PcdAcpiHideNvme) != 0)) {
