@@ -48,7 +48,7 @@ Note that this list is subject to change at any time as devices gain better supp
 - [FriendlyELEC NanoPi M6](https://wiki.friendlyelec.com/wiki/index.php/NanoPi_M6)
 - [Hinlink H88K](http://www.hinlink.com)
 - [Orange Pi 5 Pro](http://www.orangepi.org/html/hardWare/computerAndMicrocontrollers/details/Orange-Pi-5-Pro.html): Windows 11 works; Linux with the device tree reboots the board
-- [LCKFB TaishanPi 4M](https://wiki.lckfb.com/)
+- [JLCLab (LCKFB) TaishanPi 4M](https://wiki.lckfb.com/zh-hans/tspi-4-rk3588/)
 
 # Supported OSes
 ## In ACPI mode
@@ -92,7 +92,7 @@ Note that this list is subject to change at any time as devices gain better supp
 | HDMI output                           | 🟢 Working     | |
 | DisplayPort output (USB-C)            | 🟡 Partial     | No hot-plug detect & EDID. Only works in one orientation of the Type-C port. Some displays may not work regardless. |
 | eDP output                            | 🟡 Partial     | Disabled, requires manual configuration depending on the platform and panel. |
-| DSI output                            | 🟢 Working     | Only enabled on Fydetab Duo. Requires manual configuration depending on the platform and panel. |
+| DSI output                            | 🟢 Working     | Only enabled on Fydetab Duo and, with the 10.1in screen, on the TaishanPi 4M. Requires manual configuration depending on the platform and panel. |
 | GMAC Ethernet                         | 🟢 Working     | |
 | Realtek PCIe Ethernet                 | 🟢 Working     | Some platforms don't have MAC addresses set, networking may not work in that case. |
 | Low-speed (GPIO/UART/I2C/SPI/PWM)     | 🟢 Working     | UART2 console available at 1500000 baud rate |
@@ -122,7 +122,7 @@ If your platform is not yet supported, using an image meant for another device i
 ## 3. Flash the firmware
 UEFI can be flashed to either an SPI NOR flash, SD card or eMMC module:
 * For removable SD or eMMC (easiest), you can simply use balenaEtcher, RPi Imager or dd.
-* For SPI NOR or soldered eMMC, instructions can be found at: <https://docs.radxa.com/en/rock5/lowlevel-development/bootloader_spi_flash>.
+* For SPI NOR or soldered eMMC, instructions can be found at: <https://docs.radxa.com/en/rock5/rock5b/low-level-dev>.
 
   In short, you can flash the image from Linux booted on the device or by using RKDevTool on another computer. The latter requires entering Maskrom mode on the device. The way to do this slightly varies across platforms, refer to your vendor documentation.
 
@@ -162,6 +162,9 @@ Configuration through the user interface is fairly straightforward and help/navi
 
 ### Linux boot
 * If you're getting a Synchronous Exception when booting certain distros, go to `Device Manager`->`EFI Memory Attribute Protocol` and uncheck `Enable Protocol`.
+
+## CPU frequency scaling for Windows
+On the TaishanPi 4M, `Device Manager`->`Rockchip Platform Configuration`->`ACPI / Device Tree`->`CPU Frequency Scaling` lets Windows change the CPU clocks. It is off by default. In v1.1-tspi4m.1 the clocks can get stuck after a while, until the next restart. Later firmware fixes this: it ran two times 30 minutes under full load on the board, where an earlier build failed within 18 minutes.
 
 ## GPU for Windows
 The Mali-G610 driver for Windows on Arm ([wddm-mali](https://github.com/gahingwoo/wddm-mali), work in progress) needs the firmware to power the GPU and describe it in ACPI. To turn that on, go to `Device Manager`->`Rockchip Platform Configuration`->`ACPI / Device Tree` and set `GPU for Windows (experimental)` to `Enabled`. `Config Table Mode` must be `ACPI` or `Both`.

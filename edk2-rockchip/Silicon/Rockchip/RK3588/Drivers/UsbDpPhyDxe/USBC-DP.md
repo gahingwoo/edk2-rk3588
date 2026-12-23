@@ -6,7 +6,10 @@ bus, VBUS switch, SBU bias pins) and `PcdUsbcDpSupported`; the TaishanPi 4M
 is the first. Setup: USB/DP Combo PHY, **USB-C DisplayPort** (on by default
 on the 4M). Off: the PHY gets the fixed `PcdDp0LaneMux` as before.
 
-**Not board-tested.**
+Board-tested on the TaishanPi 4M: the alt mode handed to Windows (2026-12-20)
+and hot-plug there (2026-12-21), with
+[wddm-mali](https://github.com/gahingwoo/wddm-mali/blob/main/docs/USBC-DP.md).
+A picture from the firmware itself over USB-C has no recorded run.
 
 ## What happens
 
