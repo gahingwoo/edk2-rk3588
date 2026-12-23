@@ -27,11 +27,15 @@
 // the power button (Generic Desktop System Power Down, the usage rk806pwrkey
 // reports), as on the TaishanPi 3M: the PMIC's PWRON key has no Windows
 // driver on RK3588 yet (RK806 is on SPI2 here).
+// The driver wants a key down in two polls in a row: at 2000 ms a press under
+// 2 s never counts and one of 4 s always does, so that a tap on "the MaskROM
+// key" does not switch the board off.
 #define BOARD_SARADC_KEYS_CHANNEL    1
 #define BOARD_SARADC_KEYS_KEYUP_UV   1800000
 #define BOARD_SARADC_KEYS_PRESS_UV   17000
 #define BOARD_SARADC_KEYS_CODE       0x168
 #define BOARD_SARADC_KEYS_HID_USAGE  0x00010081
+#define BOARD_SARADC_POLL_MS         2000
 
 // HDMI IN (rk3588-lckfb-tspi-4m-hdmi-rx.dtsi of the LCKFB 6.1 kernel):
 // 5V detect GPIO2_C5 active low; the vendor sets hpd-trigger-level = 1.
