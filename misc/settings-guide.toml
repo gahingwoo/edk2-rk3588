@@ -44,6 +44,8 @@ items = [
 title = { en = "Boot Settings", zh = "启动设置" }
 vfr = "edk2-rockchip/Silicon/Rockchip/Library/PlatformBootManagerLib/BootSettingsVfr.vfr"
 uni = ["edk2-rockchip/Silicon/Rockchip/Library/PlatformBootManagerLib/PlatformBmStrings.uni"]
+driver = ["edk2-rockchip/Silicon/Rockchip/RK3588/Drivers/RK3588Dxe/*.c"]
+variables = { "BootSettings.BootStyle" = "BootStyle", "BootSettings.PickerTimeout" = "OsPickerTimeout" }
 [[section.extra]]
 after = "BootSettings.BootStyle"
 key = "DefaultSystem"
@@ -53,6 +55,7 @@ help = "STR_DEFAULT_SYSTEM_HELP"
 title = { en = "Platform Configuration", zh = "平台配置" }
 vfr = "edk2-rockchip/Silicon/Rockchip/RK3588/Drivers/RK3588Dxe/RK3588DxeHii.vfr"
 uni = ["edk2-rockchip/Silicon/Rockchip/RK3588/Drivers/RK3588Dxe/RK3588DxeHii.uni"]
+driver = ["edk2-rockchip/Silicon/Rockchip/RK3588/Drivers/RK3588Dxe/*.c"]
 [[section]]
 title = { en = "Boot Maintenance Manager", zh = "启动维护管理器" }
 items = [
@@ -68,6 +71,7 @@ items = [
 title = { en = "Device Manager > Network Stack Configuration", zh = "设备管理器 > 网络协议栈配置" }
 vfr = "edk2-rockchip/Silicon/Rockchip/Drivers/NetworkStackConfigDxe/NetworkStackConfigDxeHii.vfr"
 uni = ["edk2-rockchip/Silicon/Rockchip/Drivers/NetworkStackConfigDxe/NetworkStackConfigDxeHii.uni"]
+driver = ["edk2-rockchip/Silicon/Rockchip/Drivers/NetworkStackConfigDxe/*.c"]
 [[section]]
 title = { en = "Device Manager > Debug Report", zh = "设备管理器 > 调试报告" }
 vfr = "edk2-extras/ExtrasPkg/Drivers/DebugReportDxe/DebugReport.vfr"
@@ -200,8 +204,8 @@ when_zh = "菜单在显示器上模糊、显示不全或没有画面时，试试
 [text.DisplayModeCustom]
 what_en = "The timing used by **Custom**; shown only then."
 what_zh = "**自定义**使用的时序，只在选了它时出现。"
-when_en = "Only when no listed mode works and you know the monitor's timing. At present the porch and sync fields do not accept the small numbers that monitors need (below 640, or 480 for the vertical ones)."
-when_zh = "只有列表里的模式都不行、并且知道显示器的时序时。目前前沿、后沿和同步宽度不接受显示器需要的小数值（小于 640，垂直方向小于 480）。"
+when_en = "Only when no listed mode works and you know the monitor's timing."
+when_zh = "只有列表里的模式都不行、并且知道显示器的时序时。"
 
 [text.DisplayConnectorsPriority]
 what_en = "The order in which the firmware looks for a screen. The first one found shows the menu."
