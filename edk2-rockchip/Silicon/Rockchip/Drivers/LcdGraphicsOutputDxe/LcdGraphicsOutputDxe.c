@@ -25,6 +25,7 @@
 #include <Protocol/RockchipDsiPanel.h>
 
 #include "LcdGraphicsOutputDxe.h"
+#include "BgrtNative.h"
 #include "DisplayPolicy.h"
 
 STATIC EFI_CPU_ARCH_PROTOCOL  *mCpu;
@@ -59,6 +60,7 @@ STATIC BOOLEAN          mRotationEnded;
 STATIC BOOLEAN          mRotationKnown;
 STATIC UINT16           mRotation;
 STATIC EFI_IMAGE_START  mOriginalStartImage;
+STATIC BOOLEAN          mLogoDue;     // ReadyToBoot has come, its image has not started
 
 /**
   The panel protocol of the DSI host the primary display is on, or NULL
@@ -1190,8 +1192,11 @@ LcdGraphicsStartImage (
 {
   EFI_STATUS  Status;
   BOOLEAN     Ended;
+  BOOLEAN     Logo;
 
-  Ended = FALSE;
+  Ended    = FALSE;
+  Logo     = mLogoDue;
+  mLogoDue = FALSE;
   if ((mInstance != NULL) && !mRotationEnded &&
       (mInstance->Gop.Mode->Mode < mInstance->Gop.Mode->MaxMode) &&
       (LcdGraphicsEffectiveRotation () != 0) &&
@@ -1201,6 +1206,9 @@ LcdGraphicsStartImage (
     mRotationEnded = TRUE;
     LcdGraphicsApplyRotation ();
     Ended = TRUE;
+    if (Logo) {
+      BgrtDrawNative (&mInstance->Gop);
+    }
   }
 
   Status = mOriginalStartImage (ImageHandle, ExitDataSize, ExitData);
@@ -1212,6 +1220,21 @@ LcdGraphicsStartImage (
   }
 
   return Status;
+}
+
+/**
+  The boot manager starts a boot option next.  Only that image gets the logo,
+  not one that is started from the Shell later.
+**/
+STATIC
+VOID
+EFIAPI
+LcdGraphicsReadyToBoot (
+  IN EFI_EVENT  Event,
+  IN VOID       *Context
+  )
+{
+  mLogoDue = TRUE;
 }
 
 VOID
@@ -1234,6 +1257,7 @@ LcdGraphicsOutputDxeInitialize (
   )
 {
   EFI_STATUS  Status;
+  EFI_EVENT   ReadyToBootEvent;
   EFI_EVENT   EndOfDxeEvent;
   EFI_EVENT   HotplugEvent;
 
@@ -1264,6 +1288,16 @@ LcdGraphicsOutputDxeInitialize (
                   NULL,
                   &gRockchipDisplayHotplugEventGuid,
                   &HotplugEvent
+                  );
+  ASSERT_EFI_ERROR (Status);
+
+  Status = gBS->CreateEventEx (
+                  EVT_NOTIFY_SIGNAL,
+                  TPL_CALLBACK,
+                  LcdGraphicsReadyToBoot,
+                  NULL,
+                  &gEfiEventReadyToBootGuid,
+                  &ReadyToBootEvent
                   );
   ASSERT_EFI_ERROR (Status);
 

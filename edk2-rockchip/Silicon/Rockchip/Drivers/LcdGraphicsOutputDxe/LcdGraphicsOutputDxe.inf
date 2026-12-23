@@ -19,6 +19,8 @@
   ENTRY_POINT                    = LcdGraphicsOutputDxeInitialize
 
 [Sources.common]
+  BgrtNative.c
+  BgrtNative.h
   DisplayModes.c
   DisplayPolicy.h
   Edid.c
@@ -56,6 +58,7 @@
 
 [Guids]
   gEfiEndOfDxeEventGroupGuid
+  gEfiEventReadyToBootGuid
   gRockchipDisplayHotplugEventGuid
 
 [Pcd]
