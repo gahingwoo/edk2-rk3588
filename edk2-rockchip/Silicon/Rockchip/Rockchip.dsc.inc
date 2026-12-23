@@ -464,6 +464,12 @@ FspiLib|Silicon/Rockchip/Library/FspiLib/FspiLib.inf
 !endif
 !if $(USB_DISK_ENABLE) == TRUE
   gRockchipTokenSpaceGuid.PcdUsbDiskMode|TRUE
+  #
+  # TEST USB ID, NOT FOR A RELEASE: 1209:0001 belongs to nobody. 1209:ED2D is
+  # asked for in https://github.com/pidcodes/pidcodes.github.com/pull/1490;
+  # when that is merged, put 0xED2D here. release.yml stops on 0x0001.
+  #
+  gExtrasPkgTokenSpaceGuid.PcdUsbDiskProductId|0x0001
 !endif
 !if $(DEBUG_REPORT_ENABLE) == TRUE
   gExtrasPkgTokenSpaceGuid.PcdDebugReportTitle|"edk2-rk3588 debug report"

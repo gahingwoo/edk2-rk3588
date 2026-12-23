@@ -293,6 +293,9 @@ function _pack_image() {
         python3 ${ROOTDIR}/edk2-extras/scripts/usb-disk-auto.py stamp --board tspi4m \
             ${WORKSPACE}/RK3588_NOR_FLASH.img || _error "no USB disk card in the image"
     fi
+    if ${EXTRAS} && grep -qi 'PcdUsbDiskProductId|0x0001' "${ROOTDIR}/edk2-rockchip/Silicon/Rockchip/Rockchip.dsc.inc"; then
+        echo " => NOT FOR A RELEASE: USB disk mode has the test USB ID 1209:0001" >&2
+    fi
     cp ${WORKSPACE}/RK3588_NOR_FLASH.img ${ROOTDIR}/
 }
 

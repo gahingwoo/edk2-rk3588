@@ -5,7 +5,21 @@ on:
       - '*'
 
 jobs:
+  # pid.codes does not allow its test ID 1209:0001 in anything that is given
+  # to others. Rockchip.dsc.inc says what has to happen first.
+  usb_id:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No test USB ID in a release
+        run: |
+          if ! grep -qE 'PcdUsbDiskProductId\|0xED2D' edk2-rockchip/Silicon/Rockchip/Rockchip.dsc.inc; then
+            echo "::error::USB disk mode still has the test USB ID 1209:0001"
+            exit 1
+          fi
+
   build_for_release:
+    needs: usb_id
     uses: ./.github/workflows/build.yml
     with:
       build-configs: '"Debug", "Release"'
