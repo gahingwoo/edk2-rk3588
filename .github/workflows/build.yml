@@ -33,6 +33,10 @@ on:
         description: 'Firmware version (empty: from git)'
         type: string
         default: ''
+      usb-disk:
+        description: 'TaishanPi 4M: with USB disk mode and the test USB ID, not for others'
+        type: boolean
+        default: false
 
 jobs:
   # A pull request builds the boards it changes (tests/changed.py); a push to
@@ -135,7 +139,7 @@ jobs:
           # like its releases.
           EXTRA_ARGS=""
           if [ "${{matrix.PLATFORM}}" = "tspi-4m" ]; then
-              EXTRA_ARGS="--extras"
+              EXTRA_ARGS="--extras ${{ inputs.usb-disk && '--usb-disk' || '' }}"
               EDK2_BUILD_FLAGS=""
           fi
 
