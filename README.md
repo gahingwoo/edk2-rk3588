@@ -173,6 +173,9 @@ The Mali-G610 driver for Windows on Arm ([wddm-mali](https://github.com/gahingwo
 
 Then install the driver: see [maliwddm on another RK3588 board](https://github.com/gahingwoo/wddm-mali/blob/main/docs/RK3588-OTHER-BOARDS.md).
 
+## List of systems
+With two or more systems the TaishanPi 4M shows a list at start. A Windows installer on an SD card or USB stick is one more entry, `Windows installer (SD)`, and never the default. The list stays away while a Windows installation runs, or when the boot order starts the installer first; a yellow line above the boot prompt says so.
+
 ## USB disk mode
 On the TaishanPi 4M, `Device Manager`->`USB Disk Mode` shows the eMMC, an NVMe drive or an SD card to a PC as a USB disk, so any imaging tool can read or write it. Connect the USB-C port to the PC, choose the storage, then `Start, Read Only` or `Start, the PC Can Write`. Eject the disk on the PC when done; the board restarts.
 
@@ -270,7 +273,7 @@ Here we skip the GPT and copy the firmware starting at offset 0x8000 (`64` block
 ## TaishanPi 4M
 The images are on the [fork's release page](https://github.com/gahingwoo/edk2-rk3588/releases). [Maskrom Studio](https://github.com/gahingwoo/maskrom-studio) can write them: choose `UEFI firmware, keep the partition table`. By hand, with rkdeveloptool:
 
-1) Connect the USB-C port marked OTG to the PC. Hold <kbd>MSK</kbd>, press <kbd>RST</kbd>, release <kbd>MSK</kbd> after two seconds.
+1) Connect the USB-C port marked OTG to the PC. Hold <kbd>MSK</kbd>, press <kbd>RST</kbd>, release <kbd>MSK</kbd> after two seconds. With v1.1-tspi4m.2 or later on the board you can also hold <kbd>REC</kbd> for a second while the board starts, until the LED stops blinking and stays on.
 
 2) Write the image whose name ends in `-from-lba34.img`. Use the loader v1.16.113 (v1.19.113 does not work on this board):
    ```bash
