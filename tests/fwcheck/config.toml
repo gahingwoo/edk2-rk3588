@@ -1,0 +1,50 @@
+# What fwcheck reads in this repository.
+top = "../.."
+roots = ["edk2-rockchip"]
+# EDK2 for the MdePkg headers: the commit of the edk2 submodule.
+edk2 = "2970e5699ba6267f3384ffab20f96647578aebc8"
+# From submodules, which this check does not have.
+elsewhere = ["devicetree/mainline/upstream/", "MdePkg/", "NetworkPkg/", "CryptoPkg/", "ShellPkg/", "MdeModulePkg/", "ExtrasPkg/", "Features/Ext4Pkg/"]
+# The check of the Chinese strings against the font.
+font = "edk2-extras/scripts/gen-zh-hans-font.py"
+# Where a fetch of "whatever is newest" would change the firmware unnoticed.
+scripts = ["build.sh", "misc/*.sh", ".github/workflows/build.yml"]
+
+[[known]]
+what = "U.81F3"
+why = "the glyph is in edk2-extras f3b766d; the submodule here is older, so this character is blank"
+
+# Boards with a list of their own in ref/: the ones tested here.
+[boards]
+tspi-4m = "edk2-rockchip/Platform/LCKFB/TaishanPi4M/TaishanPi4M.dsc"
+
+# Boards whose tables only have to compile and hold no doubles.
+[more_boards]
+aio-3588q = "edk2-rockchip/Platform/Firefly/AIO-3588Q/AIO-3588Q.dsc"
+blade3 = "edk2-rockchip/Platform/Mixtile/Blade3/Blade3.dsc"
+edge2 = "edk2-rockchip/Platform/Khadas/Edge2/Edge2.dsc"
+fydetab-duo = "edk2-rockchip/Platform/FydeInnovations/FydetabDuo/FydetabDuo.dsc"
+h88k = "edk2-rockchip/Platform/Hinlink/H88K/H88K.dsc"
+indiedroid-nova = "edk2-rockchip/Platform/Ameridroid/IndiedroidNova/IndiedroidNova.dsc"
+itx-3588j = "edk2-rockchip/Platform/Firefly/ITX-3588J/ITX-3588J.dsc"
+nanopc-cm3588-nas = "edk2-rockchip/Platform/FriendlyElec/NanoPC-CM3588-NAS/NanoPC-CM3588-NAS.dsc"
+nanopc-t6 = "edk2-rockchip/Platform/FriendlyElec/NanoPC-T6/NanoPC-T6.dsc"
+nanopi-m6 = "edk2-rockchip/Platform/FriendlyElec/NanoPi-M6/NanoPi-M6.dsc"
+nanopi-r6c = "edk2-rockchip/Platform/FriendlyElec/NanoPi-R6C/NanoPi-R6C.dsc"
+nanopi-r6s = "edk2-rockchip/Platform/FriendlyElec/NanoPi-R6S/NanoPi-R6S.dsc"
+orangepi-5 = "edk2-rockchip/Platform/OrangePi/OrangePi5/OrangePi5.dsc"
+orangepi-5plus = "edk2-rockchip/Platform/OrangePi/OrangePi5Plus/OrangePi5Plus.dsc"
+orangepi-5pro = "edk2-rockchip/Platform/OrangePi/OrangePi5Pro/OrangePi5Pro.dsc"
+powerstation-6 = "edk2-rockchip/Platform/BuzzTV/PowerStation6/PowerStation6.dsc"
+r58-mini = "edk2-rockchip/Platform/Mekotronics/R58-Mini/R58-Mini.dsc"
+r58x = "edk2-rockchip/Platform/Mekotronics/R58X/R58X.dsc"
+roc-rk3588s-pc = "edk2-rockchip/Platform/Firefly/ROC-RK3588S-PC/ROC-RK3588S-PC.dsc"
+rock-5-itx = "edk2-rockchip/Platform/Radxa/ROCK5ITX/ROCK5ITX.dsc"
+rock-5a = "edk2-rockchip/Platform/Radxa/ROCK5A/ROCK5A.dsc"
+rock-5b = "edk2-rockchip/Platform/Radxa/ROCK5B/ROCK5B.dsc"
+rock-5bplus = "edk2-rockchip/Platform/Radxa/ROCK5BPlus/ROCK5BPlus.dsc"
+station-m3 = "edk2-rockchip/Platform/StationPC/StationM3/StationM3.dsc"
+
+# The name of each board in woa-rockchip's board-ids.tsv.
+[driver_boards]
+tspi-4m = "tspi4m"
