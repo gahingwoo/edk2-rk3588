@@ -198,6 +198,12 @@
   gRK3588TokenSpaceGuid.PcdAcpiVencDefault|0
 
   #
+  # "NVMe in Windows": hidden, or Windows freezes at the boot spinner with a
+  # drive in the M.2 slot (worproject/Rockchip-Windows-Drivers issue 6)
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiHideNvmeDefault|1
+
+  #
   # CPU frequency scaling for Windows (ACPI CPPC, AcpiTables/Cppc.asl): "CPU
   # Frequency Scaling", off by default until it is board-tested together
   # with the rest. The OS picks each cluster's clock, BL31 sets

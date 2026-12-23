@@ -127,18 +127,18 @@ AcpiDsdtFixupStatus (
     CHAR8      *ObjectPath;
     BOOLEAN    Enabled;
   } DevStatus[] = {
-    { "\\_SB.PCI0._STA", PcdGet32 (PcdPcie30State) == PCIE30_STATE_ENABLED  },
-    { "\\_SB.PCI1._STA", PcdGet32 (PcdPcie30State) == PCIE30_STATE_ENABLED &&
+    { "\\_SB.PCI0.PST0", PcdGet32 (PcdPcie30State) == PCIE30_STATE_ENABLED  },
+    { "\\_SB.PCI1.PST1", PcdGet32 (PcdPcie30State) == PCIE30_STATE_ENABLED &&
       FixedPcdGetBool (PcdPcie30x2Supported) &&
       PcdGet8 (PcdPcie30PhyMode) != PCIE30_PHY_MODE_AGGREGATION },
-    { "\\_SB.PCI2._STA", PcdGet32 (PcdComboPhy1Mode) == COMBO_PHY_MODE_PCIE ||
+    { "\\_SB.PCI2.PST2", PcdGet32 (PcdComboPhy1Mode) == COMBO_PHY_MODE_PCIE ||
       (PcdGet32 (PcdPcie30State) == PCIE30_STATE_ENABLED &&
       (PcdGet8 (PcdPcie30PhyMode) & 0x1) != 0) },
-    { "\\_SB.PCI3._STA", PcdGet32 (PcdComboPhy2Mode) == COMBO_PHY_MODE_PCIE ||
+    { "\\_SB.PCI3.PST3", PcdGet32 (PcdComboPhy2Mode) == COMBO_PHY_MODE_PCIE ||
       (PcdGet32 (PcdPcie30State) == PCIE30_STATE_ENABLED &&
       (PcdGet8 (PcdPcie30PhyMode) & 0x2) != 0) },
 
-    { "\\_SB.PCI4._STA", PcdGet32 (PcdComboPhy0Mode) == COMBO_PHY_MODE_PCIE },
+    { "\\_SB.PCI4.PST4", PcdGet32 (PcdComboPhy0Mode) == COMBO_PHY_MODE_PCIE },
     { "\\_SB.ATA0._STA", PcdGet32 (PcdComboPhy0Mode) == COMBO_PHY_MODE_SATA },
     { "\\_SB.ATA1._STA", PcdGet32 (PcdComboPhy1Mode) == COMBO_PHY_MODE_SATA },
     { "\\_SB.ATA2._STA", PcdGet32 (PcdComboPhy2Mode) == COMBO_PHY_MODE_SATA },
@@ -1157,6 +1157,10 @@ AcpiPlatformExitBootServicesOsHandler (
   )
 {
   EXIT_BOOT_SERVICES_OS_TYPE  OsType = Context->OsType;
+  EFI_STATUS                  Status;
+  UINT32                      NvmeSegments;
+  UINTN                       Index;
+  CHAR8                       HideName[] = "PHD0";
 
   if ((mAcpiSdtProtocol == NULL) || (mDsdtTable == NULL)) {
     return;
@@ -1193,7 +1197,20 @@ AcpiPlatformExitBootServicesOsHandler (
 
   AcpiFixupPcieEcam (OsType);
 
-  PcieHandoff ();
+  //
+  // Windows' own NVMe driver stops the machine here: hide the drive's
+  // root complex from it.
+  //
+  NvmeSegments = PcieHandoff ();
+  if ((OsType == ExitBootServicesOsWindows) && (PcdGet8 (PcdAcpiHideNvme) != 0)) {
+    for (Index = 0; Index < NUM_PCIE_CONTROLLER; Index++) {
+      if ((NvmeSegments & (1U << Index)) != 0) {
+        HideName[3] = (CHAR8)('0' + Index);
+        Status      = AcpiUpdateSdtNameInteger (mDsdtTable, HideName, 1);
+        DEBUG ((DEBUG_ERROR, "AcpiPlatform: NVMe drive on PCIe segment %u hidden from Windows: %r\n", (UINT32)Index, Status));
+      }
+    }
+  }
 
   AcpiFixupThermal (OsType);
 

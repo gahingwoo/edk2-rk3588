@@ -48,6 +48,9 @@
 
   gRK3588TokenSpaceGuid.PcdConfigTableModeDefault|0|UINT32|0x00010300
   gRK3588TokenSpaceGuid.PcdAcpiPcieEcamCompatModeDefault|0|UINT32|0x00010301
+  # "NVMe in Windows", 1 hidden, 0 shown.  The in-box stornvme.sys stops an
+  # RK3588 (its PCIe is not cache coherent); a patched driver needs "shown".
+  gRK3588TokenSpaceGuid.PcdAcpiHideNvmeDefault|0|UINT8|0x00010302
   gRK3588TokenSpaceGuid.PcdFdtCompatModeDefault|0|UINT32|0x00010351
   gRK3588TokenSpaceGuid.PcdFdtForceGopDefault|0|UINT8|0x00010352
   gRK3588TokenSpaceGuid.PcdFdtSupportOverridesDefault|0|UINT8|0x00010353
@@ -266,6 +269,7 @@
   gRK3588TokenSpaceGuid.PcdPcie30Speed|0|UINT8|0x00000206
   gRK3588TokenSpaceGuid.PcdPcie30Intx|0|UINT8|0x00000207
   gRK3588TokenSpaceGuid.PcdPcie30NvmeStop|0|UINT8|0x00000208
+  gRK3588TokenSpaceGuid.PcdAcpiHideNvme|0|UINT8|0x00000302
 
   gRK3588TokenSpaceGuid.PcdConfigTableMode|0|UINT32|0x00000300
   gRK3588TokenSpaceGuid.PcdAcpiPcieEcamCompatMode|0|UINT32|0x00000301

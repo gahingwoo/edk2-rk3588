@@ -243,16 +243,18 @@ HandoffNvme (
     ));
 }
 
-VOID
+UINT32
 PcieHandoff (
   VOID
   )
 {
   UINT32  Mask;
+  UINT32  Nvme;
   UINTN   Segment;
   UINTN   Apb;
   UINTN   Cfg;
 
+  Nvme = 0;
   Mask = PcdGet32 (PcdPcieLinkUpSegmentsMask);
   for (Segment = 0; Segment < NUM_PCIE_CONTROLLER; Segment++) {
     if ((Mask & (1U << Segment)) == 0) {
@@ -279,6 +281,7 @@ PcieHandoff (
       Cfg = (UINTN)(PCIE_CFG_BASE (Segment) + PCIE_BUS_BASE_OFFSET (Segment) + SIZE_1MB);
       DumpFunction ("device", Cfg);
       if ((MmioRead32 (Cfg + PCI_CLASS_REVISION) >> 8) == PCI_CLASS_NVME) {
+        Nvme |= 1U << Segment;
         HandoffNvme (Segment, Cfg);
       }
     } else {
@@ -294,4 +297,6 @@ PcieHandoff (
         ));
     }
   }
+
+  return Nvme;
 }

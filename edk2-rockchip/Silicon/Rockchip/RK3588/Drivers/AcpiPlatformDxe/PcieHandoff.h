@@ -9,7 +9,10 @@
 #ifndef PCIE_HANDOFF_H
 #define PCIE_HANDOFF_H
 
-VOID
+/**
+  @return  A bit for each segment with an NVMe drive on its root port.
+**/
+UINT32
 PcieHandoff (
   VOID
   );

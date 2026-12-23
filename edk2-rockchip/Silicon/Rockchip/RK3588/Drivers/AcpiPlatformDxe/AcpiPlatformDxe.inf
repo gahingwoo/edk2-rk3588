@@ -83,6 +83,7 @@
   gRK3588TokenSpaceGuid.PcdPcieLinkUpSegmentsMask
   gRK3588TokenSpaceGuid.PcdPcie30Intx
   gRK3588TokenSpaceGuid.PcdPcie30NvmeStop
+  gRK3588TokenSpaceGuid.PcdAcpiHideNvme
   gRockchipTokenSpaceGuid.PcdRkSdmmcBaseAddress
 
 [FixedPcd]
