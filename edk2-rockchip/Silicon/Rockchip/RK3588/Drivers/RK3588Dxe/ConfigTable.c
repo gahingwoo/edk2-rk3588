@@ -101,6 +101,21 @@ SetupConfigTableVariables (
     ASSERT_EFI_ERROR (Status);
   }
 
+  if (FixedPcdGetBool (PcdAcpiHibernateSupported)) {
+    Size   = sizeof (UINT8);
+    Status = gRT->GetVariable (
+                    L"AcpiHibernate",
+                    &gRK3588DxeFormSetGuid,
+                    NULL,
+                    &Size,
+                    &Var8
+                    );
+    if (EFI_ERROR (Status)) {
+      Status = PcdSet8S (PcdAcpiHibernate, FixedPcdGet8 (PcdAcpiHibernateDefault));
+      ASSERT_EFI_ERROR (Status);
+    }
+  }
+
   if (FixedPcdGetBool (PcdHwWatchdogSupported)) {
     Size   = sizeof (UINT8);
     Status = gRT->GetVariable (
