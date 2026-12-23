@@ -179,11 +179,6 @@ Then install the driver: see [maliwddm on another RK3588 board](https://github.c
 ## List of systems
 With two or more systems the TaishanPi 4M shows a list at start. A Windows installer on an SD card or USB stick is one more entry, `Windows installer (SD)`, and never the default. The list stays away while a Windows installation runs, or when the boot order starts the installer first; a yellow line above the boot prompt says so.
 
-## USB disk mode
-On the TaishanPi 4M, `Device Manager`->`USB Disk Mode` shows the eMMC, an NVMe drive or an SD card to a PC as a USB disk, so any imaging tool can read or write it. Connect the USB-C port to the PC, choose the storage, then `Start, Read Only` or `Start, the PC Can Write`. Eject the disk on the PC when done; the board restarts.
-
-The firmware and its settings are on the eMMC too. Writing a whole image to the eMMC erases them, and the board only starts again if that image has its own boot loader.
-
 ## Device Tree configuration
 For rich Linux support, it is recommended to enable Device Tree mode. You can do so by going to `Platform Configuration`->`ACPI / Device Tree` and setting `Config Table Mode` to `Device Tree`.
 
@@ -337,7 +332,7 @@ Make sure you've flashed the firmware correctly and that it is the version desig
 Assuming the firmware loads fine:
 * The display must support a resolution of at least 640 x 480 at 60 Hz.
 
-* Try booting without any display connected, then plug it in after a couple of seconds (when the status LED pattern changes). This will force the firmware to output at the minimum supported resolution. You can then increase the resolution by going to `Platform Configuration`->`Display`.
+* Try booting without any display connected, then plug it in after a couple of seconds (when the status LED pattern changes). The firmware then uses 1920 x 1080. You can change the resolution by going to `Platform Configuration`->`Display`.
 
 * If you're using USB-C to DisplayPort, only one orientation of the USB-C connector will work. Check both.
 

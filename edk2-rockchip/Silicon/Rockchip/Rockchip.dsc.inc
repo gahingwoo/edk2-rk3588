@@ -105,7 +105,8 @@
   # Also from edk2-extras: Device Manager > USB Disk Mode, which shows the
   # eMMC, an NVMe drive or an SD card to a PC as a USB disk
   # (RK3588/Drivers/UsbDpPhyDxe/USB-DISK-MODE.md).  Only a board with a
-  # UsbcPortLib gets the menu; build.sh --extras turns it on.
+  # UsbcPortLib gets the menu; build.sh --extras --usb-disk turns it on.
+  # Off in releases until it has a USB ID of its own (PcdUsbDiskProductId).
   #
 !ifndef USB_DISK_ENABLE
   DEFINE USB_DISK_ENABLE                = FALSE
@@ -467,7 +468,7 @@ FspiLib|Silicon/Rockchip/Library/FspiLib/FspiLib.inf
   #
   # TEST USB ID, NOT FOR A RELEASE: 1209:0001 belongs to nobody. 1209:ED2D is
   # asked for in https://github.com/pidcodes/pidcodes.github.com/pull/1490;
-  # when that is merged, put 0xED2D here. release.yml stops on 0x0001.
+  # when that is merged, put 0xED2D here. A release build stops on 0x0001.
   #
   gExtrasPkgTokenSpaceGuid.PcdUsbDiskProductId|0x0001
 !endif

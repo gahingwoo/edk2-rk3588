@@ -14,7 +14,8 @@ function _help(){
     echo "  --tfa-flags \"FLAGS\"         Flags appended to open TF-A build process."
     echo "  --edk2-flags \"FLAGS\"        Flags appended to the EDK2 build process."
     echo "  --skip-patchsets            Skip applying upstream submodule patchsets during development."
-    echo "  --extras                    Build the edk2-extras features: on-screen keyboard, Simplified Chinese menus, debug report, USB disk mode."
+    echo "  --extras                    Build the edk2-extras features: on-screen keyboard, Simplified Chinese menus, debug report."
+    echo "  --usb-disk                  With --extras: USB disk mode as well. Off until it has a USB ID of its own (Rockchip.dsc.inc)."
     echo "  -C, --clean                 Clean workspace and output."
     echo "  -D, --distclean             Clean up all files that are not in repo."
     echo "  -h, --help                  Show this help."
@@ -289,13 +290,28 @@ function _pack_image() {
     # the storage as a USB disk on request (edk2-extras
     # docs/USB-DISK-AUTO.md).
     #
-    if ${EXTRAS} && [ "${DEVICE}" = "tspi-4m" ]; then
+    if ${USB_DISK} && [ "${DEVICE}" = "tspi-4m" ]; then
         python3 ${ROOTDIR}/edk2-extras/scripts/usb-disk-auto.py stamp --board tspi4m \
             ${WORKSPACE}/RK3588_NOR_FLASH.img || _error "no USB disk card in the image"
     fi
-    if ${EXTRAS} && grep -qi 'PcdUsbDiskProductId|0x0001' "${ROOTDIR}/edk2-rockchip/Silicon/Rockchip/Rockchip.dsc.inc"; then
+
+    #
+    # What the image holds, not what the options say: UsbDiskModeDxe with the
+    # test USB ID must not be given to others. release.yml sets
+    # REFUSE_TEST_USB_ID.
+    #
+    local FV_MAP="${WORKSPACE}/Build/${PLATFORM_NAME}/${RELEASE_TYPE}_${TOOLCHAIN}/FV/FVMAIN.Fv.txt"
+    [ -s "${FV_MAP}" ] || _error "${FV_MAP} is missing"
+    if ! grep -qi "7996aeaa-3617-45cc-9767-1bd82fc91f74" "${FV_MAP}"; then
+        ! ${USB_DISK} || _error "--usb-disk, but UsbDiskModeDxe is not in the image"
+        echo " => USB disk mode: not in the image"
+    elif grep -q 'PcdUsbDiskProductId|0x0001' "${ROOTDIR}/edk2-rockchip/Silicon/Rockchip/Rockchip.dsc.inc"; then
         echo " => NOT FOR A RELEASE: USB disk mode has the test USB ID 1209:0001" >&2
+        [ -z "${REFUSE_TEST_USB_ID}" ] || _error "a release must not have the test USB ID"
+    else
+        echo " => USB disk mode: in the image"
     fi
+
     cp ${WORKSPACE}/RK3588_NOR_FLASH.img ${ROOTDIR}/
 }
 
@@ -344,7 +360,7 @@ function _build(){
 
     #
     # --extras: the drivers of edk2-extras (OSK_ENABLE, ZH_HANS_ENABLE,
-    # DEBUG_REPORT_ENABLE, USB_DISK_ENABLE) and
+    # DEBUG_REPORT_ENABLE, and USB_DISK_ENABLE with --usb-disk) and
     # the setup UI patches of edk2-ui-patches (zh-Hans strings of the stock
     # menus, mouse clicks in the menus, Shut Down on the front page, ...).
     # These patches are applied after, and reset, edk2-patches, so a patch
@@ -357,7 +373,8 @@ function _build(){
         [ -f "${ROOTDIR}/edk2-extras/ExtrasPkg/ExtrasPkg.dec" ] || \
             _error "edk2-extras not found; run: git submodule update --init edk2-extras"
         apply_patchset "${ROOTDIR}/edk2-ui-patches" "${ROOTDIR}/edk2" || exit 1
-        EXTRAS_EDK2_FLAGS="-D OSK_ENABLE=TRUE -D ZH_HANS_ENABLE=TRUE -D DEBUG_REPORT_ENABLE=TRUE -D USB_DISK_ENABLE=TRUE"
+        EXTRAS_EDK2_FLAGS="-D OSK_ENABLE=TRUE -D ZH_HANS_ENABLE=TRUE -D DEBUG_REPORT_ENABLE=TRUE"
+        if ${USB_DISK}; then EXTRAS_EDK2_FLAGS+=" -D USB_DISK_ENABLE=TRUE"; fi
     elif ! ${SKIP_PATCHSETS} && [ -f "${ROOTDIR}/edk2/.patchset_edk2-ui-patches" ]; then
         echo "Removing the edk2-ui-patches from ${ROOTDIR}/edk2"
         git -C "${ROOTDIR}/edk2" reset --hard && git -C "${ROOTDIR}/edk2" clean -xfd || exit 1
@@ -422,6 +439,7 @@ TFA_FLAGS=""
 EDK2_FLAGS=""
 SKIP_PATCHSETS=false
 EXTRAS=false
+USB_DISK=false
 CLEAN=false
 DISTCLEAN=false
 OUTDIR="${PWD}"
@@ -429,7 +447,7 @@ OUTDIR="${PWD}"
 #
 # Get options
 #
-OPTS=$(getopt -o "d:r:t:CDh" -l "device:,release:,toolchain:,open-tfa:,tfa-flags:,edk2-flags:,skip-patchsets,extras,clean,distclean,help" -n build.sh -- "${@}") || _help $?
+OPTS=$(getopt -o "d:r:t:CDh" -l "device:,release:,toolchain:,open-tfa:,tfa-flags:,edk2-flags:,skip-patchsets,extras,usb-disk,clean,distclean,help" -n build.sh -- "${@}") || _help $?
 eval set -- "${OPTS}"
 while true; do
     case "${1}" in
@@ -441,6 +459,7 @@ while true; do
         --edk2-flags) EDK2_FLAGS="${2}"; shift 2 ;;
         --skip-patchsets) SKIP_PATCHSETS=true; shift ;;
         --extras) EXTRAS=true; shift ;;
+        --usb-disk) USB_DISK=true; shift ;;
         -C|--clean) CLEAN=true; shift ;;
         -D|--distclean) DISTCLEAN=true; shift ;;
         -h|--help) _help 0; shift ;;
@@ -457,6 +476,7 @@ if "${DISTCLEAN}"; then _distclean; exit "$?"; fi
 if "${CLEAN}"; then _clean; exit "$?"; fi
 
 [ -z "${DEVICE}" ] && _help 1
+if ${USB_DISK} && ! ${EXTRAS}; then _error "--usb-disk needs --extras"; fi
 [ -f "configs/${DEVICE}.conf" ] || [ "${DEVICE}" == "all" ] || _error "Device configuration not found"
 
 #

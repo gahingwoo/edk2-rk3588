@@ -15,6 +15,10 @@ on:
       build-configs:
         type: string
         required: true
+      refuse-test-usb-id:
+        description: 'Fail when an image has USB disk mode with the test USB ID'
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       platform:
@@ -112,6 +116,7 @@ jobs:
         shell: bash
         env:
           FIRMWARE_VERSION: ${{ inputs.version }}
+          REFUSE_TEST_USB_ID: ${{ inputs.refuse-test-usb-id && 'yes' || '' }}
         run: |
           export EDK2_SECUREBOOT_FLAGS=" \
               -D DEFAULT_KEYS=TRUE \
