@@ -70,6 +70,7 @@
   UefiRuntimeServicesTableLib
 
 [FixedPcd]
+  gRockchipTokenSpaceGuid.PcdDwcSdhciBaseAddress
   gEfiMdeModulePkgTokenSpaceGuid.PcdEmuVariableNvModeEnable
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString
   gEfiMdePkgTokenSpaceGuid.PcdDefaultTerminalType

@@ -1412,8 +1412,9 @@ PlatformListSystems (
     }
 
     if (PlatformIsArmbianOnceOption (&Options[Each])) {
+      Name                  = PlatformArmbianName (PickerHasScreen () ? NULL : "en-US", &Systems[Found].Detail);
       Systems[Found].Option = Each;
-      Systems[Found].Name   = Options[Each].Description;
+      Systems[Found].Name   = (Name != NULL) ? Name : Options[Each].Description;
       Found++;
       continue;
     }
@@ -1435,6 +1436,7 @@ PlatformListSystems (
     Name                  = PlatformWindowsName (Esp);
     Systems[Found].Option = Each;
     Systems[Found].Name   = (Name != NULL) ? Name : Options[Each].Description;
+    Systems[Found].Detail = NULL;
     Found++;
   }
 
