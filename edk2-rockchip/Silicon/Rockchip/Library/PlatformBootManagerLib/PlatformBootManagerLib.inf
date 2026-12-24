@@ -119,6 +119,7 @@
   gEfiIfrBootMaintenanceGuid            ## formset class: listed in Boot Maintenance Manager
 
 [Protocols]
+  gEfiSimpleTextInputExProtocolGuid
   gExtrasUsbDiskAutoProtocolGuid
   gEdkiiNonDiscoverableDeviceProtocolGuid
   gEfiBootManagerPolicyProtocolGuid

@@ -30,6 +30,10 @@
 #string STR_PICKER_STARTING_DEFAULT  #language en-US "The default starts in %u s"
 #string STR_PICKER_GOING_ON          #language en-US "Setup opens in %u s"
 #string STR_PICKER_SETUP             #language en-US "Setup"
+#string STR_PICKER_USB_DISK          #language en-US "Connect this board's disks to a computer (USB)"
+#string STR_PICKER_USB_DISK_SHORT    #language en-US "Connect disks to a computer"
+// Under the logo, when there is no list.
+#string STR_USB_DISK_HINT      #language en-US "F3: connect this board's disks to a computer (USB)"
 #string STR_PICKER_NO_GPU            #language en-US "no graphics driver, once"
 #string STR_PICKER_NO_GPU_SHORT      #language en-US "no graphics driver"
 // "Armbian (%s)" and what is dim behind it; the other drives need no words.
@@ -74,6 +78,9 @@
 #string STR_PICKER_STARTING_DEFAULT  #language zh-Hans "\wide默认系统将在\narrow %u \wide秒后启动\narrow"
 #string STR_PICKER_GOING_ON          #language zh-Hans "%u \wide秒后进入设置\narrow"
 #string STR_PICKER_SETUP             #language zh-Hans "\wide设置\narrow"
+#string STR_PICKER_USB_DISK          #language zh-Hans "\wide把板子的存储连接到电脑（\narrowUSB\wide）\narrow"
+#string STR_PICKER_USB_DISK_SHORT    #language zh-Hans "\wide把存储连接到电脑\narrow"
+#string STR_USB_DISK_HINT      #language zh-Hans "F3\wide：把板子的存储连接到电脑（\narrowUSB\wide）\narrow"
 #string STR_PICKER_NO_GPU            #language zh-Hans "\wide不使用显卡驱动，仅一次\narrow"
 #string STR_PICKER_NO_GPU_SHORT      #language zh-Hans "\wide不使用显卡驱动\narrow"
 #string STR_PICKER_SD_CARD     #language zh-Hans "SD \wide卡\narrow"

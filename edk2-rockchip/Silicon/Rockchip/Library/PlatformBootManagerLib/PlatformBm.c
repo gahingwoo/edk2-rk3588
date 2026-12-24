@@ -1849,6 +1849,8 @@ PlatformBootManagerAfterConsole (
 
   FirmwareVerLength = StrLen (PcdGetPtr (PcdFirmwareVersionString));
 
+  PlatformUsbDiskWatchKey ();
+
   //
   // Show the splash screen.
   //
@@ -2118,9 +2120,12 @@ PlatformBmUpdateProgress (
   return EFI_SUCCESS;
 }
 
+STATIC BOOLEAN  mNoticeDrawn;
+
 /**
-  PlatformPickerNotice () in one line above the boot prompt.  Drawn once:
-  the progress bar clears only its own lines.
+  PlatformPickerNotice () in one line above the boot prompt, or else the key
+  for USB disk mode where the firmware has it.  Drawn once: the progress bar
+  clears only its own lines.
 **/
 STATIC
 VOID
@@ -2128,10 +2133,9 @@ PlatformBmDrawNotice (
   VOID
   )
 {
-  STATIC BOOLEAN                       Done;
   EFI_GRAPHICS_OUTPUT_PROTOCOL         *GraphicsOutput;
   EFI_GRAPHICS_OUTPUT_BLT_PIXEL_UNION  Black;
-  EFI_GRAPHICS_OUTPUT_BLT_PIXEL_UNION  Yellow;
+  EFI_GRAPHICS_OUTPUT_BLT_PIXEL_UNION  Color;
   CHAR16                               *Text;
   UINTN                                Index;
   UINTN                                Width;
@@ -2139,12 +2143,18 @@ PlatformBmDrawNotice (
   UINT32                               SizeOfX;
   UINT32                               SizeOfY;
 
-  if (Done) {
+  if (mNoticeDrawn) {
     return;
   }
 
-  Done = TRUE;
-  Text = PlatformPickerNotice ();
+  mNoticeDrawn = TRUE;
+  Color.Raw    = 0x00FFFF00;
+  Text         = PlatformPickerNotice ();
+  if ((Text == NULL) && PlatformUsbDiskBuilt () && (PlatformBmStrings () != NULL)) {
+    Color.Raw = 0x00C0C0C0;
+    Text      = HiiGetString (PlatformBmStrings (), STRING_TOKEN (STR_USB_DISK_HINT), NULL);
+  }
+
   if (Text == NULL) {
     return;
   }
@@ -2164,13 +2174,12 @@ PlatformBmDrawNotice (
       }
     }
 
-    Black.Raw  = 0x00000000;
-    Yellow.Raw = 0x00FFFF00;
+    Black.Raw = 0x00000000;
     if (SizeOfY * 48 / 50 > 3 * EFI_GLYPH_HEIGHT) {
       PrintXY (
         (SizeOfX > Width) ? (SizeOfX - Width) / 2 : 0,
         SizeOfY * 48 / 50 - 2 * EFI_GLYPH_HEIGHT - 6,
-        &Yellow.Pixel,
+        &Color.Pixel,
         &Black.Pixel,
         L"%s",
         Text
@@ -2199,6 +2208,11 @@ PlatformBootManagerWaitCallback (
   EFI_STATUS                           Status;
 
   Timeout = PcdGet16 (PcdPlatformBootTimeOut);
+
+  if (PlatformUsbDiskKey ()) {
+    BootLogoEnableLogo ();
+    mNoticeDrawn = FALSE;
+  }
 
   Black.Raw = 0x00000000;
   White.Raw = 0x00FFFFFF;

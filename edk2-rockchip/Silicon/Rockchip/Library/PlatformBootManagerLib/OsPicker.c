@@ -14,7 +14,11 @@
  *  stored by an older firmware, turns it off.
  *
  *  After the systems and a gap come the other entries: the default Windows
- *  without its graphics driver (below), "Setup", which opens the front page.
+ *  without its graphics driver (below), "Setup", which opens the front page,
+ *  and in a firmware with USB disk mode "Connect this board's disks to a
+ *  computer (USB)", also on F3 (UsbDiskAuto.c): it opens that mode's pages,
+ *  and the list is back when they are left.  It is never the default, and
+ *  the countdown never starts it.
  *
  *  How it looks, and the keys, touches and clicks, are SystemListLib's
  *  (edk2-extras): on a screen glyphs of a size that suits it and the boot
@@ -156,6 +160,8 @@ typedef enum {
   PickerStartingDefault, // the same without a long name
   PickerGoingOn,         // %u the seconds
   PickerSetup,
+  PickerUsbDisk,
+  PickerUsbDiskShort,    // on a narrow screen
   PickerNoGpu,           // behind the name of a Windows
   PickerNoGpuShort,
   PickerGone,            // %s the system
@@ -172,6 +178,8 @@ STATIC CONST EFI_STRING_ID  mTextIds[PickerTextCount] = {
   STRING_TOKEN (STR_PICKER_STARTING_DEFAULT),
   STRING_TOKEN (STR_PICKER_GOING_ON),
   STRING_TOKEN (STR_PICKER_SETUP),
+  STRING_TOKEN (STR_PICKER_USB_DISK),
+  STRING_TOKEN (STR_PICKER_USB_DISK_SHORT),
   STRING_TOKEN (STR_PICKER_NO_GPU),
   STRING_TOKEN (STR_PICKER_NO_GPU_SHORT),
   STRING_TOKEN (STR_PICKER_GONE),
@@ -187,6 +195,8 @@ STATIC CONST CHAR16  *mEnglish[PickerTextCount] = {
   L"The default starts in %u s",
   L"Setup opens in %u s",
   L"Setup",
+  L"Connect this board's disks to a computer (USB)",
+  L"Connect disks to a computer",
   L"no graphics driver, once",
   L"no graphics driver",
   L"%s cannot start: it is not on any connected drive.",
@@ -1097,6 +1107,8 @@ PickerShow (
   BOOLEAN                       FirstIsHere;
   BOOLEAN                       Failed;
 
+  PlatformUsbDiskKey ();                      // typed before there was a list
+
   Timeout = PickerTimeout ();
   if ((Timeout == 0) || (gST->ConIn == NULL) || (gST->ConOut == NULL)) {
     DEBUG ((DEBUG_INFO, "PlatformPickOs: off\n"));
@@ -1211,6 +1223,11 @@ PickerShow (
   }
 
   PickerAddEntry (&Entries, PickerText (PickerSetup), PickerDoSetup);
+  if (PlatformUsbDiskBuilt ()) {
+    Item            = PickerAddEntry (&Entries, PickerText (PickerUsbDisk), PickerDoUsbDisk);
+    Item->ShortName = PickerText (PickerUsbDiskShort);
+  }
+
   Entries.Items[Index].NewGroup = TRUE;
 
   UnicodeSPrint (BoardName, sizeof (BoardName), L"%a", (CHAR8 *)PcdGetPtr (PcdPlatformName));
@@ -1322,6 +1339,12 @@ PickerShow (
             Leave = TRUE;
             break;
           default:
+            for (Index = 0; (Key.ScanCode == SCAN_F3) && (Index < Entries.Count); Index++) {
+              if (Entries.Action[Index] == PickerDoUsbDisk) {
+                Start = Index;
+              }
+            }
+
             break;
         }
 
@@ -1330,6 +1353,18 @@ PickerShow (
       default:
         Leave = TRUE;
         break;
+    }
+
+    if ((Start != PICKER_NO_DEFAULT) && (Entries.Action[Start] == PickerDoUsbDisk)) {
+      //
+      // Back from the pages: the list as it was, and the countdown stays
+      // off.
+      //
+      DEBUG ((DEBUG_INFO, "PlatformPickOs: USB disk mode\n"));
+      PlatformUsbDiskOpen ();
+      SystemListRefresh (View);
+      Choice = Start;
+      Start  = PICKER_NO_DEFAULT;
     }
   }
 
