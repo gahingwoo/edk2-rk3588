@@ -141,9 +141,14 @@ Device (GPI4)
   }
 }//GPIO4
 
+// The pin controller (IOC). No Windows driver programs it: the firmware sets
+// every pin a Windows driver relies on. The _HID is its own, so that an INF can
+// name it (woa-rockchip drivers/null); the generic PRP0001 fits every device
+// with a "compatible". PRP0001 stays as the _CID, by which Linux binds it.
 Device (PINC)
 {
-  Name (_HID, "PRP0001")
+  Name (_HID, "RKCP3005")
+  Name (_CID, "PRP0001")
   Name (_UID, 0x4)
   Name (_DSD, Package () {
     ToUUID("daffd814-6eba-4d8c-8a91-bc9bbf4aa301"),
