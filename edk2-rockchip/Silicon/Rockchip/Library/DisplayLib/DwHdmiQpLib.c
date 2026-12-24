@@ -195,6 +195,28 @@ DwHdmiReadHpd (
   }
 }
 
+/**
+  Log the hot-plug words.  SOC_STATUS1 counts the changes of the lines too
+  (bits 15:13 HDMI0, 23:21 HDMI1), so a line that dropped before it was read
+  can be told from one that never did.
+**/
+STATIC
+VOID
+DwHdmiLogHpd (
+  IN struct DwHdmiQpDevice  *Hdmi,
+  IN CONST CHAR8            *When
+  )
+{
+  DEBUG ((
+    DEBUG_INFO,
+    "HDMI%u: hot-plug at %a: SOC_STATUS1 %08x SOC_CON2 %08x\n",
+    Hdmi->Id,
+    When,
+    MmioRead32 (RK3588_SYS_GRF_BASE + RK3588_GRF_SOC_STATUS1),
+    MmioRead32 (RK3588_SYS_GRF_BASE + RK3588_GRF_SOC_CON2)
+    ));
+}
+
 STATIC
 EFI_STATUS
 DwHdmiI2cRead (
@@ -658,6 +680,7 @@ DwHdmiQpConnectorPreInit (
   DwHdmiQpSetIomux (Hdmi);
   DwHdmiI2cInit (Hdmi);
 
+  DwHdmiLogHpd (Hdmi, "PreInit");
   Hdmi->SinkSeen = DwHdmiReadHpd (Hdmi);
 
   return EFI_SUCCESS;
@@ -1162,6 +1185,8 @@ DwHdmiQpConnectorDetect (
   UINT32                 Sink;
 
   Hdmi = DW_HDMI_QP_FROM_CONNECTOR_PROTOCOL (This);
+
+  DwHdmiLogHpd (Hdmi, "Detect");
 
   Ops.Level   = HpdLevel;
   Ops.Wait    = HpdWait;
