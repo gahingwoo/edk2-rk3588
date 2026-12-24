@@ -42,6 +42,7 @@
   UefiRuntimeServicesTableLib
 
 [Guids]
+  gRockchipArmbianOnceFileGuid
   gEfiFileInfoGuid
 
 [Protocols]

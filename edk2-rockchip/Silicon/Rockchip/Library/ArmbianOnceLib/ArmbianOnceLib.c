@@ -298,14 +298,14 @@ ArmbianOnceClassifyFitOnDisk (
   return Kind;
 }
 
+STATIC
 BOOLEAN
-EFIAPI
-ArmbianOnceSplTakesRequests (
-  IN ARMBIAN_ONCE_DISK  *Disk
+SplHasTag (
+  IN ARMBIAN_ONCE_DISK  *Disk,
+  IN CONST CHAR8        *Tag
   )
 {
-  CONST CHAR8  *Tag    = ARMBIAN_ONCE_SPL_TAG;
-  UINTN        TagSize = AsciiStrLen (ARMBIAN_ONCE_SPL_TAG);
+  UINTN        TagSize = AsciiStrLen (Tag);
   UINTN        Size    = ARMBIAN_ONCE_IDB_BYTES;
   UINT8        *Buffer;
   UINTN        Index;
@@ -333,14 +333,13 @@ ArmbianOnceSplTakesRequests (
 #define SPI_IDB_OFFSET  0x8000
 #define SPI_IDB_SIZE    (0x60000 - SPI_IDB_OFFSET)
 
+STATIC
 BOOLEAN
-EFIAPI
-ArmbianOnceSpiSplTakesRequests (
-  VOID
+SpiSplHasTag (
+  IN CONST CHAR8  *Tag
   )
 {
-  CONST CHAR8             *Tag    = ARMBIAN_ONCE_SPL_TAG;
-  UINTN                   TagSize = AsciiStrLen (ARMBIAN_ONCE_SPL_TAG);
+  UINTN                   TagSize = AsciiStrLen (Tag);
   UNI_NOR_FLASH_PROTOCOL  *Nor;
   UINT8                   *Buffer;
   UINTN                   Index;
@@ -363,6 +362,40 @@ ArmbianOnceSpiSplTakesRequests (
 
   FreePool (Buffer);
   return Found;
+}
+
+BOOLEAN
+EFIAPI
+ArmbianOnceSplTakesRequests (
+  IN ARMBIAN_ONCE_DISK  *Disk
+  )
+{
+  return SplHasTag (Disk, ARMBIAN_ONCE_SPL_TAG);
+}
+
+BOOLEAN
+EFIAPI
+ArmbianOnceSpiSplTakesRequests (
+  VOID
+  )
+{
+  return SpiSplHasTag (ARMBIAN_ONCE_SPL_TAG);
+}
+
+BOOLEAN
+EFIAPI
+ArmbianOnceSplTakesDrive (
+  VOID
+  )
+{
+  ARMBIAN_ONCE_DISK  Emmc;
+
+  if (FixedPcdGetBool (PcdArmbianOnceRequestOnSd)) {
+    return SpiSplHasTag (ARMBIAN_ONCE_SPL_DRIVE_TAG);
+  }
+
+  return (BOOLEAN)(  ArmbianOnceFindMmcDisk (FixedPcdGet32 (PcdDwcSdhciBaseAddress), &Emmc)
+                  && SplHasTag (&Emmc, ARMBIAN_ONCE_SPL_DRIVE_TAG));
 }
 
 BOOLEAN

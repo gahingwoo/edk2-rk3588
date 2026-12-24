@@ -254,6 +254,7 @@ typedef struct {
   EFI_BOOT_MANAGER_LOAD_OPTION    *Option;    // in the Options array
   CONST CHAR16                    *Name;      // PlatformListSystems
   BOOLEAN                         NoGpu;      // hide the GPU from it
+  UINT8                           Drive;      // for PlatformArmbianGoTo ()
 } PICKER_SYSTEM;
 
 #define PICKER_LINE_SIZE    256 // CHAR16s, markers and padding included
@@ -678,6 +679,7 @@ PickerAddInstallers (
     Systems[SystemCount + Added].Option = &Installers[Added];
     Systems[SystemCount + Added].Name   = Installers[Added].Description;
     Systems[SystemCount + Added].NoGpu  = FALSE;
+    Systems[SystemCount + Added].Drive  = 0;
     Added++;
   }
 
@@ -1609,6 +1611,49 @@ PickerTouchCell (
 }
 
 /**
+  The systems on other drives "Armbian (U-Boot)" can start, as entries after
+  the systems.  They are the same boot option, told which drive.
+
+  @return  How many were added to Systems, which has Max places in all.
+**/
+STATIC
+UINTN
+PickerAddArmbians (
+  IN OUT PICKER_SYSTEM  *Systems,
+  IN     UINTN          SystemCount,
+  IN     UINTN          Max
+  )
+{
+  UINTN         Armbian;
+  UINTN         Next;
+  UINTN         Added;
+  CONST CHAR16  *Name;
+  CONST CHAR16  *Detail;
+  UINT8         Drive;
+
+  for (Armbian = 0; (Armbian < SystemCount) && !PlatformIsArmbianOnceOption (Systems[Armbian].Option); Armbian++) {
+  }
+
+  if (Armbian == SystemCount) {
+    return 0;
+  }
+
+  Next = 0;
+  for (Added = 0; SystemCount + Added < Max; Added++) {
+    Name = PlatformArmbianOther (&Next, PickerHasScreen () ? NULL : "en-US", &Detail, &Drive);
+    if (Name == NULL) {
+      break;
+    }
+
+    Systems[SystemCount + Added]       = Systems[Armbian];
+    Systems[SystemCount + Added].Name  = Name;
+    Systems[SystemCount + Added].Drive = Drive;
+  }
+
+  return Added;
+}
+
+/**
   The Windows to offer once more, without the graphics driver: Default when
   it is a Windows, else the first one listed.
 
@@ -1780,8 +1825,10 @@ PickerShow (
     Systems[Index].Option = &Options[Found[Index].Option];
     Systems[Index].Name   = Found[Index].Name;
     Systems[Index].NoGpu  = FALSE;
+    Systems[Index].Drive  = 0;
   }
 
+  SystemCount   += PickerAddArmbians (Systems, SystemCount, PICKER_MAX_SYSTEMS);
   InstallerCount = PickerAddInstallers (Systems, SystemCount, PICKER_MAX_SYSTEMS, Installers);
   SystemCount   += InstallerCount;
   ItemCount      = SystemCount + PICKER_ACTIONS;
@@ -1834,6 +1881,7 @@ PickerShow (
     Systems[SystemCount].Option = Systems[NoGpu].Option;
     Systems[SystemCount].Name   = NoGpuName;      // once the texts are read
     Systems[SystemCount].NoGpu  = TRUE;
+    Systems[SystemCount].Drive  = 0;
     SystemCount++;
     ItemCount++;
   }
@@ -2133,6 +2181,10 @@ PickerShow (
 
   if (Systems[Start].NoGpu) {
     PcdSetBoolS (PcdAcpiGpuHideOnce, TRUE);
+  }
+
+  if (PlatformIsArmbianOnceOption (Systems[Start].Option)) {
+    PlatformArmbianGoTo (Systems[Start].Drive);
   }
 
   EfiBootManagerBoot (Systems[Start].Option);
