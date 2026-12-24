@@ -52,7 +52,7 @@ done
 
 SPL="$WORK/build/spl/u-boot-spl.bin"
 echo " => u-boot-spl.bin: $(stat -c%s "$SPL") bytes, $(grep '^CONFIG_SPL_MAX_SIZE' "$WORK/build/.config")"
-for tag in ArmbianOnce/1 RecoveryKey/1; do
+for tag in ArmbianOnce/1 RecoveryKey/1 FitFallback/1; do
     grep -qa "$tag" "$SPL" || { echo "no $tag in the SPL" >&2; exit 1; }
 done
 for sym in rockchip_spl_dnl_key longjmp; do

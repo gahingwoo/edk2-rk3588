@@ -286,6 +286,19 @@ function _pack_image() {
     fi
 
     #
+    # A second FIT header (FIT_SECOND in configs/<device>.conf), for an SPL
+    # that loads a second copy of the firmware when the first FIT does not
+    # load.  Only the header: an updater writes the copy of the images
+    # before it rewrites the first FIT, so that a power cut leaves one of
+    # the two whole.  The image grows to the end of that header; the dd of
+    # the FIT above cut it off at the FIT's end.
+    #
+    if [ -n "${FIT_SECOND}" ]; then
+        python3 ${ROOTDIR}/misc/fit-second.py make ${WORKSPACE}/RK3588_NOR_FLASH.img --fit 2048 ${FIT_SECOND} \
+            || _error "no second FIT header in the image"
+    fi
+
+    #
     # The card that tells an installer on a PC that this firmware can show
     # the storage as a USB disk on request (edk2-extras
     # docs/USB-DISK-AUTO.md).
@@ -322,6 +335,7 @@ function _build(){
     # Grab platform parameters
     #
     IDBLOADER=""
+    FIT_SECOND=""
     if [ -f "configs/${DEVICE}.conf" ]
     then source "configs/${DEVICE}.conf"
     else _error "Device configuration not found"
