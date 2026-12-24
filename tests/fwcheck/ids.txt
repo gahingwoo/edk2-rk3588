@@ -9,11 +9,11 @@
 #
 ACPI0007  inbox: processor
 ACPI0010  inbox: processor container
-AMZN0001  none: PCIe root port registers
+AMZN0001  woa rk3576-null: PCIe root port registers, named only
 ARMH0330  woa pl330dma
 ESSX8316  none: ES8316 codec
 ESSX8388  woa wp-es8323
-HISI0031  none: debug UART
+HISI0031  woa rk3576-null: debug UART, named only
 PNP0A08   inbox: PCIe root complex (pci.sys)
 PNP0C02   inbox: reserved registers, no driver needed
 PNP0C0B   inbox: fan
@@ -33,6 +33,7 @@ RKCP1ED0  woa rkled
 RKCP3001  woa rk3xi2c
 RKCP3002  woa rk3xgpio
 RKCP3003  woa wp-rk3xi2sbus
+RKCP3005  woa rk3576-null: pin controller, named only
 RKCP3588  woa rknpu
 RKCP6543  woa dwc_eqos
 RKCP7410  woa maliwddm
