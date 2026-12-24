@@ -305,7 +305,8 @@ function _pack_image() {
     if ! grep -qi "7996aeaa-3617-45cc-9767-1bd82fc91f74" "${FV_MAP}"; then
         ! ${USB_DISK} || _error "--usb-disk, but UsbDiskModeDxe is not in the image"
         echo " => USB disk mode: not in the image"
-    elif grep -q 'PcdUsbDiskProductId|0x0001' "${ROOTDIR}/edk2-rockchip/Silicon/Rockchip/Rockchip.dsc.inc"; then
+    elif ! grep -q '^  gExtrasPkgTokenSpaceGuid.PcdUsbDiskVendorId|' "${ROOTDIR}/edk2-rockchip/Silicon/Rockchip/Rockchip.dsc.inc" ||
+         ! grep '^  gExtrasPkgTokenSpaceGuid.PcdUsbDiskProductId|' "${ROOTDIR}/edk2-rockchip/Silicon/Rockchip/Rockchip.dsc.inc" | grep -qv '|0x0001'; then
         echo " => NOT FOR A RELEASE: USB disk mode has the test USB ID 1209:0001" >&2
         [ -z "${REFUSE_TEST_USB_ID}" ] || _error "a release must not have the test USB ID"
     else

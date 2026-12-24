@@ -106,7 +106,7 @@
   # eMMC, an NVMe drive or an SD card to a PC as a USB disk
   # (RK3588/Drivers/UsbDpPhyDxe/USB-DISK-MODE.md).  Only a board with a
   # UsbcPortLib gets the menu; build.sh --extras --usb-disk turns it on.
-  # Off in releases until it has a USB ID of its own (PcdUsbDiskProductId).
+  # Off in releases until the whole of it was tried on the board.
   #
 !ifndef USB_DISK_ENABLE
   DEFINE USB_DISK_ENABLE                = FALSE
@@ -468,11 +468,16 @@ FspiLib|Silicon/Rockchip/Library/FspiLib/FspiLib.inf
 !if $(USB_DISK_ENABLE) == TRUE
   gRockchipTokenSpaceGuid.PcdUsbDiskMode|TRUE
   #
-  # TEST USB ID, NOT FOR A RELEASE: 1209:0001 belongs to nobody. 1209:ED2D is
-  # asked for in https://github.com/pidcodes/pidcodes.github.com/pull/1490;
-  # when that is merged, put 0xED2D here. A release build stops on 0x0001.
+  # The Linux Foundation's USB ID for a multifunction gadget, as in
+  # edk2-rk3576, with our own strings. It is not ours: it is replaced when
+  # there is a number of our own, 1209:ED2D, asked for in
+  # https://github.com/pidcodes/pidcodes.github.com/pull/1490, or one from a
+  # board's maker. A PC program must not go by the ID alone (edk2-extras
+  # docs/USB-DISK-AUTO.md). Without these two lines it is the test ID
+  # 1209:0001, which build.sh keeps out of a release.
   #
-  gExtrasPkgTokenSpaceGuid.PcdUsbDiskProductId|0x0001
+  gExtrasPkgTokenSpaceGuid.PcdUsbDiskVendorId|0x1d6b
+  gExtrasPkgTokenSpaceGuid.PcdUsbDiskProductId|0x0104
 !endif
 !if $(DEBUG_REPORT_ENABLE) == TRUE
   gExtrasPkgTokenSpaceGuid.PcdDebugReportTitle|"edk2-rk3588 debug report"
