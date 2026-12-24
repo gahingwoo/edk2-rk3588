@@ -73,6 +73,7 @@
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString
   gEfiMdePkgTokenSpaceGuid.PcdDefaultTerminalType
   gRockchipTokenSpaceGuid.PcdOsPickerTimeoutDefault
+  gRK3588TokenSpaceGuid.PcdAcpiGpuSupported
 
 [Pcd]
   gEfiMdePkgTokenSpaceGuid.PcdPlatformBootTimeOut
@@ -83,6 +84,9 @@
   gEfiMdeModulePkgTokenSpaceGuid.PcdBootDiscoveryPolicy
   gRockchipTokenSpaceGuid.PcdDefaultBootOs
   gRockchipTokenSpaceGuid.PcdOsPickerTimeout
+  gRK3588TokenSpaceGuid.PcdAcpiGpu
+  gRK3588TokenSpaceGuid.PcdAcpiGpuHideOnce
+  gRK3588TokenSpaceGuid.PcdConfigTableMode
 
 [Guids]
   gEfiGlobalVariableGuid

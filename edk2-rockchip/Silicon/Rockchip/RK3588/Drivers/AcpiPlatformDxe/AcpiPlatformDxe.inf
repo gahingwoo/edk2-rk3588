@@ -60,6 +60,7 @@
   gRK3588TokenSpaceGuid.PcdConfigTableMode
   gRK3588TokenSpaceGuid.PcdAcpiFanControl
   gRK3588TokenSpaceGuid.PcdAcpiGpu
+  gRK3588TokenSpaceGuid.PcdAcpiGpuHideOnce
   gRK3588TokenSpaceGuid.PcdAcpiNpu
   gRK3588TokenSpaceGuid.PcdAcpiVdec
   gRK3588TokenSpaceGuid.PcdAcpiEmmcHs200

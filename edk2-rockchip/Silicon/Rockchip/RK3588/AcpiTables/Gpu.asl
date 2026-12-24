@@ -3,7 +3,7 @@
  *  Secondary System Description Table (SSDT): the Mali-G610 (Valhall CSF)
  *  GPU, \_SB.GPU0, for the Windows driver in wddm-mali.
  *
- *  Installed only when "GPU for Windows (experimental)" is enabled in setup
+ *  Installed only when "Windows graphics driver" is enabled in setup
  *  (PcdAcpiGpu) on a board that sets PcdAcpiGpuSupported: AcpiPlatformDxe
  *  skips any SSDT with OEM table ID "RKGPU" otherwise.
  *

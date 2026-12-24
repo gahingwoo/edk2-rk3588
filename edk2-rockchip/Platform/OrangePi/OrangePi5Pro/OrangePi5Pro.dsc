@@ -117,7 +117,7 @@
 
 
   #
-  # GPU for Windows (wddm-mali): "GPU for Windows (experimental)", on by
+  # GPU for Windows (wddm-mali): "Windows graphics driver", on by
   # default here
   #
   gRK3588TokenSpaceGuid.PcdAcpiGpuDefault|1

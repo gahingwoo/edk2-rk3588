@@ -61,6 +61,11 @@
  *  back (an error, or an application that returns), the boot manager goes
  *  on as it would have without the picker.
  *
+ *  Under the systems, when one of them is a Windows and "Windows graphics
+ *  driver" is on: that Windows (the default, else the first one) "no
+ *  graphics driver (once)".  It hides the GPU from Windows for this start
+ *  only (PcdAcpiGpuHideOnce), for a graphics driver that hangs Windows.
+ *
  *  Not shown when BootNext is set (an OS's "restart to", or a tool that
  *  boots something once), when OsIndications asks for setup, or when a
  *  setup or boot hotkey was typed before it appeared.
@@ -122,6 +127,8 @@
 #include <Protocol/SimpleFileSystem.h>
 #include <Protocol/SimpleTextIn.h>
 #include <Protocol/SimpleTextOut.h>
+
+#include <VarStoreData.h>
 
 #include "LogoLayout.h"
 #include "PlatformBm.h"
@@ -239,6 +246,7 @@ typedef struct {
 typedef struct {
   EFI_BOOT_MANAGER_LOAD_OPTION    *Option;    // in the Options array
   CONST CHAR16                    *Name;      // PlatformListSystems
+  BOOLEAN                         NoGpu;      // hide the GPU from it
 } PICKER_SYSTEM;
 
 #define PICKER_LINE_SIZE    256 // CHAR16s, markers and padding included
@@ -259,6 +267,7 @@ typedef enum {
   PickerGoingOn,      // %u the seconds
   PickerContinue,
   PickerSetup,
+  PickerNoGpu,        // %s the system
   PickerTextCount
 } PICKER_TEXT;
 
@@ -273,6 +282,7 @@ STATIC CONST EFI_STRING_ID  mTextIds[PickerTextCount] = {
   STRING_TOKEN (STR_PICKER_GOING_ON),
   STRING_TOKEN (STR_PICKER_CONTINUE),
   STRING_TOKEN (STR_PICKER_SETUP),
+  STRING_TOKEN (STR_PICKER_NO_GPU),
 };
 
 STATIC CONST CHAR16  *mEnglish[PickerTextCount] = {
@@ -286,6 +296,7 @@ STATIC CONST CHAR16  *mEnglish[PickerTextCount] = {
   L"Going on to the boot menu in %u s.",
   L"Continue normal boot",
   L"Enter Setup",
+  L"%s, no graphics driver (once)",
 };
 
 STATIC CHAR16  *mText[PickerTextCount];
@@ -650,6 +661,7 @@ PickerAddInstallers (
 
     Systems[SystemCount + Added].Option = &Installers[Added];
     Systems[SystemCount + Added].Name   = Installers[Added].Description;
+    Systems[SystemCount + Added].NoGpu  = FALSE;
     Added++;
   }
 
@@ -1578,6 +1590,42 @@ PickerTouchCell (
   return (*CellColumn < Columns) && (*CellRow < Rows);
 }
 
+/**
+  The Windows to offer once more, without the graphics driver: Default when
+  it is a Windows, else the first one listed.
+
+  @return  Its place in Systems, or PICKER_NO_DEFAULT: there is none, or
+           Windows does not get the GPU anyway.
+**/
+STATIC
+UINTN
+PickerNoGpuSystem (
+  IN PICKER_SYSTEM  *Systems,
+  IN UINTN          SystemCount,
+  IN UINTN          Default
+  )
+{
+  UINTN  Index;
+
+  if (  !FixedPcdGetBool (PcdAcpiGpuSupported) || (PcdGet8 (PcdAcpiGpu) != ACPI_GPU_ON)
+     || ((PcdGet32 (PcdConfigTableMode) & CONFIG_TABLE_MODE_ACPI) == 0))
+  {
+    return PICKER_NO_DEFAULT;
+  }
+
+  if ((Default != PICKER_NO_DEFAULT) && PlatformIsWindowsOption (Systems[Default].Option)) {
+    return Default;
+  }
+
+  for (Index = 0; Index < SystemCount; Index++) {
+    if (PlatformIsWindowsOption (Systems[Index].Option)) {
+      return Index;
+    }
+  }
+
+  return PICKER_NO_DEFAULT;
+}
+
 VOID
 PlatformPickOs (
   VOID
@@ -1595,6 +1643,9 @@ PlatformPickOs (
   CONST CHAR16                     *SetupKind;
   UINTN                            SystemCount;
   UINTN                            ItemCount;
+  UINTN                            Listed;
+  UINTN                            NoGpu;
+  CHAR16                           NoGpuName[PICKER_LINE_SIZE];
   EFI_BOOT_MANAGER_LOAD_OPTION     BootManagerMenu;
   UINTN                            First;
   UINTN                            Default;
@@ -1651,6 +1702,7 @@ PlatformPickOs (
   for (Index = 0; Index < SystemCount; Index++) {
     Systems[Index].Option = &Options[Found[Index].Option];
     Systems[Index].Name   = Found[Index].Name;
+    Systems[Index].NoGpu  = FALSE;
   }
 
   InstallerCount = PickerAddInstallers (Systems, SystemCount, PICKER_MAX_SYSTEMS, Installers);
@@ -1688,6 +1740,16 @@ PlatformPickOs (
       Default = Index;
       break;
     }
+  }
+
+  Listed = SystemCount;
+  NoGpu  = (SystemCount < PICKER_MAX_SYSTEMS) ? PickerNoGpuSystem (Systems, SystemCount, Default) : PICKER_NO_DEFAULT;
+  if (NoGpu != PICKER_NO_DEFAULT) {
+    Systems[SystemCount].Option = Systems[NoGpu].Option;
+    Systems[SystemCount].Name   = NoGpuName;      // once the texts are read
+    Systems[SystemCount].NoGpu  = TRUE;
+    SystemCount++;
+    ItemCount++;
   }
 
   Out = gST->ConOut;
@@ -1738,6 +1800,10 @@ PlatformPickOs (
   Events[EventCount++] = Timer;
 
   PickerLoadTexts ();
+  if (NoGpu != PICKER_NO_DEFAULT) {
+    UnicodeSPrint (NoGpuName, sizeof (NoGpuName), PickerText (PickerNoGpu), Systems[NoGpu].Name);
+  }
+
   Out->EnableCursor (Out, FALSE);
   PickerClear ();
   Row = PickerDrawLogo (Rows, ListRows);
@@ -1747,7 +1813,7 @@ PlatformPickOs (
   Counting    = TRUE;
   Leave       = FALSE;
   Start       = PICKER_NO_DEFAULT;
-  DEBUG ((DEBUG_INFO, "%a: %u systems, default %d, %u s\n", __func__, (UINT32)SystemCount, (Default == PICKER_NO_DEFAULT) ? -1 : (INT32)Default, (UINT32)Timeout));
+  DEBUG ((DEBUG_INFO, "%a: %u systems, default %d, %u s\n", __func__, (UINT32)Listed, (Default == PICKER_NO_DEFAULT) ? -1 : (INT32)Default, (UINT32)Timeout));
 
   DrawnChoice   = MAX_UINTN;
   DrawnSeconds  = MAX_UINTN;
@@ -1963,7 +2029,16 @@ PlatformPickOs (
   // starts with.
   //
   BootLogoEnableLogo ();
+
+  if (Systems[Start].NoGpu) {
+    PcdSetBoolS (PcdAcpiGpuHideOnce, TRUE);
+  }
+
   EfiBootManagerBoot (Systems[Start].Option);
+  if (Systems[Start].NoGpu) {
+    PcdSetBoolS (PcdAcpiGpuHideOnce, FALSE);
+  }
+
   DEBUG ((DEBUG_INFO, "%a: Boot%04x came back: %r\n", __func__, (UINT32)Systems[Start].Option->OptionNumber, Systems[Start].Option->Status));
 
   PickerClear ();

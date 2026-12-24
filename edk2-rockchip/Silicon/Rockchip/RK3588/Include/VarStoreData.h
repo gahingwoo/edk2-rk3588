@@ -121,6 +121,15 @@ typedef struct {
 #define ACPI_FAN_MODE_OFF          4
 #define ACPI_FAN_MODE_MAX          ACPI_FAN_MODE_OFF
 
+//
+// "Windows graphics driver" (AcpiGpu, UINT8).  Off: the GPU is not powered
+// and its SSDT not installed.  ONCE is off for one start; it is set back to
+// on when a system starts.  The same values as the RK3576 tree.
+//
+#define ACPI_GPU_OFF   0
+#define ACPI_GPU_ON    1
+#define ACPI_GPU_ONCE  2
+
 #define USBDP_PHY_USB3_STATE_DISABLED  0
 #define USBDP_PHY_USB3_STATE_ENABLED   1
 typedef struct {
