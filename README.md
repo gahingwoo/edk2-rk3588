@@ -448,16 +448,20 @@ The firmware can only be built on Linux currently. For Windows use WSL.
 
 2. Clone the repository:
    ```bash
-   git clone https://github.com/edk2-porting/edk2-rk3588.git --recursive
+   git clone https://github.com/gahingwoo/edk2-rk3588.git
    cd edk2-rk3588
+   git submodule update --init --depth 1
+   git -C edk2 submodule update --init --depth 1
    ```
 
-3. Build UEFI (ROCK 5B for example, check [list of platform configs](https://github.com/edk2-porting/edk2-rk3588/tree/master/configs)):
+3. Build UEFI (ROCK 5B for example, check [list of platform configs](configs)):
    ```bash
    ./build.sh --device rock-5b --release Release # (or Debug)
    ```
 
 If you get build errors, it is very likely that you're still missing some dependencies. The list of packages above is not complete and depending on the distro you may need to install additional ones. In most cases, looking up the error messages on the internet will point you at the right packages.
+
+How to test a change, try it on a board and send it to us: [CONTRIBUTING](CONTRIBUTING.md) ([简体中文](CONTRIBUTING.zh-CN.md)).
 
 # Notes
 
