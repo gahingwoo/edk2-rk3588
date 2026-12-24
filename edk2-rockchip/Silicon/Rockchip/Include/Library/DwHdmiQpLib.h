@@ -930,6 +930,8 @@ struct DwHdmiQpDevice {
   UINT32                         OutputInterface;
   BOOLEAN                        ForceHpd;
   BOOLEAN                        SinkSeen;    /* the hot-plug line was high at PreInit */
+  BOOLEAN                        SinkPresent; /* Detect found a sink: DDC works with the line low too */
+  BOOLEAN                        DdcProbe;    /* only asking whether a sink answers: few tries */
   UINT8                          SignalingMode;
   struct DwHdmiQpI2c             I2c;
 

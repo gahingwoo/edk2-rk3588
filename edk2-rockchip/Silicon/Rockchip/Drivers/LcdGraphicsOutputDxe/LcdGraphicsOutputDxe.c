@@ -450,15 +450,14 @@ DetectDisplays (
 // often an EDID is read.
 //
 #define LATE_SINK_WAIT_MS  1000
-#define LATE_SINK_STEP_MS  20
+#define LATE_SINK_STEP_MS  200
 #define EDID_TRIES         3
 #define EDID_RETRY_MS      100
 
 /**
-  No connector had a sink.  Right after a reset the hot-plug line may only
-  come up a little later than it was looked at: a filter behind the pin, or a
-  monitor that saw the picture go.  Wait for the first HDMI connector that
-  has a sink, or NULL.
+  No connector had a sink.  A monitor may need a moment after a reset before
+  it answers at all.  Wait for the first HDMI connector that has a sink, or
+  NULL.
 **/
 STATIC
 DISPLAY_STATE *

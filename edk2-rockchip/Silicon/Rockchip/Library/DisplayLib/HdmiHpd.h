@@ -3,6 +3,11 @@
  *  Is there an HDMI sink, from a hot-plug line that may bounce, as plain C
  *  with no EDK2 header so that tests/display-policy-host can check it.
  *
+ *  A low line does not mean that there is no monitor: after a restart many
+ *  take it low for a while, up to seconds, because the picture went.  Their
+ *  EDID can be read all the same, since it is powered from our 5 V.  So a
+ *  monitor that answers on DDC is there, whatever the line says.
+ *
  *  A cable that is being plugged in, or a monitor that is waking up, raises
  *  the line, drops it and raises it again.  A sink seen once and gone at the
  *  second reading is waited for.  If it does not come back it is not there:
@@ -34,12 +39,14 @@
 typedef struct {
   int     (*Level)(void *Context);                  /* the line itself */
   void    (*Wait)(void *Context, unsigned int Ms);
+  int     (*Answers)(void *Context);                /* an EDID can be read; may be 0 */
   void    *Context;
 } HPD_OPS;
 
 #define HPD_ABSENT    0u
 #define HPD_PRESENT   1u
 #define HPD_RETURNED  2u   /* it was gone and came back */
+#define HPD_ANSWERS   3u   /* the line is low, but it answers on DDC */
 
 /*
  * Seen: the line was high at PreInit.
@@ -52,6 +59,10 @@ HpdDetect (const HPD_OPS *Ops, int Seen)
 
   if (Ops->Level (Ops->Context)) {
     return HPD_PRESENT;
+  }
+
+  if ((Ops->Answers != 0) && Ops->Answers (Ops->Context)) {
+    return HPD_ANSWERS;
   }
 
   if (!Seen) {

@@ -47,6 +47,7 @@ struct scene {
     const char   *name;
     struct line  hpd;                     /* HDMI0's; HDMI1 has no monitor */
     dsp_u32      edid_w, edid_h;          /* 0: the EDID cannot be read */
+    int          ddc;                     /* HDMI0 answers on DDC with the line low */
     int          dsi, dp;                 /* a screen, a DP monitor is there */
     int          slow_dp;                 /* its link cannot do 1920x1080 */
     int          no_force;                /* "Force Output" off */
@@ -62,17 +63,20 @@ static int level(void *c)
     const struct line *l = c;
     return (now >= l->on && now < l->off) || now >= l->again;
 }
+static int ddc;
+static int answers(void *c) { (void)c; now += 30; return ddc; }
 static void wait_ms(void *c, unsigned int ms) { (void)c; now += ms; }
 
 static struct result start(int board, const struct scene *s)
 {
     struct line hpd = s->hpd;
-    HPD_OPS ops = { level, wait_ms, &hpd };
+    HPD_OPS ops = { level, wait_ms, answers, &hpd };
     struct result r = { 0 };
     dsp_u32 kinds[4], kind, rotation, src, w = 0, h = 0;
     int kept[4], n = 0, i, seen;
 
     now = 0;
+    ddc = s->ddc;
     seen = level(&hpd);                   /* DwHdmiQpConnectorPreInit */
     now += 100;                           /* the other connectors, the panel's I2C */
 
@@ -98,7 +102,7 @@ static struct result start(int board, const struct scene *s)
         w = 800, h = 1280;
     else if (s->set_w)
         w = s->set_w, h = s->set_h;
-    else if ((r.port == H0 && level(&hpd)) || (r.port == P && s->dp))
+    else if ((r.port == H0 && (level(&hpd) || s->ddc)) || (r.port == P && s->dp))
         w = s->edid_w, h = s->edid_h;
 
     rotation = s->set_rotation ? s->set_rotation : (kind == DSP_DSI ? 270 : 0);
@@ -134,7 +138,7 @@ int main(void)
 
     for (b = 0; b < BOARDS - 1; b++) {        /* every board with HDMI */
         r = expect(b, SCENE(.name = "nothing", .hpd = NONE), H0, 1920, 1080, 0);
-        CHECK(r.ms == 100, "nothing: %u ms, no wait without a monitor", r.ms);
+        CHECK(r.ms <= 130, "nothing: %u ms, no wait without a monitor", r.ms);
         /* What stopped the board: 640x480 became 480x640. */
         expect(b, SCENE(.name = "nothing, turned", .hpd = NONE, .set_rotation = 90), H0, 1080, 1920, 0);
         expect(b, SCENE(.name = "nothing, 640x480 turned", .hpd = NONE, .set_w = 640, .set_h = 480, .set_rotation = 270), H0, 640, 480, 0);
@@ -144,10 +148,16 @@ int main(void)
         expect(b, SCENE(.name = "HDMI without EDID", .hpd = ALWAYS), H0, 1920, 1080, 1);
 
         r = expect(b, SCENE(.name = "high, then low for good", .hpd = { 0, 50, NEVER }, .edid_w = 2560, .edid_h = 1440), H0, 1920, 1080, 0);
-        CHECK(r.ms <= 2100, "high, then low: %u ms", r.ms);
+        CHECK(r.ms <= 2130, "high, then low: %u ms", r.ms);
         r = expect(b, SCENE(.name = "high, low, high", .hpd = { 0, 50, 600 }, .edid_w = 2560, .edid_h = 1440), H0, 2560, 1440, 1);
-        CHECK(r.ms <= 820, "high, low, high: %u ms", r.ms);
+        CHECK(r.ms <= 850, "high, low, high: %u ms", r.ms);
         expect(b, SCENE(.name = "back at the last moment", .hpd = { 0, 50, 2050 }, .edid_w = 2560, .edid_h = 1440), H0, 2560, 1440, 0);
+
+        /* A monitor with its line low after a restart: used at once, in its own mode. */
+        r = expect(b, SCENE(.name = "low, but answers", .hpd = NONE, .ddc = 1, .edid_w = 2560, .edid_h = 1440), H0, 2560, 1440, 1);
+        CHECK(r.ms <= 130, "answers on DDC: %u ms", r.ms);
+        r = expect(b, SCENE(.name = "gone low, but answers", .hpd = { 0, 50, NEVER }, .ddc = 1, .edid_w = 2560, .edid_h = 1440), H0, 2560, 1440, 1);
+        CHECK(r.ms <= 130, "gone low, answers on DDC: %u ms", r.ms);
 
         expect(b, SCENE(.name = "640x480 turned", .hpd = ALWAYS, .set_w = 640, .set_h = 480, .set_rotation = 90), H0, 640, 480, 1);
         expect(b, SCENE(.name = "800x600 turned", .hpd = ALWAYS, .set_w = 800, .set_h = 600, .set_rotation = 270), H0, 800, 600, 1);

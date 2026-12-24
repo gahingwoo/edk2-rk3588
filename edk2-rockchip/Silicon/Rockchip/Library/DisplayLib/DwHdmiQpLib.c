@@ -90,6 +90,8 @@
 #define SCDC_ADDR         0x54
 
 #define HDMI_EDID_BLOCK_RETRIES  4
+#define DDC_TRIES                50
+#define DDC_PROBE_TRIES          3
 
 /* DW-HDMI Controller >= 0x200a are at least compliant with SCDC version 1 */
 #define SCDC_MIN_SOURCE_VERSION  0x1
@@ -221,8 +223,8 @@ DwHdmiI2cRead (
   while (Length--) {
     DwHdmiQpRegMod (Hdmi, I2c->SlaveReg << 12, I2CM_ADDR, I2CM_INTERFACE_CONTROL0);
 
-    for (Retry = 50; Retry > 0;) {
-      if (!DwHdmiReadHpd (Hdmi)) {
+    for (Retry = Hdmi->DdcProbe ? DDC_PROBE_TRIES : DDC_TRIES; Retry > 0;) {
+      if (!Hdmi->SinkPresent && !DwHdmiReadHpd (Hdmi)) {
         DEBUG ((DEBUG_ERROR, "%a: Disconnected! Abort.\n", __func__));
         return EFI_DEVICE_ERROR;
       }
@@ -257,6 +259,7 @@ DwHdmiI2cRead (
         DwHdmiQpRegMod (Hdmi, 0, I2CM_WR_MASK, I2CM_INTERFACE_CONTROL0);
         Retry -= 10;
         Status = EFI_TIMEOUT;
+        MicroSecondDelay (1000);     /* the bus clear */
         continue;
       }
 
@@ -331,8 +334,8 @@ DwHdmiI2cWrite (
   }
 
   while (Length--) {
-    for (Retry = 50; Retry > 0;) {
-      if (!DwHdmiReadHpd (Hdmi)) {
+    for (Retry = Hdmi->DdcProbe ? DDC_PROBE_TRIES : DDC_TRIES; Retry > 0;) {
+      if (!Hdmi->SinkPresent && !DwHdmiReadHpd (Hdmi)) {
         DEBUG ((DEBUG_ERROR, "%a: Disconnected! Abort.\n", __func__));
         return EFI_DEVICE_ERROR;
       }
@@ -365,6 +368,7 @@ DwHdmiI2cWrite (
         DwHdmiQpRegMod (Hdmi, 0, I2CM_WR_MASK, I2CM_INTERFACE_CONTROL0);
         Retry -= 10;
         Status = EFI_TIMEOUT;
+        MicroSecondDelay (1000);     /* the bus clear */
         continue;
       }
 
@@ -530,10 +534,19 @@ DwHdmiI2cInit (
   OUT struct DwHdmiQpDevice  *Hdmi
   )
 {
-  /* Software reset */
-  DwHdmiQpRegWrite (Hdmi, 0x01, I2CM_CONTROL0);
+  /*
+   * 100 kHz from the 428.57 MHz reference clock, as Linux sets it, and not
+   * what an OS may have left.
+   */
+  DwHdmiQpRegWrite (Hdmi, 0x085c085c, I2CM_SM_SCL_CONFIG0);
+  DwHdmiQpRegMod (Hdmi, 0, I2CM_FM_EN | I2CM_WR_MASK, I2CM_INTERFACE_CONTROL0);
 
-  DwHdmiQpRegMod (Hdmi, 0, I2CM_FM_EN, I2CM_INTERFACE_CONTROL0);
+  /*
+   * Bus clear: nine clocks, for a sink that a restart in the middle of a
+   * read has left holding SDA.
+   */
+  DwHdmiQpRegWrite (Hdmi, 0x01, I2CM_CONTROL0);
+  MicroSecondDelay (1000);
 
   /* Clear DONE and ERROR interrupts */
   DwHdmiQpRegWrite (
@@ -694,7 +707,7 @@ DwHdmiQpConnectorGetEdid (
           BlockIndex,
           Status
           ));
-        return Status;
+        break;
       }
 
       Status = CheckEdidBlock (Buffer, BlockIndex);
@@ -706,8 +719,15 @@ DwHdmiQpConnectorGetEdid (
       break;
     }
 
-    if (Retry == 0) {
-      return Status;
+    if (EFI_ERROR (Status)) {
+      if (BlockIndex == 0) {
+        return Status;
+      }
+
+      /* The first block has the monitor's own mode: go on without the rest. */
+      DEBUG ((DEBUG_WARN, "%a: EDID block %u left out\n", __func__, BlockIndex));
+      ((EDID_BASE *)ConnectorState->Edid)->ExtensionFlag = (UINT8)(BlockIndex - 1);
+      break;
     }
 
     if (BlockIndex == 0) {
@@ -1096,6 +1116,33 @@ HpdWait (
 }
 
 /**
+  Does a monitor answer on DDC, the hot-plug line being low?  The start of an
+  EDID is asked for, so that a line stuck low is not taken for an answer.
+  About 30 ms when nobody does.
+**/
+STATIC
+INT32
+DdcAnswers (
+  IN VOID  *Context
+  )
+{
+  STATIC CONST UINT8     Start[] = { 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00 };
+  struct DwHdmiQpDevice  *Hdmi   = Context;
+  UINT8                  Header[sizeof (Start)];
+  BOOLEAN                Present = Hdmi->SinkPresent;
+  EFI_STATUS             Status;
+
+  DwHdmiI2cInit (Hdmi);
+  Hdmi->SinkPresent = TRUE;
+  Hdmi->DdcProbe    = TRUE;
+  Status            = DwHdmiReadEdidBlock (Hdmi, 0, Header, sizeof (Header));
+  Hdmi->DdcProbe    = FALSE;
+  Hdmi->SinkPresent = Present;
+
+  return (!EFI_ERROR (Status) && (CompareMem (Header, Start, sizeof (Start)) == 0)) ? 1 : 0;
+}
+
+/**
   Is a sink there?  One that answered in PreInit may have gone since: a cable
   being plugged in, a monitor waking up (HdmiHpd.h).
 **/
@@ -1113,8 +1160,11 @@ DwHdmiQpConnectorDetect (
 
   Ops.Level   = HpdLevel;
   Ops.Wait    = HpdWait;
+  Ops.Answers = DdcAnswers;
   Ops.Context = Hdmi;
   Sink        = HpdDetect (&Ops, Hdmi->SinkSeen);
+
+  Hdmi->SinkPresent = (BOOLEAN)(Sink != HPD_ABSENT);
   if (Sink == HPD_ABSENT) {
     Hdmi->SinkSeen = FALSE;    // waited for once; asked again, only the line counts
   }
@@ -1125,6 +1175,7 @@ DwHdmiQpConnectorDetect (
     __func__,
     Hdmi->Id,
     (Sink == HPD_ABSENT) ? "no sink" :
+    (Sink == HPD_ANSWERS) ? "sink present, it answers on DDC with the hot-plug line low" :
     (Sink == HPD_RETURNED) ? "sink present, it was gone for a moment" : "sink present"
     ));
   return (Sink == HPD_ABSENT) ? EFI_NOT_FOUND : EFI_SUCCESS;
