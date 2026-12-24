@@ -1,0 +1,94 @@
+From a222af6f7714c69ed43fec313793310064cd542d Mon Sep 17 00:00:00 2001
+From: gahingwoo <gahing@gahingwoo.com>
+Date: Thu, 24 Dec 2026 19:27:49 +1300
+Subject: [PATCH 1/2] fix(rk3588): do not read the GPU and NPU PVTPLL with the
+ domain off
+
+SCMI CLOCK_RATE_GET for the GPU or the NPU reads the PVTPLL status from
+the GRF of that unit when its clock comes from the PVTPLL. The GRF is in
+the unit's power domain, which belongs to the normal world. Linux lists
+all SCMI clocks when its driver starts, and by then it can have turned
+the GPU off: the read ends in an SError in EL3, and the system resets.
+
+Seen on a TaishanPi 4M whose UEFI firmware had set the GPU clock. Check
+the domain first. While it is off, a read returns the last rate that was
+set, and a new rate comes from a normal PLL instead of the PVTPLL.
+
+Signed-off-by: gahingwoo <gahing@gahingwoo.com>
+---
+ .../rockchip/rk3588/drivers/scmi/rk3588_clk.c | 33 +++++++++++++++++--
+ 1 file changed, 31 insertions(+), 2 deletions(-)
+
+diff --git a/plat/rockchip/rk3588/drivers/scmi/rk3588_clk.c b/plat/rockchip/rk3588/drivers/scmi/rk3588_clk.c
+index a46e3a09b..3c83496e8 100644
+--- a/plat/rockchip/rk3588/drivers/scmi/rk3588_clk.c
++++ b/plat/rockchip/rk3588/drivers/scmi/rk3588_clk.c
+@@ -924,11 +924,33 @@ static int clk_scmi_dsu_set_status(rk_scmi_clock_t *clock, bool status)
+ 	return 0;
+ }
+ 
++/*
++ * The PVTPLL registers of the GPU and the NPU are in their GRFs, which are
++ * in the power domains of the two. The normal world owns those domains and
++ * can ask for a rate while they are off, and a read then ends in an SError
++ * in EL3, which resets the system.
++ */
++#define PMU_BUS_IDLE_ST0	(PMU0_BASE + 0x8120)
++#define PMU_BISR_STATUS4	(PMU0_BASE + 0x8290)
++#define PD_GPU_ON		BIT(1)
++#define PD_GPU_IDLE		BIT(0)
++#define PD_NPUTOP_ON		BIT(2)
++#define PD_NPUTOP_IDLE		BIT(1)
++
++static bool clk_pd_is_on(uint32_t on, uint32_t idle)
++{
++	return ((mmio_read_32(PMU_BISR_STATUS4) & on) != 0U) &&
++	       ((mmio_read_32(PMU_BUS_IDLE_ST0) & idle) == 0U);
++}
++
+ static unsigned long clk_scmi_gpu_get_rate(rk_scmi_clock_t *clock)
+ {
+ 	int div, src;
+ 
+ 	if ((mmio_read_32(CRU_BASE + CRU_CLKSEL_CON(158)) & 0x4000) != 0) {
++		/* Off: the rate it was last set to. */
++		if (!clk_pd_is_on(PD_GPU_ON, PD_GPU_IDLE))
++			return sys_clk_info.gpu_rate;
+ 		udelay(2);
+ 		return (mmio_read_32(GPUGRF_BASE + RK3588_GPU_PVTPLL_STATUS) & 0x3FFF) * MHz;
+ 	} else {
+@@ -966,7 +988,9 @@ static int clk_gpu_set_rate(unsigned long rate, enum pll_type_sel type)
+ 	if (pvtpll == NULL)
+ 		return SCMI_INVALID_PARAMETERS;
+ 
+-	if (PVTPLL_NEED(type, pvtpll->length)) {
++	/* Off: a normal PLL, until the next rate is set with the power on. */
++	if (PVTPLL_NEED(type, pvtpll->length) &&
++	    clk_pd_is_on(PD_GPU_ON, PD_GPU_IDLE)) {
+ 		/* set clock gating interval */
+ 		mmio_write_32(GPUGRF_BASE + RK3588_GPU_PVTPLL_CON2,
+ 			      0x00040000);
+@@ -1028,6 +1052,9 @@ static unsigned long clk_scmi_npu_get_rate(rk_scmi_clock_t *clock)
+ 	int div, src;
+ 
+ 	if ((mmio_read_32(CRU_BASE + CRU_CLKSEL_CON(74)) & 0x1) != 0) {
++		/* Off: the rate it was last set to. */
++		if (!clk_pd_is_on(PD_NPUTOP_ON, PD_NPUTOP_IDLE))
++			return sys_clk_info.npu_rate;
+ 		udelay(2);
+ 		return (mmio_read_32(NPUGRF_BASE + RK3588_NPU_PVTPLL_STATUS) & 0x3FFF) * MHz;
+ 	} else {
+@@ -1066,7 +1093,9 @@ static int clk_npu_set_rate(unsigned long rate, enum pll_type_sel type)
+ 	if (pvtpll == NULL)
+ 		return SCMI_INVALID_PARAMETERS;
+ 
+-	if (PVTPLL_NEED(type, pvtpll->length)) {
++	/* Off: a normal PLL, until the next rate is set with the power on. */
++	if (PVTPLL_NEED(type, pvtpll->length) &&
++	    clk_pd_is_on(PD_NPUTOP_ON, PD_NPUTOP_IDLE)) {
+ 		/* set clock gating interval */
+ 		mmio_write_32(NPUGRF_BASE + RK3588_NPU_PVTPLL_CON2,
+ 			      0x00040000);
+-- 
+2.43.0
+
