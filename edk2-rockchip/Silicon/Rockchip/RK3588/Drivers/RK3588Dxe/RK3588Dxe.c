@@ -261,6 +261,7 @@ InstallHiiPages (
   DefaultBootOs (DefaultBoot.c, PcdDefaultBootOs): 0 to 5 and 255 mean
   something.  OsPickerTimeout (OsPicker.c, PcdOsPickerTimeout): 0 to 30
   seconds.  BootStyle (BootSettings.c): 0 quick start, 1 normal boot.
+  StartLast (DefaultBoot.c): 0 off, 1 on.
   A missing or out of range one is set to its default, as RK3576Dxe does.
 **/
 STATIC
@@ -293,6 +294,20 @@ SetupDefaultBootOsVariables (
     Var8   = BOOT_STYLE_QUICK;
     Status = gRT->SetVariable (
                     BOOT_STYLE_VARIABLE,
+                    &gRK3588DxeFormSetGuid,
+                    EFI_VARIABLE_NON_VOLATILE | EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS,
+                    sizeof (Var8),
+                    &Var8
+                    );
+    ASSERT_EFI_ERROR (Status);
+  }
+
+  Size   = sizeof (Var8);
+  Status = gRT->GetVariable (START_LAST_VARIABLE, &gRK3588DxeFormSetGuid, NULL, &Size, &Var8);
+  if (EFI_ERROR (Status) || (Var8 > START_LAST_ON)) {
+    Var8   = START_LAST_OFF;
+    Status = gRT->SetVariable (
+                    START_LAST_VARIABLE,
                     &gRK3588DxeFormSetGuid,
                     EFI_VARIABLE_NON_VOLATILE | EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS,
                     sizeof (Var8),

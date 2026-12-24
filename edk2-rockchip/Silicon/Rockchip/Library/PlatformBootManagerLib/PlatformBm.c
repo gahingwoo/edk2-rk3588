@@ -1157,12 +1157,12 @@ PlatformProbeArmbianOnce (
     Status = ArmbianOnceProbe (Where);
   }
 
-  if ((Status == EFI_NO_MEDIA) && PlatformDefaultIsArmbian ()) {
+  if ((Status == EFI_NO_MEDIA) && PlatformStartsArmbian ()) {
     DEBUG ((DEBUG_INFO, "%a: no system for U-Boot, waiting for a slow disk\n", __func__));
   }
 
   Before = PlatformBlockIoCount ();
-  for (Tries = 0; (Status == EFI_NO_MEDIA) && PlatformDefaultIsArmbian () && (Tries < ARMBIAN_WAIT_TRIES); Tries++) {
+  for (Tries = 0; (Status == EFI_NO_MEDIA) && PlatformStartsArmbian () && (Tries < ARMBIAN_WAIT_TRIES); Tries++) {
     gBS->Stall (ARMBIAN_WAIT_STEP);
     Count = PlatformBlockIoCount ();
     if ((Count != Before) && BootEntryUBootSystemIsHere ()) {
@@ -1313,7 +1313,7 @@ PlatformSyncArmbianOnceOption (
     PlatformFindUBootSystem ();
   }
 
-  Default = PlatformDefaultIsArmbian () && !PlatformOsSetupPending ();
+  Default = PlatformStartsArmbian () && !PlatformOsSetupPending ();
   OnlyOne = !Default && (PlatformWindowsFound (&Kind, &Seen, 1) == 0) && !PlatformOsSetupPending ();
 
   mArmbianLast = (BOOLEAN)(OnlyOne && !EFI_ERROR (Status));
