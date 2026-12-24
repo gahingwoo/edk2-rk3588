@@ -32,11 +32,9 @@
 #string STR_PICKER_SETUP             #language en-US "Setup"
 #string STR_PICKER_NO_GPU            #language en-US "no graphics driver, once"
 #string STR_PICKER_NO_GPU_SHORT      #language en-US "no graphics driver"
-// The key hints under the list, in three columns as the setup menus draw
-// their key bar (CustomizedDisplayLib: MOVE_HIGHLIGHT, ENTER_STRING, ESCAPE_STRING
-// and their _TOUCH versions), with the same words.  The picker puts the
-// two arrows before STR_PICKER_MOVE.  Esc opens Setup here.
-// %s is the system's name.
+// "Armbian (%s)" and what is dim behind it; the other drives need no words.
+#string STR_PICKER_SD_CARD     #language en-US "SD card"
+#string STR_PICKER_VIA_UBOOT   #language en-US "via U-Boot"
 // After a choice that did not start; %s is the system's name.
 #string STR_PICKER_GONE        #language en-US "%s cannot start: it is not on any connected drive."
 #string STR_PICKER_FAILED      #language en-US "%s did not start."
@@ -78,6 +76,8 @@
 #string STR_PICKER_SETUP             #language zh-Hans "\wide设置\narrow"
 #string STR_PICKER_NO_GPU            #language zh-Hans "\wide不使用显卡驱动，仅一次\narrow"
 #string STR_PICKER_NO_GPU_SHORT      #language zh-Hans "\wide不使用显卡驱动\narrow"
+#string STR_PICKER_SD_CARD     #language zh-Hans "SD \wide卡\narrow"
+#string STR_PICKER_VIA_UBOOT   #language zh-Hans "\wide通过\narrow U-Boot"
 #string STR_PICKER_GONE        #language zh-Hans "%s \wide无法启动：已连接的硬盘上都没有它。\narrow"
 #string STR_PICKER_FAILED      #language zh-Hans "%s \wide没有启动。\narrow"
 #string STR_PICKER_BACK        #language zh-Hans "\wide按任意键返回列表。\narrow"
