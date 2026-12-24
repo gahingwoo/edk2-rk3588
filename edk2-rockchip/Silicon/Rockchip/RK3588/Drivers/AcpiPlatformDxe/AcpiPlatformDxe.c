@@ -1192,12 +1192,36 @@ AcpiHideNvme (
 
 STATIC
 VOID
+CpuDvfsGiveBack (
+  VOID
+  )
+{
+  ARM_SMC_ARGS  Args;
+
+  ZeroMem (&Args, sizeof (Args));
+  Args.Arg0 = RK_SIP_CPPC_DISABLE;
+  ArmCallSmc (&Args);
+  DEBUG ((DEBUG_INFO, "AcpiPlatform: CPU DVFS given back to the OS: 0x%lx\n", Args.Arg0));
+}
+
+STATIC
+VOID
 EFIAPI
 AcpiPlatformExitBootServicesOsHandler (
   IN EXIT_BOOT_SERVICES_OS_CONTEXT  *Context
   )
 {
   EXIT_BOOT_SERVICES_OS_TYPE  OsType = Context->OsType;
+
+  //
+  // Linux takes the device tree whenever there is one.  It then does its own
+  // CPU DVFS and needs the timer BL31 polls for PCC commands with.
+  //
+  if ((OsType == ExitBootServicesOsLinux) && (mCpuDvfsReady >= 0) &&
+      ((PcdGet32 (PcdConfigTableMode) & CONFIG_TABLE_MODE_FDT) != 0))
+  {
+    CpuDvfsGiveBack ();
+  }
 
   if ((mAcpiSdtProtocol == NULL) || (mDsdtTable == NULL)) {
     return;

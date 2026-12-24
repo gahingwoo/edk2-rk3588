@@ -1,0 +1,107 @@
+From d77ad095bdf9f11c4a322c146565986b73b06710 Mon Sep 17 00:00:00 2001
+From: gahingwoo <gahing@gahingwoo.com>
+Date: Thu, 24 Dec 2026 19:28:14 +1300
+Subject: [PATCH 2/2] feat(rk3588): let the firmware switch CPPC off again
+
+RK_SIP_CPPC_ENABLE takes NSTIMER0 for the poll timer and makes its
+interrupt Group 0. The firmware calls it before it knows which OS will
+start. Linux with the device tree uses the same timer as its broadcast
+clock event: cores that were powered down by CPU_SUSPEND are never woken
+again, and the system stops within a second.
+
+Add RK_SIP_CPPC_DISABLE, which stops the timer and gives it and its
+interrupt back to the normal world.
+
+Signed-off-by: gahingwoo <gahing@gahingwoo.com>
+---
+ .../common/include/rockchip_sip_svc.h         |  1 +
+ .../rk3588/drivers/cppc/rk3588_cppc.c         | 30 +++++++++++++++++++
+ .../rk3588/drivers/cppc/rk3588_cppc.h         |  3 ++
+ plat/rockchip/rk3588/plat_sip_calls.c         |  4 +++
+ 4 files changed, 38 insertions(+)
+
+diff --git a/plat/rockchip/common/include/rockchip_sip_svc.h b/plat/rockchip/common/include/rockchip_sip_svc.h
+index f9f9853e2..f22bee320 100644
+--- a/plat/rockchip/common/include/rockchip_sip_svc.h
++++ b/plat/rockchip/common/include/rockchip_sip_svc.h
+@@ -30,6 +30,7 @@
+ /* RK3588 CPU DVFS through CPPC for an ACPI OS (rk3588_cppc.c) */
+ #define RK_SIP_CPPC_ENABLE			0x82000032
+ #define RK_SIP_CPPC_STATUS			0x82000033
++#define RK_SIP_CPPC_DISABLE			0x82000034
+ 
+ /* rockchip SiP Service Calls version numbers */
+ #define RK_SIP_SVC_VERSION_MAJOR	0x1
+diff --git a/plat/rockchip/rk3588/drivers/cppc/rk3588_cppc.c b/plat/rockchip/rk3588/drivers/cppc/rk3588_cppc.c
+index a0f3dd917..2d07f1aeb 100644
+--- a/plat/rockchip/rk3588/drivers/cppc/rk3588_cppc.c
++++ b/plat/rockchip/rk3588/drivers/cppc/rk3588_cppc.c
+@@ -839,6 +839,36 @@ int rk3588_cppc_enable(uint32_t big0, uint32_t big1, uint32_t lit,
+ 	return RK_SIP_E_SUCCESS;
+ }
+ 
++/*
++ * The OS that is about to start does its own DVFS: give back what
++ * rk3588_cppc_enable() took. Linux with the device tree uses the poll timer
++ * as its broadcast clock event, which wakes cores out of power down. As a
++ * Group 0 interrupt it never gets there, and the cores sleep for ever.
++ */
++void rk3588_cppc_disable(void)
++{
++	uint32_t value;
++
++	spin_lock(&cppc_lock);
++
++	if (cppc_enabled) {
++		cppc_enabled = false;
++
++		value = mmio_read_32(MAILBOX0_BASE + MAILBOX_B2A_INTEN);
++		value &= ~(1U << RK3588_CPPC_MBOX_CHANNEL);
++		mmio_write_32(MAILBOX0_BASE + MAILBOX_B2A_INTEN, value);
++		mmio_write_32(MAILBOX0_BASE + MAILBOX_B2A_STATUS,
++			      1U << RK3588_CPPC_MBOX_CHANNEL);
++
++		cppc_poll_stop(3U, "given back to the OS");
++		gicv3_clear_interrupt_pending(CPPC_POLL_IRQ, plat_my_core_pos());
++		gicv3_set_interrupt_group(CPPC_POLL_IRQ, plat_my_core_pos(),
++					  INTR_GROUP1NS);
++	}
++
++	spin_unlock(&cppc_lock);
++}
++
+ int rk3588_cppc_status(uint64_t *irqs, uint64_t *probe, uint64_t *cmds)
+ {
+ 	if (mmio_read_32(CPPC_DIAG_BASE + DIAG_MAGIC) != CPPC_DIAG_MAGIC) {
+diff --git a/plat/rockchip/rk3588/drivers/cppc/rk3588_cppc.h b/plat/rockchip/rk3588/drivers/cppc/rk3588_cppc.h
+index 96d5b125f..056e8e5f3 100644
+--- a/plat/rockchip/rk3588/drivers/cppc/rk3588_cppc.h
++++ b/plat/rockchip/rk3588/drivers/cppc/rk3588_cppc.h
+@@ -27,6 +27,9 @@
+ int rk3588_cppc_enable(uint32_t big0, uint32_t big1, uint32_t lit,
+ 		       uint64_t *base, uint64_t *size, uint64_t *doorbell);
+ 
++/* RK_SIP_CPPC_DISABLE: before an OS that does its own DVFS starts. */
++void rk3588_cppc_disable(void);
++
+ /*
+  * RK_SIP_CPPC_STATUS: doorbell interrupts taken, the doorbell probe
+  * (see rk3588_cppc.c) and Write << 32 | Read commands handled.
+diff --git a/plat/rockchip/rk3588/plat_sip_calls.c b/plat/rockchip/rk3588/plat_sip_calls.c
+index 3a65b2f23..810ff619a 100644
+--- a/plat/rockchip/rk3588/plat_sip_calls.c
++++ b/plat/rockchip/rk3588/plat_sip_calls.c
+@@ -73,6 +73,10 @@ uintptr_t rockchip_plat_sip_handler(uint32_t smc_fid,
+ 		SMC_RET4(handle, RK_SIP_E_SUCCESS, base, size, doorbell);
+ 	}
+ 
++	case RK_SIP_CPPC_DISABLE:
++		rk3588_cppc_disable();
++		SMC_RET1(handle, RK_SIP_E_SUCCESS);
++
+ 	case RK_SIP_CPPC_STATUS: {
+ 		uint64_t irqs, probe, cmds;
+ 		int ret;
+-- 
+2.43.0
+

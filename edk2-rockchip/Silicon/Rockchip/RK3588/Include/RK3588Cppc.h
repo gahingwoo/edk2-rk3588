@@ -17,6 +17,7 @@
 
 #define RK_SIP_CPPC_ENABLE  0x82000032
 #define RK_SIP_CPPC_STATUS  0x82000033   // doorbell IRQs, probe, commands
+#define RK_SIP_CPPC_DISABLE 0x82000034   // the OS does its own DVFS
 
 // Shared memory of PCC subspace 0: page 14 of BL31's 1 MiB share.
 #define RK3588_CPPC_PCC_BASE  0x0010E000
