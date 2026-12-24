@@ -147,6 +147,23 @@ jobs:
           ./build.sh --device ${{matrix.PLATFORM}} ${EXTRA_ARGS} --release ${{matrix.CONFIGURATION}} --edk2-flags "${EDK2_BUILD_FLAGS}"
           mv RK3588_NOR_FLASH.img ${{matrix.PLATFORM}}_UEFI_${{matrix.CONFIGURATION}}_${{steps.get_version_tag.outputs.version}}.img
 
+      # What FEATURES.json of a release is read from: the firmware volumes, the
+      # PCD values and the compiled setup forms. A few MB instead of the tree.
+      - name: Build data for FEATURES.json
+        if: matrix.PLATFORM == 'tspi-4m' && matrix.CONFIGURATION == 'Release'
+        run: |
+          cd workspace/Build/TaishanPi4M/RELEASE_GCC
+          { ls FV/FVMAIN.Fv FV/BL33_AP_UEFI.Fv FV/Guid.xref
+            find AARCH64 -path '*/DEBUG/*.[ch]' -o -name '*StrDefs.hpk'
+          } | tar -cJf "$GITHUB_WORKSPACE/tspi-4m-build-data.tar.xz" -T -
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.PLATFORM == 'tspi-4m' && matrix.CONFIGURATION == 'Release'
+        with:
+          name: tspi-4m build data
+          path: tspi-4m-build-data.tar.xz
+          if-no-files-found: error
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
