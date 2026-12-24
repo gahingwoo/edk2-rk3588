@@ -376,6 +376,7 @@ function _build(){
         apply_patchset "${ROOTDIR}/edk2-ui-patches" "${ROOTDIR}/edk2" || exit 1
         EXTRAS_EDK2_FLAGS="-D OSK_ENABLE=TRUE -D ZH_HANS_ENABLE=TRUE -D DEBUG_REPORT_ENABLE=TRUE"
         if ${USB_DISK}; then EXTRAS_EDK2_FLAGS+=" -D USB_DISK_ENABLE=TRUE"; fi
+        if [ "${DEVICE}" = "tspi-4m" ]; then EXTRAS_EDK2_FLAGS+=" -D POWER_KEY_ENABLE=TRUE"; fi
     elif ! ${SKIP_PATCHSETS} && [ -f "${ROOTDIR}/edk2/.patchset_edk2-ui-patches" ]; then
         echo "Removing the edk2-ui-patches from ${ROOTDIR}/edk2"
         git -C "${ROOTDIR}/edk2" reset --hard && git -C "${ROOTDIR}/edk2" clean -xfd || exit 1

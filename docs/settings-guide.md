@@ -18,6 +18,8 @@ In the menu: arrow keys and Enter, Esc to go back. On a touch screen drag up or 
 
 To change the language, open **Select Language** on the first page.
 
+To switch the board off, hold the POWER key for one second, anywhere in the firmware. A tap does nothing. In USB disk mode it asks first.
+
 ## Save, and go back
 
 - Save: F10, then Y. Restart the board: nearly every option works from the next start.

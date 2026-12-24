@@ -137,6 +137,9 @@
 !if $(OSK_ENABLE) == TRUE
   INF ExtrasPkg/Drivers/OnScreenKeyboardDxe/OnScreenKeyboardDxe.inf
 !endif
+!if $(POWER_KEY_ENABLE) == TRUE
+  INF ExtrasPkg/Drivers/PowerKeyDxe/PowerKeyDxe.inf
+!endif
 !if $(DEBUG_REPORT_ENABLE) == TRUE
   INF ExtrasPkg/Drivers/ScreenshotDxe/ScreenshotDxe.inf
   INF ExtrasPkg/Drivers/DebugReportDxe/DebugReportDxe.inf

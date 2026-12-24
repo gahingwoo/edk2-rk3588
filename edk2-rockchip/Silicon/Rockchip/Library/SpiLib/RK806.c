@@ -786,6 +786,22 @@ RK806Init (
 }
 
 RETURN_STATUS
+RK806ReadIfIdle (
+  IN  UINT8  Register,
+  OUT UINT8  *Value
+  )
+{
+  //
+  // _spi_read and _spi_write hold the chip select from first to last.
+  //
+  if ((READ_REG (gSPI.pReg->SER) & SPI_SER_SER_MASK) != 0) {
+    return RETURN_NOT_READY;
+  }
+
+  return _spi_read (0, Register, Value, 1);
+}
+
+RETURN_STATUS
 RK806PinSetFunction (
   IN UINT8  RegId,
   IN UINT8  Pin,

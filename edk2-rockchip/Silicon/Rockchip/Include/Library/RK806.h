@@ -202,6 +202,18 @@ RK806RegulatorInit (
   struct regulator_init_data  init_data
   );
 
+/**
+  Read one register of the first RK806.  Does nothing when somebody is in the
+  middle of a transfer: the chip select says so.
+
+  @retval RETURN_NOT_READY  The bus is in use.
+**/
+RETURN_STATUS
+RK806ReadIfIdle (
+  IN  UINT8  Register,
+  OUT UINT8  *Value
+  );
+
 RETURN_STATUS
 RK806PinSetFunction (
   IN UINT8  RegId,

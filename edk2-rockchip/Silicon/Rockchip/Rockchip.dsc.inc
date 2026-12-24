@@ -111,6 +111,14 @@
 !ifndef USB_DISK_ENABLE
   DEFINE USB_DISK_ENABLE                = FALSE
 !endif
+  #
+  # Also from edk2-extras: the power key held for a second switches the board
+  # off, in the firmware too (Library/PowerKeyPmicLib).  For a board with the
+  # key on an RK806 on SPI; build.sh --extras sets it for the TaishanPi 4M.
+  #
+!ifndef POWER_KEY_ENABLE
+  DEFINE POWER_KEY_ENABLE               = FALSE
+!endif
 !ifndef MEMLOG_ENABLE
   DEFINE MEMLOG_ENABLE                  = FALSE
 !endif
@@ -744,6 +752,12 @@ FspiLib|Silicon/Rockchip/Library/FspiLib/FspiLib.inf
   Silicon/Rockchip/Drivers/LcdGraphicsOutputDxe/LcdGraphicsOutputDxe.inf
 !if $(OSK_ENABLE) == TRUE
   ExtrasPkg/Drivers/OnScreenKeyboardDxe/OnScreenKeyboardDxe.inf
+!endif
+!if $(POWER_KEY_ENABLE) == TRUE
+  ExtrasPkg/Drivers/PowerKeyDxe/PowerKeyDxe.inf {
+    <LibraryClasses>
+      PowerKeyPmicLib|Silicon/Rockchip/Library/PowerKeyPmicLib/PowerKeyPmicLib.inf
+  }
 !endif
 !if $(DEBUG_REPORT_ENABLE) == TRUE
   ExtrasPkg/Drivers/ScreenshotDxe/ScreenshotDxe.inf

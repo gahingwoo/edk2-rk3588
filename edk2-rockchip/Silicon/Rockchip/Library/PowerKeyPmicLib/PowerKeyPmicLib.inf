@@ -1,0 +1,27 @@
+## @file
+#  edk2-extras' PowerKeyDxe reaches the RK806 on SPI.
+#
+#  Copyright (c) 2026, Jiaxing Hu <gahing@gahingwoo.com>
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = PowerKeyPmicLib
+  FILE_GUID                      = 4d1c7b0e-95a2-4f38-8c6d-e07f2a5b9314
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = PowerKeyPmicLib|DXE_DRIVER
+
+[Sources]
+  PowerKeyPmicLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  ExtrasPkg/ExtrasPkg.dec
+  Silicon/Rockchip/RockchipPkg.dec
+
+[LibraryClasses]
+  RK806
+  UefiBootServicesTableLib
