@@ -3,8 +3,8 @@
  * DisplayPolicy.h and HdmiHpd.h on the host: what ends up on the screen for
  * each way the connectors can behave while the firmware starts.  A hot-plug
  * line is a function of time.  start () follows LcdGraphicsOutputInit: every
- * connector's PreInit, then each is asked in the board's order until one has
- * a sink, then the mode is chosen.
+ * connector's PreInit, then each is asked in the board's order until one is
+ * sure of its sink, then the mode is chosen.
  *
  * In every scene the GOP, turned or not, holds the 80 x 25 characters that
  * GraphicsConsoleDxe asserts on, or there is no GOP.
@@ -45,9 +45,10 @@ static const struct { const char *name; int n, port[4]; } boards[] = {
 
 struct scene {
     const char   *name;
-    struct line  hpd;                     /* HDMI0's; HDMI1 has no monitor */
+    struct line  hpd;                     /* HDMI0's */
     dsp_u32      edid_w, edid_h;          /* 0: the EDID cannot be read */
     int          ddc;                     /* HDMI0 answers on DDC with the line low */
+    int          hdmi1;                   /* HDMI1: a DSP_... sink */
     int          dsi, dp;                 /* a screen, a DP monitor is there */
     int          slow_dp;                 /* its link cannot do 1920x1080 */
     int          no_force;                /* "Force Output" off */
@@ -73,28 +74,39 @@ static struct result start(int board, const struct scene *s)
     HPD_OPS ops = { level, wait_ms, answers, &hpd };
     struct result r = { 0 };
     dsp_u32 kinds[4], kind, rotation, src, w = 0, h = 0;
-    int kept[4], n = 0, i, seen;
+    int kept[4], n = 0, i, seen, pick = 0;
+    dsp_u32 best = DSP_NO_SINK;
 
     now = 0;
     ddc = s->ddc;
     seen = level(&hpd);                   /* DwHdmiQpConnectorPreInit */
     now += 100;                           /* the other connectors, the panel's I2C */
 
-    for (i = 0; i < boards[board].n && !r.detected; i++) {
+    for (i = 0; i < boards[board].n && best != DSP_SINK; i++) {
         int port = boards[board].port[i], sink;
 
         kind = port == D ? DSP_DSI : port == P ? DSP_OTHER : DSP_HDMI;
-        sink = port == D ? s->dsi : port == P ? s->dp : port == H1 ? 0 : HpdDetect(&ops, seen) != HPD_ABSENT;
+        if (port == H0) {
+            dsp_u32 hpd_says = HpdDetect(&ops, seen);
+
+            sink = hpd_says == HPD_ABSENT ? DSP_NO_SINK : hpd_says == HPD_ANSWERS ? DSP_LOW_SINK : DSP_SINK;
+        } else {
+            sink = port == H1 ? s->hdmi1 : (port == D ? s->dsi : s->dp) ? (int)DSP_SINK : (int)DSP_NO_SINK;
+        }
         if (!DspKeep(kind, sink, !s->no_force))
             continue;
         kept[n] = port;
         kinds[n++] = kind;
-        r.detected = sink;
+        if (DspTakes(best, (dsp_u32)sink)) {
+            best = (dsp_u32)sink;
+            pick = n - 1;
+        }
     }
+    r.detected = best != DSP_NO_SINK;
     r.ms = now;
     if (n == 0)
         return r;
-    i = r.detected ? n - 1 : (int)DspForced(kinds, (dsp_u32)n);
+    i = r.detected ? pick : (int)DspForced(kinds, (dsp_u32)n);
     r.port = kept[i];
     kind = kinds[i];
 
@@ -102,7 +114,7 @@ static struct result start(int board, const struct scene *s)
         w = 800, h = 1280;
     else if (s->set_w)
         w = s->set_w, h = s->set_h;
-    else if ((r.port == H0 && (level(&hpd) || s->ddc)) || (r.port == P && s->dp))
+    else if ((r.port == H0 && (level(&hpd) || s->ddc)) || (r.port == H1 && s->hdmi1) || (r.port == P && s->dp))
         w = s->edid_w, h = s->edid_h;
 
     rotation = s->set_rotation ? s->set_rotation : (kind == DSP_DSI ? 270 : 0);
@@ -181,6 +193,17 @@ int main(void)
     expect(4, SCENE(.name = "DP without EDID", .hpd = NONE, .dp = 1), P, 1920, 1080, 1);
     expect(4, SCENE(.name = "slow DP without EDID, turned", .hpd = NONE, .dp = 1, .slow_dp = 1, .set_rotation = 90), P, 640, 480, 1);
     expect(4, SCENE(.name = "DP forced", .hpd = NONE, .set_rotation = 90), P, 1080, 1920, 0);
+
+    /* HDMI0's monitor is off or shows another input, but answers: one that is on wins. */
+    for (b = 0; b < 3; b += 2) {
+        expect(b, SCENE(.name = "HDMI0 low but answers, HDMI1 on", .hpd = NONE, .ddc = 1, .hdmi1 = DSP_SINK, .edid_w = 1920, .edid_h = 1200), H1, 1920, 1200, 1);
+        expect(b, SCENE(.name = "the same, not forced", .hpd = NONE, .ddc = 1, .hdmi1 = DSP_SINK, .edid_w = 1920, .edid_h = 1200, .no_force = 1), H1, 1920, 1200, 1);
+        expect(b, SCENE(.name = "both low, both answer", .hpd = NONE, .ddc = 1, .hdmi1 = DSP_LOW_SINK, .edid_w = 1920, .edid_h = 1200), H0, 1920, 1200, 1);
+        expect(b, SCENE(.name = "HDMI0 on, HDMI1 low", .hpd = ALWAYS, .hdmi1 = DSP_LOW_SINK, .edid_w = 1920, .edid_h = 1200), H0, 1920, 1200, 1);
+        expect(b, SCENE(.name = "only HDMI1, low", .hpd = NONE, .hdmi1 = DSP_LOW_SINK, .edid_w = 1920, .edid_h = 1200), H1, 1920, 1200, 1);
+    }
+    expect(0, SCENE(.name = "HDMI0 low but answers, DP on", .hpd = NONE, .ddc = 1, .dp = 1, .edid_w = 1920, .edid_h = 1200), P, 1920, 1200, 1);
+    expect(0, SCENE(.name = "HDMI0 low but answers, DSI", .hpd = NONE, .ddc = 1, .dsi = 1), D, 1280, 800, 1);
 
     /* The rules on their own. */
     CHECK(!DspKeep(DSP_DSI, 0, 1) && DspKeep(DSP_HDMI, 0, 1) && DspKeep(DSP_OTHER, 0, 1) && !DspKeep(DSP_HDMI, 0, 0) && DspKeep(DSP_DSI, 1, 0), "DspKeep");

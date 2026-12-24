@@ -1145,6 +1145,11 @@ DdcAnswers (
 /**
   Is a sink there?  One that answered in PreInit may have gone since: a cable
   being plugged in, a monitor waking up (HdmiHpd.h).
+
+  @retval EFI_SUCCESS             Yes.
+  @retval EFI_WARN_STALE_DATA     It answers on DDC with the hot-plug line low:
+                                  it may be off or show another input.
+  @retval EFI_NOT_FOUND           No.
 **/
 EFI_STATUS
 DwHdmiQpConnectorDetect (
@@ -1178,7 +1183,11 @@ DwHdmiQpConnectorDetect (
     (Sink == HPD_ANSWERS) ? "sink present, it answers on DDC with the hot-plug line low" :
     (Sink == HPD_RETURNED) ? "sink present, it was gone for a moment" : "sink present"
     ));
-  return (Sink == HPD_ABSENT) ? EFI_NOT_FOUND : EFI_SUCCESS;
+  if (Sink == HPD_ABSENT) {
+    return EFI_NOT_FOUND;
+  }
+
+  return (Sink == HPD_ANSWERS) ? EFI_WARN_STALE_DATA : EFI_SUCCESS;
 }
 
 ROCKCHIP_CONNECTOR_PROTOCOL  mHdmiConnectorOps = {

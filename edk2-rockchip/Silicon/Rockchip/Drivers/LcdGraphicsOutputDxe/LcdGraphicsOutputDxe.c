@@ -378,6 +378,10 @@ DetectDisplays (
   DISPLAY_STATE                *DisplayState;
   CONNECTOR_STATE              *ConnectorState;
   ROCKCHIP_CONNECTOR_PROTOCOL  *Connector;
+  UINT32                       Found;
+  UINT32                       Best;
+
+  Best = DSP_NO_SINK;
 
   for (Index = 0, NewCount = 0; Index < Instance->DisplayStatesCount; Index++) {
     DisplayState = Instance->DisplayStates[Index];
@@ -410,7 +414,9 @@ DetectDisplays (
     // an empty connector, so it is dropped like any other.
     //
     if (!EFI_ERROR (Status)) {
-      if (*PrimaryDisplayState == NULL) {
+      Found = (Status == EFI_WARN_STALE_DATA) ? DSP_LOW_SINK : DSP_SINK;
+      if (DspTakes (Best, Found)) {
+        Best                 = Found;
         *PrimaryDisplayState = DisplayState;
       }
     } else if (!DspKeep (ConnectorKind (DisplayState), 0, ForceDetect)) {
@@ -421,7 +427,7 @@ DetectDisplays (
 
     Instance->DisplayStates[NewCount++] = DisplayState;
 
-    if ((*PrimaryDisplayState != NULL) && !DetectAll) {
+    if ((Best == DSP_SINK) && !DetectAll) {
       break;
     }
   }

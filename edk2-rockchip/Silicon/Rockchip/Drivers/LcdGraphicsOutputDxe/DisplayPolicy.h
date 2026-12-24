@@ -49,6 +49,23 @@ DspKeep (dsp_u32 Kind, int Detected, int Force)
 }
 
 /*
+ * What a connector's detection says.  A monitor that is off, or a KVM or TV
+ * set to another input, may take its hot-plug line low and still answer on
+ * DDC.  So one with its line low gets the picture only when no other
+ * connector is sure of its sink: go through them in order, take each that
+ * DspTakes says, stop at DSP_SINK.
+ */
+#define DSP_NO_SINK   0u
+#define DSP_LOW_SINK  1u   /* it answers, with the hot-plug line low */
+#define DSP_SINK      2u
+
+DSP_INLINE int
+DspTakes (dsp_u32 Best, dsp_u32 Found)
+{
+  return Found > Best;
+}
+
+/*
  * The connector to light when none has a sink: HDMI if there is one, else
  * the first.  Count is at least 1.
  */
