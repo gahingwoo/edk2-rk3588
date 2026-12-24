@@ -13,47 +13,29 @@
  *  "Default System" put there.  Boot Style "normal boot", or a timeout of 0
  *  stored by an older firmware, turns it off.
  *
- *  After the systems and a blank line come two actions: "Continue normal
- *  boot" leaves the picker to the boot manager (the logo countdown, the
- *  boot order, the hotkeys), "Enter Setup" opens the front page.
+ *  After the systems and a gap come the other entries: the default Windows
+ *  without its graphics driver (below), "Setup", which opens the front page.
  *
- *  The controls are the setup menus' (DisplayEngineDxe with the
- *  edk2-ui-patches, TouchKeysDxe, OnScreenKeyboardDxe), and so are the
- *  words that name them: setup's key bar texts, in three columns on a line
- *  under the list:
+ *  How it looks, and the keys, touches and clicks, are SystemListLib's
+ *  (edk2-extras): on a screen glyphs of a size that suits it and the boot
+ *  logo above the list, on a serial console plain text.
  *
- *    - Up/Down move the highlight, Enter starts the highlighted entry, Esc
- *      leaves the picker for Setup (below).  1 to 9 start that entry (the
- *      actions too), as before.
- *    - DSI touch screen (TouchKeysDxe makes keys of it): a drag moves the
- *      highlight one entry for every step the finger goes, a tap is Enter,
- *      two fingers or a long press are Esc.  As in setup a tap starts the
- *      highlighted entry wherever it lands, with one exception: a tap on
- *      another entry highlights that entry instead (the mouse rule below),
- *      so a tap never starts a system other than the one it touched.
- *    - Mouse, and USB touch screens (the on-screen keyboard owns them and
- *      hands their clicks over as text cells, DISPLAY_POINTER_CLICK_PROTOCOL,
- *      as it does to setup): a click on an entry highlights it, a click on
- *      the highlighted entry starts it, a click elsewhere does nothing; a
- *      middle click starts the entry at once
- *      (DISPLAY_POINTER_CLICK_ACTIVATE_PROTOCOL), a right click is Esc, the
- *      wheel is Up/Down.  The highlight does not follow the cursor.
- *    - Esc, two fingers, F2, F1, F4 and F9 leave the picker: the boot
- *      manager then does what the key does there (Esc and F2 open Setup,
- *      F1 the Shell, F4 MaskROM, F9 Reset All Settings).
- *    - Anything stops the countdown: a key, a touch on the DSI screen (as
- *      soon as the finger is down), a click, or the mouse cursor moving
- *      (with a keyboard of click protocol revision 2, GetPosition and
- *      WaitForMove; with revision 1, only its clicks).  At the end of the
- *      countdown the default starts.
+ *    - Up/Down (a drag on the touch screen) move, Enter starts the
+ *      highlighted entry, 1 to 9 start that one; a tap or a click on an
+ *      entry starts it;
+ *    - Esc (two fingers), F2, F1, F4 and F9 leave the picker: the boot
+ *      manager then does what the key does there (Setup, Shell, MaskROM,
+ *      Reset All Settings);
+ *    - a key, a finger or the mouse stops the countdown; at its end the
+ *      default starts.
  *
- *  The touch controller and the on-screen keyboard report the picture's
- *  coordinates, so a rotated screen is no different.
+ *  When what the boot order starts is none of the systems (a Linux on a USB
+ *  stick), it is one more entry, the default, under the name of its boot
+ *  option.  It is left to the boot manager, as without the picker.
  *
- *  The boot logo is above the list, smaller on a small screen
- *  (LogoLayout.h).  When a system is chosen the list goes and the logo is
- *  drawn where it is without a list, the place the BGRT names, so that the
- *  OS loader finds it on the screen.
+ *  When a system is chosen the list goes and the logo is drawn where it is
+ *  without a list, the place the BGRT names, so that the OS loader finds it
+ *  on the screen.
  *
  *  It takes the place of the countdown: what it starts is started from
  *  here.  A choice does not change the default (BootOrder is not touched),
@@ -67,9 +49,9 @@
  *  unplugged, or slow), the default is what the boot order starts then.  The
  *  first one is looked for once more at the end of the countdown.
  *
- *  Under the systems, when one of them is a Windows and "Windows graphics
- *  driver" is on: that Windows (the default, else the first one) "no
- *  graphics driver (once)".  It hides the GPU from Windows for this start
+ *  Among the other entries, when one of the systems is a Windows and "Windows
+ *  graphics driver" is on: that Windows (the default, else the first one) "no
+ *  graphics driver, once".  It hides the GPU from Windows for this start
  *  only (PcdAcpiGpuHideOnce), for a graphics driver that hangs Windows.
  *
  *  Not shown when BootNext is set (an OS's "restart to", or a tool that
@@ -90,7 +72,7 @@
  *  the restarts of a Windows setup started from the user's own stick have
  *  to reach Windows.
  *
- *  Language: the picker's own texts (title, "(default)", the hints, the
+ *  Language: the picker's own texts (title, "default", the hints, the
  *  countdown) come from PlatformBmStrings.uni through HiiGetString (), in
  *  the language set in Setup ("Select Language", the PlatformLang
  *  variable), as the setup menus and the boot prompt under the logo:
@@ -103,10 +85,6 @@
  *  there is a screen, the serial console gets the same text: TerminalDxe
  *  (TTYTERM) sends it as UTF-8 and drops the \wide / \narrow markers.
  *
- *  A CJK character takes two columns.  Every line is laid out in columns,
- *  counting the \wide / \narrow markers in the strings (PickerAppend),
- *  so the highlight bar and the countdown line keep their width.
- *
  *  Copyright (c) 2026, Jiaxing Hu <gahing@gahingwoo.com>
  *
  *  SPDX-License-Identifier: BSD-2-Clause-Patent
@@ -116,7 +94,6 @@
 #include <Uefi.h>
 #include <Guid/BootSettingsFormSet.h>
 #include <Guid/GlobalVariable.h>
-#include <Guid/MdeModuleHii.h>
 #include <Library/BaseLib.h>
 #include <Library/BootEntryLib.h>
 #include <Library/BootLogoLib.h>
@@ -124,21 +101,20 @@
 #include <Library/MemoryAllocationLib.h>
 #include <Library/PcdLib.h>
 #include <Library/PrintLib.h>
+#include <Library/SystemListLib.h>
 #include <Library/UefiBootManagerLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiLib.h>
 #include <Library/UefiRuntimeServicesTableLib.h>
-#include <Protocol/AbsolutePointer.h>
 #include <Protocol/GraphicsOutput.h>
-#include <Protocol/PlatformLogo.h>
 #include <Protocol/SimpleFileSystem.h>
 #include <Protocol/SimpleTextIn.h>
 #include <Protocol/SimpleTextOut.h>
 
 #include <VarStoreData.h>
 
-#include "LogoLayout.h"
 #include "PlatformBm.h"
+#include "ProjectLink.h"
 #include "WindowsBootPlan.h"
 
 STATIC_ASSERT (SCAN_UP == WBP_SCAN_UP, "WindowsBootPlan.h scan codes");
@@ -153,99 +129,7 @@ STATIC_ASSERT (SCAN_ESC == WBP_SCAN_ESC, "WindowsBootPlan.h scan codes");
 
 #define PICKER_MAX_SYSTEMS  9
 
-//
-// The on-screen keyboard's click service for the setup browser
-// (ExtrasPkg Include/Protocol/RockchipOnScreenKeyboard.h, a copy of
-// DISPLAY_POINTER_CLICK_PROTOCOL of edk2-ui-patches' DisplayEngineDxe
-// patch); GUID and layout must stay the same.  Copied so that this
-// library builds without ExtrasPkg.
-//
-#define PICKER_POINTER_CLICK_GUID \
-  { 0x5b0d2c6e, 0x8e41, 0x4b7a, { 0x9f, 0x13, 0x2a, 0x6c, 0x70, 0x4e, 0xd1, 0x95 } }
-
-typedef struct _PICKER_POINTER_CLICK PICKER_POINTER_CLICK;
-
-typedef
-EFI_STATUS
-(EFIAPI *PICKER_POINTER_GET_CLICK)(
-  IN  PICKER_POINTER_CLICK  *This,
-  OUT UINTN                 *Column,
-  OUT UINTN                 *Row
-  );
-
-typedef
-VOID
-(EFIAPI *PICKER_POINTER_SET_READING)(
-  IN PICKER_POINTER_CLICK  *This,
-  IN BOOLEAN               Reading
-  );
-
-typedef
-EFI_STATUS
-(EFIAPI *PICKER_POINTER_GET_POSITION)(
-  IN  PICKER_POINTER_CLICK  *This,
-  OUT UINTN                 *Column,
-  OUT UINTN                 *Row,
-  OUT UINT32                *Moves
-  );
-
-//
-// GetPosition and WaitForMove exist from revision 2 on; a revision 1
-// keyboard's structure ends after SetReading.
-//
-struct _PICKER_POINTER_CLICK {
-  UINT32                         Revision;
-  EFI_EVENT                      WaitForClick;
-  PICKER_POINTER_GET_CLICK       GetClick;
-  PICKER_POINTER_SET_READING     SetReading;
-  PICKER_POINTER_GET_POSITION    GetPosition;    // revision 2
-  EFI_EVENT                      WaitForMove;    // revision 2
-};
-
-STATIC EFI_GUID  mPickerPointerClickGuid = PICKER_POINTER_CLICK_GUID;
-
-//
-// Whether the click taken last was a middle click, one the setup browser
-// acts on at once (edk2-ui-patches 0014, DisplayEngineDxe's copy of
-// DISPLAY_POINTER_CLICK_ACTIVATE_PROTOCOL); asking clears the answer.
-// Same GUID and layout as there.
-//
-#define PICKER_POINTER_ACTIVATE_GUID \
-  { 0x0cce83d2, 0x5f6e, 0x4079, { 0xba, 0xc7, 0x03, 0x16, 0x94, 0x61, 0x51, 0xf0 } }
-
-typedef struct _PICKER_POINTER_ACTIVATE PICKER_POINTER_ACTIVATE;
-
-typedef
-BOOLEAN
-(EFIAPI *PICKER_POINTER_TAKE_ACTIVATE)(
-  IN PICKER_POINTER_ACTIVATE  *This
-  );
-
-struct _PICKER_POINTER_ACTIVATE {
-  UINT32                          Revision;
-  PICKER_POINTER_TAKE_ACTIVATE    TakeActivate;
-};
-
-STATIC EFI_GUID  mPickerPointerActivateGuid = PICKER_POINTER_ACTIVATE_GUID;
-
-//
-// GraphicsConsole's text cells: 8 x 19 pixels, the grid centred in the
-// picture (EFI_GLYPH_WIDTH, EFI_GLYPH_HEIGHT).
-//
-#define PICKER_CELL_W  8
-#define PICKER_CELL_H  19
-
-typedef struct {
-  PICKER_POINTER_CLICK             *Click;      // NULL: no on-screen keyboard
-  PICKER_POINTER_ACTIVATE          *Activate;   // NULL: no middle clicks
-  BOOLEAN                          Watch;       // revision 2: GetPosition, WaitForMove
-  UINT32                           Moves;       // cursor moves seen so far
-  EFI_ABSOLUTE_POINTER_PROTOCOL    *Touch;      // NULL: no touch keys driver
-  BOOLEAN                          TouchDown;   // a finger is on the screen
-  UINTN                            TapItem;     // the entry the touch began on, or PICKER_NO_DEFAULT
-  BOOLEAN                          TapEnded;    // the finger is up; its Enter, if a tap, is next
-} PICKER_POINTERS;
-
+#define PICKER_MAX_SYSTEMS  9
 #define OS_SETUP_PENDING    L"\\EFI\\Rockchip\\os-setup-pending"
 #define OS_SETUP_WIM        L"\\sources\\boot.wim"
 #define PICKER_NO_DEFAULT   MAX_UINTN
@@ -253,10 +137,11 @@ typedef struct {
 typedef struct {
   EFI_BOOT_MANAGER_LOAD_OPTION    *Option;    // in the Options array
   CONST CHAR16                    *Name;      // PlatformListSystems
+  CONST CHAR16                    *Detail;    // or NULL
   BOOLEAN                         NoGpu;      // hide the GPU from it
 } PICKER_SYSTEM;
 
-#define PICKER_LINE_SIZE    256 // CHAR16s, markers and padding included
+#define PICKER_LINE_SIZE    256 // CHAR16s, markers included
 
 //
 // The picker's texts, in the order of mTextIds.  The English here is used
@@ -266,17 +151,15 @@ typedef struct {
 typedef enum {
   PickerTitle,
   PickerDefault,
-  PickerWhere,
-  PickerMove,         // after the two arrows
-  PickerSelect,
-  PickerEsc,
-  PickerStarting,     // %s the system, %u the seconds
-  PickerGoingOn,      // %u the seconds
-  PickerContinue,
+  PickerHint,
+  PickerStarting,        // %s the system, %u the seconds
+  PickerStartingDefault, // the same without a long name
+  PickerGoingOn,         // %u the seconds
   PickerSetup,
-  PickerNoGpu,        // %s the system
-  PickerGone,         // %s the system
-  PickerFailed,       // %s the system
+  PickerNoGpu,           // behind the name of a Windows
+  PickerNoGpuShort,
+  PickerGone,            // %s the system
+  PickerFailed,          // %s the system
   PickerBack,
   PickerTextCount
 } PICKER_TEXT;
@@ -284,15 +167,13 @@ typedef enum {
 STATIC CONST EFI_STRING_ID  mTextIds[PickerTextCount] = {
   STRING_TOKEN (STR_PICKER_TITLE),
   STRING_TOKEN (STR_PICKER_DEFAULT),
-  STRING_TOKEN (STR_PICKER_WHERE),
-  STRING_TOKEN (STR_PICKER_MOVE),
-  STRING_TOKEN (STR_PICKER_SELECT),
-  STRING_TOKEN (STR_PICKER_ESC),
+  STRING_TOKEN (STR_PICKER_HINT),
   STRING_TOKEN (STR_PICKER_STARTING),
+  STRING_TOKEN (STR_PICKER_STARTING_DEFAULT),
   STRING_TOKEN (STR_PICKER_GOING_ON),
-  STRING_TOKEN (STR_PICKER_CONTINUE),
   STRING_TOKEN (STR_PICKER_SETUP),
   STRING_TOKEN (STR_PICKER_NO_GPU),
+  STRING_TOKEN (STR_PICKER_NO_GPU_SHORT),
   STRING_TOKEN (STR_PICKER_GONE),
   STRING_TOKEN (STR_PICKER_FAILED),
   STRING_TOKEN (STR_PICKER_BACK),
@@ -300,16 +181,14 @@ STATIC CONST EFI_STRING_ID  mTextIds[PickerTextCount] = {
 
 STATIC CONST CHAR16  *mEnglish[PickerTextCount] = {
   L"Choose the system to start",
-  L"(default)",
-  L"Change the default in Setup: Boot Settings.",
-  L"=Move Highlight",
-  L"<Enter>=Select Entry",
-  L"Esc=Enter Setup",
-  L"Starting %s in %u s.",
-  L"Going on to the boot menu in %u s.",
-  L"Continue normal boot",
-  L"Enter Setup",
-  L"%s, no graphics driver (once)",
+  L"default",
+  L"\x2191\x2193 Choose    Enter Start    Esc Setup",
+  L"%s starts in %u s",
+  L"The default starts in %u s",
+  L"Setup opens in %u s",
+  L"Setup",
+  L"no graphics driver, once",
+  L"no graphics driver",
   L"%s cannot start: it is not on any connected drive.",
   L"%s did not start.",
   L"Press any key to go back to the list.",
@@ -318,18 +197,31 @@ STATIC CONST CHAR16  *mEnglish[PickerTextCount] = {
 STATIC CHAR16  *mText[PickerTextCount];
 
 //
-// Lines of text above and below the list of systems.
+// A longer name is left out of the countdown, which a narrow screen would
+// cut before the seconds.
 //
-#define PICKER_HEADER_LINES  2    // the title and a blank line
-#define PICKER_ACTION_LINES  3    // a blank line and the two actions
-#define PICKER_FOOTER_LINES  4    // a blank line, PickerWhere, the keys and the countdown
+#define PICKER_COUNTDOWN_NAME  34
 
 //
-// The actions after the systems, by their place after the last system.
+// What an entry of the list does.
 //
-#define PICKER_ACTION_CONTINUE  0
-#define PICKER_ACTION_SETUP     1
-#define PICKER_ACTIONS          2
+typedef enum {
+  PickerDoStart,        // System
+  PickerDoGoOn,         // leave the rest to the boot manager
+  PickerDoSetup,
+  PickerDoUsbDisk
+} PICKER_ACTION;
+
+#define PICKER_MAX_ENTRIES  (PICKER_MAX_SYSTEMS + 4)
+
+STATIC_ASSERT (PICKER_MAX_ENTRIES <= SYSTEM_LIST_MAX, "SystemListLib.h entries");
+
+typedef struct {
+  SYSTEM_LIST_ITEM    Items[PICKER_MAX_ENTRIES];
+  PICKER_ACTION       Action[PICKER_MAX_ENTRIES];
+  UINTN               System[PICKER_MAX_ENTRIES];   // of Systems, for PickerDoStart
+  UINTN               Count;
+} PICKER_ENTRIES;
 
 //
 // UefiBootManagerLib's hotkey event (BmHotkey.c), in this same module
@@ -677,6 +569,7 @@ PickerAddInstallers (
 
     Systems[SystemCount + Added].Option = &Installers[Added];
     Systems[SystemCount + Added].Name   = Installers[Added].Description;
+    Systems[SystemCount + Added].Detail = NULL;
     Systems[SystemCount + Added].NoGpu  = FALSE;
     Added++;
   }
@@ -872,32 +765,6 @@ PickerHasScreen (
 }
 
 /**
-  Put the touch version of a text in its place, when it can be read.
-**/
-STATIC
-VOID
-PickerTouchText (
-  IN EFI_HII_HANDLE  HiiHandle,
-  IN CONST CHAR8     *Language,
-  IN PICKER_TEXT     Which,
-  IN EFI_STRING_ID   Id
-  )
-{
-  CHAR16  *Text;
-
-  Text = HiiGetString (HiiHandle, Id, Language);
-  if (Text == NULL) {
-    return;
-  }
-
-  if (mText[Which] != NULL) {
-    FreePool (mText[Which]);
-  }
-
-  mText[Which] = Text;
-}
-
-/**
   Read the picker's texts into mText: in the platform language when there
   is a screen to draw them on, in English otherwise.  What cannot be read
   stays NULL and PickerText () gives the English literal.
@@ -924,12 +791,14 @@ PickerLoadTexts (
 
   //
   // The touch gestures only where a touch screen drives the keys, as the
-  // setup menus' key bar and the boot prompt under the logo do.
+  // boot prompt under the logo does.
   //
   if (PlatformHasTouchKeys ()) {
-    PickerTouchText (HiiHandle, Language, PickerMove, STRING_TOKEN (STR_PICKER_MOVE_TOUCH));
-    PickerTouchText (HiiHandle, Language, PickerSelect, STRING_TOKEN (STR_PICKER_SELECT_TOUCH));
-    PickerTouchText (HiiHandle, Language, PickerEsc, STRING_TOKEN (STR_PICKER_ESC_TOUCH));
+    if (mText[PickerHint] != NULL) {
+      FreePool (mText[PickerHint]);
+    }
+
+    mText[PickerHint] = HiiGetString (HiiHandle, STRING_TOKEN (STR_PICKER_HINT_TOUCH), Language);
   }
 
   DEBUG ((DEBUG_INFO, "%a: texts in %a\n", __func__, (Language != NULL) ? Language : "the platform language"));
@@ -961,187 +830,70 @@ PickerText (
 }
 
 /**
-  How many screen columns Text takes: two for each character in a
-  \wide run, one for the others, none for the markers.
-**/
-STATIC
-UINTN
-PickerColumns (
-  IN CONST CHAR16  *Text
-  )
-{
-  UINTN    Columns;
-  BOOLEAN  Wide;
+  The line under the title, Seconds before the default starts.
 
-  Columns = 0;
-  Wide    = FALSE;
-  for ( ; *Text != L'\0'; Text++) {
-    if ((*Text == WIDE_CHAR) || (*Text == NARROW_CHAR)) {
-      Wide = (BOOLEAN)(*Text == WIDE_CHAR);
-    } else {
-      Columns += Wide ? 2 : 1;
-    }
-  }
-
-  return Columns;
-}
-
-/**
-  Append Text to Line so that it takes exactly Columns screen columns: cut
-  where the next character would not fit (a wide one is never split), and
-  padded with spaces.  The appended part starts and ends narrow, whatever
-  the console's state was.
+  @param[in] Name  the default, or NULL: nothing is there to start
 **/
 STATIC
 VOID
-PickerAppend (
-  IN OUT CHAR16        *Line,
-  IN     CONST CHAR16  *Text,
-  IN     UINTN         Columns
+PickerCountdown (
+  OUT CHAR16        *Line,
+  IN  CONST CHAR16  *Name,
+  IN  UINTN         Seconds
   )
 {
-  UINTN    Length;
-  UINTN    Used;
-  UINTN    Need;
-  BOOLEAN  Wide;
-
-  Length = StrLen (Line);
-  if (Length + 2 >= PICKER_LINE_SIZE) {
-    return;
-  }
-
-  Line[Length++] = NARROW_CHAR;
-  Used           = 0;
-  Wide           = FALSE;
-  for ( ; (*Text != L'\0') && (Length + 2 < PICKER_LINE_SIZE); Text++) {
-    if ((*Text == WIDE_CHAR) || (*Text == NARROW_CHAR)) {
-      Wide           = (BOOLEAN)(*Text == WIDE_CHAR);
-      Line[Length++] = *Text;
-      continue;
-    }
-
-    Need = Wide ? 2 : 1;
-    if (Used + Need > Columns) {
-      break;
-    }
-
-    Line[Length++] = *Text;
-    Used          += Need;
-  }
-
-  Line[Length++] = NARROW_CHAR;
-  for ( ; (Used < Columns) && (Length + 1 < PICKER_LINE_SIZE); Used++) {
-    Line[Length++] = L' ';
-  }
-
-  Line[Length] = L'\0';
-}
-
-/**
-  Draw Text at Column, Row, in Columns columns.
-**/
-STATIC
-VOID
-PickerLine (
-  IN UINTN         Column,
-  IN UINTN         Row,
-  IN CONST CHAR16  *Text,
-  IN UINTN         Columns
-  )
-{
-  CHAR16  Line[PICKER_LINE_SIZE];
-
-  Line[0] = L'\0';
-  PickerAppend (Line, Text, Columns);
-  gST->ConOut->SetCursorPosition (gST->ConOut, Column, Row);
-  gST->ConOut->OutputString (gST->ConOut, Line);
-}
-
-STATIC
-VOID
-PickerDraw (
-  IN PICKER_SYSTEM  *Systems,
-  IN UINTN          SystemCount,
-  IN UINTN          Default,
-  IN UINTN          Choice,
-  IN UINTN          Column,
-  IN UINTN          Row,
-  IN UINTN          Width,
-  IN UINTN          SecondsLeft,
-  IN BOOLEAN        Counting
-  )
-{
-  EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL  *Out;
-  CHAR16                           Line[PICKER_LINE_SIZE];
-  CHAR16                           Text[PICKER_LINE_SIZE];
-  UINTN                            Index;
-  UINTN                            Y;
-  UINTN                            Tag;
-
-  Out = gST->ConOut;
-  Y   = Row;
-  Out->SetAttribute (Out, EFI_TEXT_ATTR (EFI_WHITE, EFI_BLACK));
-  PickerLine (Column, Y++, PickerText (PickerTitle), Width);
-  Out->SetAttribute (Out, EFI_TEXT_ATTR (EFI_LIGHTGRAY, EFI_BLACK));
-  PickerLine (Column, Y++, L"", Width);
-
-  //
-  // "  > 1. Name ... (default)": the name gets what the prefix and the
-  // widest tag leave.
-  //
-  Tag = MAX (PickerColumns (PickerText (PickerDefault)), 9);
-  for (Index = 0; Index < SystemCount; Index++) {
-    Out->SetCursorPosition (Out, Column, Y++);
-    Out->SetAttribute (Out, (Index == Choice) ? EFI_TEXT_ATTR (EFI_BLACK, EFI_LIGHTGRAY) : EFI_TEXT_ATTR (EFI_LIGHTGRAY, EFI_BLACK));
-    UnicodeSPrint (Line, sizeof (Line), L"  %c %d. ", (Index == Choice) ? L'>' : L' ', (INT32)Index + 1);
-    PickerAppend (Line, Systems[Index].Name, (Width > 8 + Tag) ? Width - 8 - Tag : 1);
-    PickerAppend (Line, L"", 1);
-    PickerAppend (Line, (Index == Default) ? PickerText (PickerDefault) : L"", Tag);
-    Out->OutputString (Out, Line);
-  }
-
-  Out->SetAttribute (Out, EFI_TEXT_ATTR (EFI_LIGHTGRAY, EFI_BLACK));
-  PickerLine (Column, Y++, L"", Width);
-  for (Index = SystemCount; Index < SystemCount + PICKER_ACTIONS; Index++) {
-    Out->SetCursorPosition (Out, Column, Y++);
-    Out->SetAttribute (Out, (Index == Choice) ? EFI_TEXT_ATTR (EFI_BLACK, EFI_LIGHTGRAY) : EFI_TEXT_ATTR (EFI_LIGHTGRAY, EFI_BLACK));
-    UnicodeSPrint (Line, sizeof (Line), L"  %c %d. ", (Index == Choice) ? L'>' : L' ', (INT32)Index + 1);
-    PickerAppend (
-      Line,
-      PickerText ((Index - SystemCount == PICKER_ACTION_CONTINUE) ? PickerContinue : PickerSetup),
-      (Width > 8) ? Width - 8 : 1
-      );
-    Out->OutputString (Out, Line);
-  }
-
-  Out->SetAttribute (Out, EFI_TEXT_ATTR (EFI_LIGHTGRAY, EFI_BLACK));
-  PickerLine (Column, Y++, L"", Width);
-  PickerLine (Column, Y++, PickerText (PickerWhere), Width);
-
-  //
-  // The keys, in three columns as the setup menus' key bar has them
-  // (CustomizedDisplayLib RefreshKeyHelp: the arrows, then the move,
-  // select and Esc texts), on one line of the picker's own width, written
-  // with one OutputString like every other line here.
-  //
-  UnicodeSPrint (Text, sizeof (Text), L"%c%c%s", ARROW_UP, ARROW_DOWN, PickerText (PickerMove));
-  Line[0] = L'\0';
-  PickerAppend (Line, L"", 2);
-  PickerAppend (Line, Text, (Width > 2) ? Width / 3 - 2 : 1);
-  PickerAppend (Line, PickerText (PickerSelect), Width / 3);
-  PickerAppend (Line, PickerText (PickerEsc), Width - Width / 3 * 2);
-  gST->ConOut->SetCursorPosition (gST->ConOut, Column, Y++);
-  gST->ConOut->OutputString (gST->ConOut, Line);
-
-  if (Counting && (Default != PICKER_NO_DEFAULT)) {
-    UnicodeSPrint (Text, sizeof (Text), PickerText (PickerStarting), Systems[Default].Name, (UINT32)SecondsLeft);
-  } else if (Counting) {
-    UnicodeSPrint (Text, sizeof (Text), PickerText (PickerGoingOn), (UINT32)SecondsLeft);
+  if (Name == NULL) {
+    UnicodeSPrint (Line, PICKER_LINE_SIZE * sizeof (CHAR16), PickerText (PickerGoingOn), (UINT32)Seconds);
+  } else if (StrLen (Name) > PICKER_COUNTDOWN_NAME) {
+    UnicodeSPrint (Line, PICKER_LINE_SIZE * sizeof (CHAR16), PickerText (PickerStartingDefault), (UINT32)Seconds);
   } else {
-    Text[0] = L'\0';
+    UnicodeSPrint (Line, PICKER_LINE_SIZE * sizeof (CHAR16), PickerText (PickerStarting), Name, (UINT32)Seconds);
+  }
+}
+
+/**
+  The firmware's version, without the board in front of it, which has a line
+  of its own: "rk3576-TaishanPi3M-0.6.4-debug" is "0.6.4-debug".
+**/
+STATIC
+CONST CHAR16 *
+PickerVersion (
+  VOID
+  )
+{
+  CONST CHAR16  *Version;
+  CONST CHAR16  *Dash;
+
+  Version = (CONST CHAR16 *)PcdGetPtr (PcdFirmwareVersionString);
+  if (StrnCmp (Version, L"rk35", 4) == 0) {
+    Dash = StrStr (Version, L"-");
+    Dash = (Dash != NULL) ? StrStr (Dash + 1, L"-") : NULL;
+    if ((Dash != NULL) && (Dash[1] != 0)) {
+      return Dash + 1;
+    }
   }
 
-  PickerLine (Column, Y++, Text, Width);
+  return Version;
+}
+
+/**
+  Add an entry; its Name and Action are always given.
+**/
+STATIC
+SYSTEM_LIST_ITEM *
+PickerAddEntry (
+  IN OUT PICKER_ENTRIES  *Entries,
+  IN     CONST CHAR16    *Name,
+  IN     PICKER_ACTION   Action
+  )
+{
+  SYSTEM_LIST_ITEM  *Item;
+
+  Item       = &Entries->Items[Entries->Count];
+  Item->Name = Name;
+  Entries->Action[Entries->Count] = Action;
+  Entries->Count++;
+  return Item;
 }
 
 STATIC
@@ -1152,242 +904,6 @@ PickerClear (
 {
   gST->ConOut->SetAttribute (gST->ConOut, EFI_TEXT_ATTR (EFI_LIGHTGRAY, EFI_BLACK));
   gST->ConOut->ClearScreen (gST->ConOut);
-}
-
-/**
-  The board's logo without its black border, or NULL.  The caller frees
-  Bitmap.
-**/
-STATIC
-EFI_GRAPHICS_OUTPUT_BLT_PIXEL *
-PickerLogo (
-  OUT EFI_IMAGE_INPUT  *Image,
-  OUT UINTN            *Left,
-  OUT UINTN            *Top,
-  OUT UINTN            *Width,
-  OUT UINTN            *Height
-  )
-{
-  EDKII_PLATFORM_LOGO_PROTOCOL           *PlatformLogo;
-  EDKII_PLATFORM_LOGO_DISPLAY_ATTRIBUTE  Attribute;
-  EFI_GRAPHICS_OUTPUT_BLT_PIXEL          *Pixel;
-  UINT32                                 Instance;
-  INTN                                   OffsetX;
-  INTN                                   OffsetY;
-  UINTN                                  X;
-  UINTN                                  Y;
-  UINTN                                  Right;
-  UINTN                                  Bottom;
-
-  Instance = 0;
-  if (EFI_ERROR (gBS->LocateProtocol (&gEdkiiPlatformLogoProtocolGuid, NULL, (VOID **)&PlatformLogo)) ||
-      EFI_ERROR (PlatformLogo->GetImage (PlatformLogo, &Instance, Image, &Attribute, &OffsetX, &OffsetY)))
-  {
-    return NULL;
-  }
-
-  *Left  = Image->Width;
-  *Top   = Image->Height;
-  Right  = 0;
-  Bottom = 0;
-  Pixel  = Image->Bitmap;
-  for (Y = 0; Y < Image->Height; Y++) {
-    for (X = 0; X < Image->Width; X++, Pixel++) {
-      if ((Pixel->Red | Pixel->Green | Pixel->Blue) >= 0x10) {
-        *Left  = MIN (*Left, X);
-        *Top   = MIN (*Top, Y);
-        Right  = MAX (Right, X + 1);
-        Bottom = MAX (Bottom, Y + 1);
-      }
-    }
-  }
-
-  if (Right == 0) {
-    FreePool (Image->Bitmap);
-    return NULL;
-  }
-
-  *Width  = Right - *Left;
-  *Height = Bottom - *Top;
-  return Image->Bitmap;
-}
-
-/**
-  Draw the logo above the list and return the list's first text line.
-  Nothing is said to the BGRT here: the logo is drawn again in its own place
-  before anything starts (BootLogoEnableLogo).
-**/
-STATIC
-UINTN
-PickerDrawLogo (
-  IN UINTN  Rows,
-  IN UINTN  ListRows
-  )
-{
-  EFI_GRAPHICS_OUTPUT_PROTOCOL   *Gop;
-  EFI_IMAGE_INPUT                Image;
-  EFI_GRAPHICS_OUTPUT_BLT_PIXEL  *Bitmap;
-  EFI_GRAPHICS_OUTPUT_BLT_PIXEL  *Small;
-  EFI_GRAPHICS_OUTPUT_BLT_PIXEL  *Pixel;
-  LL_LAYOUT                      Layout;
-  UINTN                          Left;
-  UINTN                          Top;
-  UINTN                          Width;
-  UINTN                          Height;
-  UINTN                          X;
-  UINTN                          Y;
-  UINTN                          I;
-  UINTN                          J;
-  UINT32                         Red;
-  UINT32                         Green;
-  UINT32                         Blue;
-  UINT32                         Area;
-
-  Gop    = NULL;
-  Bitmap = NULL;
-  Left   = 0;
-  Top    = 0;
-  Width  = 0;
-  Height = 0;
-  if (!EFI_ERROR (gBS->HandleProtocol (gST->ConsoleOutHandle, &gEfiGraphicsOutputProtocolGuid, (VOID **)&Gop)) &&
-      (Gop->Mode != NULL) && (Gop->Mode->Info != NULL))
-  {
-    Bitmap = PickerLogo (&Image, &Left, &Top, &Width, &Height);
-  }
-
-  LlPlace (
-    (Bitmap != NULL) ? Gop->Mode->Info->HorizontalResolution : 0,
-    (Bitmap != NULL) ? Gop->Mode->Info->VerticalResolution : 0,
-    (ll_u32)Rows,
-    (ll_u32)ListRows,
-    (ll_u32)Width,
-    (ll_u32)Height,
-    &Layout
-    );
-  if (Bitmap == NULL) {
-    return Layout.Row;
-  }
-
-  Small = NULL;
-  if (Layout.Shrink != 0) {
-    Small = AllocatePool ((UINTN)Layout.Width * Layout.Height * sizeof (*Small));
-  }
-
-  if (Small != NULL) {
-    //
-    // Each pixel shown is the average of Shrink x Shrink of the logo's.
-    //
-    Area = Layout.Shrink * Layout.Shrink;
-    for (Y = 0; Y < Layout.Height; Y++) {
-      for (X = 0; X < Layout.Width; X++) {
-        Red   = 0;
-        Green = 0;
-        Blue  = 0;
-        for (J = 0; J < Layout.Shrink; J++) {
-          Pixel = &Bitmap[(Top + Y * Layout.Shrink + J) * Image.Width + Left + X * Layout.Shrink];
-          for (I = 0; I < Layout.Shrink; I++) {
-            Red   += Pixel[I].Red;
-            Green += Pixel[I].Green;
-            Blue  += Pixel[I].Blue;
-          }
-        }
-
-        Pixel           = &Small[Y * Layout.Width + X];
-        Pixel->Red      = (UINT8)(Red / Area);
-        Pixel->Green    = (UINT8)(Green / Area);
-        Pixel->Blue     = (UINT8)(Blue / Area);
-        Pixel->Reserved = 0;
-      }
-    }
-
-    Gop->Blt (Gop, Small, EfiBltBufferToVideo, 0, 0, Layout.X, Layout.Y, Layout.Width, Layout.Height, (UINTN)Layout.Width * sizeof (*Small));
-    FreePool (Small);
-  }
-
-  FreePool (Bitmap);
-  DEBUG ((
-    DEBUG_INFO,
-    "%a: %ux%u at %u,%u (1/%u), list from line %u\n",
-    __func__,
-    Layout.Width,
-    Layout.Height,
-    Layout.X,
-    Layout.Y,
-    Layout.Shrink,
-    Layout.Row
-    ));
-  return Layout.Row;
-}
-
-/**
-  Where the picker's text went, for the log: the console splitter's mode
-  and cursor, and for every graphics console (a GOP handle with a text
-  output, not the splitter's) its mode, size and cursor.  A graphics
-  console that took the picker's lines has its cursor where the
-  splitter's is; one that is not among the consoles has not moved.
-**/
-STATIC
-VOID
-PickerLogConsoles (
-  IN UINTN  Columns,
-  IN UINTN  Rows
-  )
-{
-  EFI_HANDLE                       *Handles;
-  UINTN                            Count;
-  UINTN                            Index;
-  EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL  *Text;
-  EFI_GRAPHICS_OUTPUT_PROTOCOL     *Gop;
-  UINTN                            C;
-  UINTN                            R;
-
-  DEBUG ((
-    DEBUG_INFO,
-    "%a: ConOut mode %d of %d, %ux%u, cursor %d,%d\n",
-    __func__,
-    gST->ConOut->Mode->Mode,
-    gST->ConOut->Mode->MaxMode,
-    (UINT32)Columns,
-    (UINT32)Rows,
-    gST->ConOut->Mode->CursorColumn,
-    gST->ConOut->Mode->CursorRow
-    ));
-
-  if (EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiGraphicsOutputProtocolGuid, NULL, &Count, &Handles))) {
-    DEBUG ((DEBUG_INFO, "%a: no GOP\n", __func__));
-    return;
-  }
-
-  for (Index = 0; Index < Count; Index++) {
-    if ((Handles[Index] == gST->ConsoleOutHandle) ||
-        EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiGraphicsOutputProtocolGuid, (VOID **)&Gop)) ||
-        EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiSimpleTextOutProtocolGuid, (VOID **)&Text)))
-    {
-      continue;
-    }
-
-    if (EFI_ERROR (Text->QueryMode (Text, Text->Mode->Mode, &C, &R))) {
-      C = 0;
-      R = 0;
-    }
-
-    DEBUG ((
-      DEBUG_INFO,
-      "%a: graphics console %p: GOP %ux%u mode %u, text mode %d %ux%u, cursor %d,%d\n",
-      __func__,
-      Handles[Index],
-      (Gop->Mode != NULL) && (Gop->Mode->Info != NULL) ? Gop->Mode->Info->HorizontalResolution : 0,
-      (Gop->Mode != NULL) && (Gop->Mode->Info != NULL) ? Gop->Mode->Info->VerticalResolution : 0,
-      (Gop->Mode != NULL) ? Gop->Mode->Mode : 0,
-      Text->Mode->Mode,
-      (UINT32)C,
-      (UINT32)R,
-      Text->Mode->CursorColumn,
-      Text->Mode->CursorRow
-      ));
-  }
-
-  FreePool (Handles);
 }
 
 UINTN
@@ -1414,6 +930,7 @@ PlatformListSystems (
     if (PlatformIsArmbianOnceOption (&Options[Each])) {
       Systems[Found].Option = Each;
       Systems[Found].Name   = Options[Each].Description;
+      Systems[Found].Detail = NULL;
       Found++;
       continue;
     }
@@ -1435,175 +952,11 @@ PlatformListSystems (
     Name                  = PlatformWindowsName (Esp);
     Systems[Found].Option = Each;
     Systems[Found].Name   = (Name != NULL) ? Name : Options[Each].Description;
+    Systems[Found].Detail = NULL;
     Found++;
   }
 
   return Found;
-}
-
-/**
-  The pointers the picker listens to: the on-screen keyboard's clicks (it
-  owns the mice and USB touch screens), and the touch keys driver's own
-  absolute pointer, the handle with both a text input and an absolute
-  pointer (PlatformHasTouchKeys () finds the same one), which the keyboard
-  does not read itself.
-**/
-STATIC
-VOID
-PickerPointersOpen (
-  OUT PICKER_POINTERS  *P
-  )
-{
-  EFI_HANDLE  *Handles;
-  UINTN       Count;
-  UINTN       Index;
-  VOID        *Interface;
-
-  ZeroMem (P, sizeof (*P));
-  P->TapItem = PICKER_NO_DEFAULT;
-
-  if (EFI_ERROR (gBS->LocateProtocol (&mPickerPointerClickGuid, NULL, (VOID **)&P->Click)) ||
-      (P->Click->WaitForClick == NULL))
-  {
-    P->Click = NULL;
-  } else {
-    P->Click->SetReading (P->Click, TRUE);
-    if ((P->Click->Revision >= 2) && (P->Click->GetPosition != NULL) && (P->Click->WaitForMove != NULL)) {
-      UINTN  Column, Row;
-
-      P->Watch = TRUE;
-      P->Click->GetPosition (P->Click, &Column, &Row, &P->Moves);   // where moves count from
-    }
-
-    if (EFI_ERROR (gBS->LocateProtocol (&mPickerPointerActivateGuid, NULL, (VOID **)&P->Activate)) ||
-        (P->Activate->TakeActivate == NULL))
-    {
-      P->Activate = NULL;
-    }
-  }
-
-  if (!EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiAbsolutePointerProtocolGuid, NULL, &Count, &Handles))) {
-    for (Index = 0; Index < Count; Index++) {
-      if ((Handles[Index] != gST->ConsoleInHandle) &&
-          !EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiSimpleTextInProtocolGuid, &Interface)) &&
-          !EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiAbsolutePointerProtocolGuid, (VOID **)&P->Touch)))
-      {
-        break;
-      }
-
-      P->Touch = NULL;
-    }
-
-    FreePool (Handles);
-  }
-
-  if ((P->Touch != NULL) && ((P->Touch->WaitForInput == NULL) || (P->Touch->Mode == NULL))) {
-    P->Touch = NULL;
-  }
-
-  DEBUG ((
-    DEBUG_INFO,
-    "%a: pointer clicks %a%a, touch screen %a\n",
-    __func__,
-    (P->Click == NULL) ? "not available" :
-    (P->Watch ? "and cursor moves from the on-screen keyboard" : "from the on-screen keyboard (revision 1, no cursor moves)"),
-    (P->Activate != NULL) ? ", middle click starts" : "",
-    (P->Touch != NULL) ? "read directly" : "none"
-    ));
-}
-
-STATIC
-VOID
-PickerPointersClose (
-  IN PICKER_POINTERS  *P
-  )
-{
-  if (P->Click != NULL) {
-    P->Click->SetReading (P->Click, FALSE);
-  }
-}
-
-/**
-  The item (system or action, 0-based) drawn on text Row of the picker
-  laid out at Top, Column, Width, or PICKER_NO_DEFAULT.
-**/
-STATIC
-UINTN
-PickerItemAtCell (
-  IN UINTN  CellColumn,
-  IN UINTN  CellRow,
-  IN UINTN  Top,
-  IN UINTN  Column,
-  IN UINTN  Width,
-  IN UINTN  SystemCount
-  )
-{
-  UINTN  First;
-
-  if ((CellColumn < Column) || (CellColumn >= Column + Width)) {
-    return PICKER_NO_DEFAULT;
-  }
-
-  First = Top + PICKER_HEADER_LINES;
-  if ((CellRow >= First) && (CellRow < First + SystemCount)) {
-    return CellRow - First;
-  }
-
-  First += SystemCount + 1;     // the blank line before the actions
-  if ((CellRow >= First) && (CellRow < First + PICKER_ACTIONS)) {
-    return SystemCount + (CellRow - First);
-  }
-
-  return PICKER_NO_DEFAULT;
-}
-
-/**
-  The text cell under a point of the picture, as GraphicsConsole lays the
-  console out.  The touch keys driver reports the picture's coordinates,
-  0 .. its maxima, which follow the rotation.
-**/
-STATIC
-BOOLEAN
-PickerTouchCell (
-  IN  EFI_ABSOLUTE_POINTER_PROTOCOL  *Touch,
-  IN  EFI_ABSOLUTE_POINTER_STATE     *State,
-  IN  UINTN                          Columns,
-  IN  UINTN                          Rows,
-  OUT UINTN                          *CellColumn,
-  OUT UINTN                          *CellRow
-  )
-{
-  UINT64  W;
-  UINT64  H;
-  UINT64  X;
-  UINT64  Y;
-  UINT64  X0;
-  UINT64  Y0;
-
-  if ((Touch->Mode->AbsoluteMaxX <= Touch->Mode->AbsoluteMinX) ||
-      (Touch->Mode->AbsoluteMaxY <= Touch->Mode->AbsoluteMinY) ||
-      (State->CurrentX < Touch->Mode->AbsoluteMinX) || (State->CurrentY < Touch->Mode->AbsoluteMinY))
-  {
-    return FALSE;
-  }
-
-  W = Touch->Mode->AbsoluteMaxX - Touch->Mode->AbsoluteMinX + 1;
-  H = Touch->Mode->AbsoluteMaxY - Touch->Mode->AbsoluteMinY + 1;
-  X = State->CurrentX - Touch->Mode->AbsoluteMinX;
-  Y = State->CurrentY - Touch->Mode->AbsoluteMinY;
-  if ((Columns * PICKER_CELL_W > W) || (Rows * PICKER_CELL_H > H)) {
-    return FALSE;
-  }
-
-  X0 = (W - Columns * PICKER_CELL_W) / 2;
-  Y0 = (H - Rows * PICKER_CELL_H) / 2;
-  if ((X < X0) || (Y < Y0)) {
-    return FALSE;
-  }
-
-  *CellColumn = (UINTN)DivU64x32 (X - X0, PICKER_CELL_W);
-  *CellRow    = (UINTN)DivU64x32 (Y - Y0, PICKER_CELL_H);
-  return (*CellColumn < Columns) && (*CellRow < Rows);
 }
 
 /**
@@ -1703,63 +1056,46 @@ PickerShow (
   IN BOOLEAN  Again
   )
 {
-  EFI_STATUS                       Status;
-  EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL  *Out;
-  EFI_BOOT_MANAGER_LOAD_OPTION     *Options;
-  UINTN                            Count;
-  PICKER_SYSTEM                    Systems[PICKER_MAX_SYSTEMS];
-  PLATFORM_SYSTEM                  Found[PICKER_MAX_SYSTEMS];
-  EFI_BOOT_MANAGER_LOAD_OPTION     Installers[PICKER_MAX_SYSTEMS];
-  UINTN                            InstallerCount;
-  UINT32                           Setup;
-  CONST CHAR16                     *SetupKind;
-  UINTN                            SystemCount;
-  UINTN                            ItemCount;
-  UINTN                            Listed;
-  UINTN                            NoGpu;
-  CHAR16                           NoGpuName[PICKER_LINE_SIZE];
-  EFI_BOOT_MANAGER_LOAD_OPTION     BootManagerMenu;
-  UINTN                            First;
-  UINTN                            Next;
-  UINTN                            Default;
-  UINTN                            Choice;
-  UINTN                            Start;
-  UINTN                            Index;
-  UINTN                            Timeout;
-  UINTN                            SecondsLeft;
-  UINTN                            Columns;
-  UINTN                            Rows;
-  UINTN                            Width;
-  UINTN                            Column;
-  UINTN                            Row;
-  UINTN                            ListRows;
-  UINTN                            Which;
-  UINT32                           Number;
-  UINT32                           Action;
-  EFI_EVENT                        Timer;
-  EFI_EVENT                        Events[5];
-  UINTN                            EventCount;
-  UINTN                            ClickEvent;
-  UINTN                            MoveEvent;
-  UINTN                            TimerEvent;
-  UINT32                           Moves;
-  UINTN                            DrawnChoice;
-  UINTN                            DrawnSeconds;
-  BOOLEAN                          DrawnCounting;
-  UINTN                            TouchEvent;
-  PICKER_POINTERS                  Pointers;
-  EFI_ABSOLUTE_POINTER_STATE       TouchState;
-  UINTN                            CellColumn;
-  UINTN                            CellRow;
-  UINTN                            Item;
-  EFI_INPUT_KEY                    Key;
-  BOOLEAN                          Counting;
-  BOOLEAN                          Leave;
-  BOOLEAN                          Hotkey;
-  BOOLEAN                          Middle;
-  BOOLEAN                          Tap;
-  BOOLEAN                          FirstIsHere;
-  BOOLEAN                          Failed;
+  EFI_STATUS                    Status;
+  EFI_BOOT_MANAGER_LOAD_OPTION  *Options;
+  UINTN                         Count;
+  PICKER_SYSTEM                 Systems[PICKER_MAX_SYSTEMS + 1];
+  PLATFORM_SYSTEM               Found[PICKER_MAX_SYSTEMS];
+  EFI_BOOT_MANAGER_LOAD_OPTION  Installers[PICKER_MAX_SYSTEMS];
+  UINTN                         InstallerCount;
+  UINT32                        Setup;
+  CONST CHAR16                  *SetupKind;
+  UINTN                         SystemCount;
+  UINTN                         NoGpu;
+  EFI_BOOT_MANAGER_LOAD_OPTION  BootManagerMenu;
+  UINTN                         First;
+  UINTN                         Next;
+  UINTN                         Default;        // of Systems, or PICKER_NO_DEFAULT
+  UINTN                         DefaultEntry;   // the entry the countdown starts, or PICKER_NO_DEFAULT
+  PICKER_ENTRIES                Entries;
+  SYSTEM_LIST_ITEM              *Item;
+  SYSTEM_LIST                   List;
+  SYSTEM_LIST_VIEW              *View;
+  SYSTEM_LIST_PLACE             Place;
+  CHAR16                        Countdown[PICKER_LINE_SIZE];
+  CONST CHAR16                  *DefaultName;
+  CHAR16                        DefaultNote[PICKER_LINE_SIZE];
+  CHAR16                        BoardName[64];
+  UINTN                         Choice;
+  UINTN                         Start;
+  PICKER_ACTION                 Do;
+  PICKER_SYSTEM                 *System;
+  UINTN                         Index;
+  UINTN                         Timeout;
+  UINTN                         SecondsLeft;
+  UINT32                        Number;
+  EFI_EVENT                     Timer;
+  EFI_INPUT_KEY                 Key;
+  BOOLEAN                       Counting;
+  BOOLEAN                       Leave;
+  BOOLEAN                       Hotkey;
+  BOOLEAN                       FirstIsHere;
+  BOOLEAN                       Failed;
 
   Timeout = PickerTimeout ();
   if ((Timeout == 0) || (gST->ConIn == NULL) || (gST->ConOut == NULL)) {
@@ -1777,12 +1113,12 @@ PickerShow (
   for (Index = 0; Index < SystemCount; Index++) {
     Systems[Index].Option = &Options[Found[Index].Option];
     Systems[Index].Name   = Found[Index].Name;
+    Systems[Index].Detail = Found[Index].Detail;
     Systems[Index].NoGpu  = FALSE;
   }
 
   InstallerCount = PickerAddInstallers (Systems, SystemCount, PICKER_MAX_SYSTEMS, Installers);
   SystemCount   += InstallerCount;
-  ItemCount      = SystemCount + PICKER_ACTIONS;
 
   Setup  = SetupRuns (Options, Count, &SetupKind);
   Hotkey = PickerFlushKeys ();
@@ -1826,106 +1162,117 @@ PickerShow (
     }
   }
 
-  Listed = SystemCount;
-  NoGpu  = (SystemCount < PICKER_MAX_SYSTEMS) ? PickerNoGpuSystem (Systems, SystemCount, Default) : PICKER_NO_DEFAULT;
-  if (NoGpu != PICKER_NO_DEFAULT) {
-    Systems[SystemCount].Option = Systems[NoGpu].Option;
-    Systems[SystemCount].Name   = NoGpuName;      // once the texts are read
-    Systems[SystemCount].NoGpu  = TRUE;
-    SystemCount++;
-    ItemCount++;
-  }
-
-  Out = gST->ConOut;
-  if (EFI_ERROR (Out->QueryMode (Out, Out->Mode->Mode, &Columns, &Rows))) {
-    Columns = 80;
-    Rows    = 25;
-  }
-
-  Width  = MIN (Columns > 2 ? Columns - 2 : Columns, 78);
-  Column = (Columns - Width) / 2;
-  ListRows = PICKER_HEADER_LINES + SystemCount + PICKER_ACTION_LINES + PICKER_FOOTER_LINES;
-
   Status = gBS->CreateEvent (EVT_TIMER, TPL_CALLBACK, NULL, NULL, &Timer);
   if (EFI_ERROR (Status)) {
     PickerFreeOptions (Options, Count, Installers, InstallerCount);
     return FALSE;
   }
 
-  gBS->SetTimer (Timer, TimerPeriodic, EFI_TIMER_PERIOD_SECONDS (1));
-
   //
-  // WaitForEvent reports the first signalled event of the list: the touch
-  // screen comes before the keys, so that the finger's position is known
-  // before the arrows and the Enter the touch keys driver makes of it.
+  // The entries: the systems, and after a gap the rest.
   //
-  EventCount = 0;
-  ClickEvent = MAX_UINTN;
-  MoveEvent  = MAX_UINTN;
-  TouchEvent = MAX_UINTN;
-  PickerPointersOpen (&Pointers);
-  if (Pointers.Touch != NULL) {
-    TouchEvent           = EventCount;
-    Events[EventCount++] = Pointers.Touch->WaitForInput;
-  }
-
-  if (Pointers.Click != NULL) {
-    ClickEvent           = EventCount;
-    Events[EventCount++] = Pointers.Click->WaitForClick;
-  }
-
-  if (Pointers.Watch) {
-    MoveEvent            = EventCount;
-    Events[EventCount++] = Pointers.Click->WaitForMove;
-  }
-
-  Events[EventCount++] = gST->ConIn->WaitForKey;
-  TimerEvent           = EventCount;
-  Events[EventCount++] = Timer;
-
   PickerLoadTexts ();
-  if (NoGpu != PICKER_NO_DEFAULT) {
-    UnicodeSPrint (NoGpuName, sizeof (NoGpuName), PickerText (PickerNoGpu), Systems[NoGpu].Name);
+  ZeroMem (&Entries, sizeof (Entries));
+  DefaultEntry = Default;
+  DefaultName  = NULL;
+  for (Index = 0; Index < SystemCount; Index++) {
+    Item                  = PickerAddEntry (&Entries, Systems[Index].Name, PickerDoStart);
+    Entries.System[Index] = Index;
+    Item->Note            = Systems[Index].Detail;
+    if (Index == Default) {
+      Item->Note  = PickerText (PickerDefault);
+      DefaultName = Item->Name;
+      if (Systems[Index].Detail != NULL) {
+        UnicodeSPrint (DefaultNote, sizeof (DefaultNote), L"%s  %s", Systems[Index].Detail, Item->Note);
+        Item->Note = DefaultNote;
+      }
+    }
   }
 
-  Out->EnableCursor (Out, FALSE);
-  PickerClear ();
-  Row = PickerDrawLogo (Rows, ListRows);
+  if ((Default == PICKER_NO_DEFAULT) && (Next < Count)) {
+    //
+    // The boot order starts something else than these systems.
+    //
+    DefaultEntry = Entries.Count;
+    DefaultName  = Options[Next].Description;
+    Item         = PickerAddEntry (&Entries, DefaultName, PickerDoGoOn);
+    Item->Note   = PickerText (PickerDefault);
+  }
 
-  Choice      = (Default != PICKER_NO_DEFAULT) ? Default : 0;
+  Index = Entries.Count;                        // the first of the second group
+  NoGpu = PickerNoGpuSystem (Systems, SystemCount, Default);
+  if (NoGpu != PICKER_NO_DEFAULT) {
+    Systems[SystemCount]          = Systems[NoGpu];
+    Systems[SystemCount].NoGpu    = TRUE;
+    Entries.System[Entries.Count] = SystemCount;
+    Item                          = PickerAddEntry (&Entries, Systems[NoGpu].Name, PickerDoStart);
+    Item->Note                    = PickerText (PickerNoGpu);
+    Item->ShortNote               = PickerText (PickerNoGpuShort);
+  }
+
+  PickerAddEntry (&Entries, PickerText (PickerSetup), PickerDoSetup);
+  Entries.Items[Index].NewGroup = TRUE;
+
+  UnicodeSPrint (BoardName, sizeof (BoardName), L"%a", (CHAR8 *)PcdGetPtr (PcdPlatformName));
+  PickerCountdown (Countdown, DefaultName, Timeout);
+  ZeroMem (&List, sizeof (List));
+  List.Title     = PickerText (PickerTitle);
+  List.Countdown = Again ? NULL : Countdown;
+  List.Hint      = PickerText (PickerHint);
+  List.Board     = BoardName;
+  List.Version   = PickerVersion ();
+  List.Link      = PROJECT_LINK;
+  List.LinkMore  = PROJECT_LINK_MORE;
+  List.Qr        = mProjectQr;
+  List.QrSize    = PROJECT_QR_SIZE;
+  List.Items     = Entries.Items;
+  List.Count     = Entries.Count;
+  List.Touch     = PlatformHasTouchKeys ();
+  Status         = SystemListOpen (&List, &View, &Place);
+  if (EFI_ERROR (Status)) {
+    gBS->CloseEvent (Timer);
+    PickerFreeTexts ();
+    PickerFreeOptions (Options, Count, Installers, InstallerCount);
+    return FALSE;
+  }
+
+  DEBUG ((
+    DEBUG_INFO,
+    "PickerDrawLogo: %ux%u at %u,%u on %ux%u, text x%u, %u of %u entries shown, the first at %u,%u, %u high\n",
+    (UINT32)Place.LogoWidth,
+    (UINT32)Place.LogoHeight,
+    (UINT32)Place.LogoX,
+    (UINT32)Place.LogoY,
+    (UINT32)Place.ScreenWidth,
+    (UINT32)Place.ScreenHeight,
+    (UINT32)Place.Scale,
+    (UINT32)Place.Visible,
+    (UINT32)Entries.Count,
+    (UINT32)Place.ListX,
+    (UINT32)Place.ListY,
+    (UINT32)Place.RowHeight
+    ));
+
+  Choice      = (DefaultEntry != PICKER_NO_DEFAULT) ? DefaultEntry : 0;
   SecondsLeft = Timeout;
   Counting    = !Again;
   Leave       = FALSE;
   Start       = PICKER_NO_DEFAULT;
-  DEBUG ((DEBUG_INFO, "PlatformPickOs: %u systems, default %d, %u s%a\n", (UINT32)Listed, (Default == PICKER_NO_DEFAULT) ? -1 : (INT32)Default, (UINT32)Timeout, Again ? ", again" : ""));
+  DEBUG ((DEBUG_INFO, "PlatformPickOs: %u systems, default %d, %u s%a\n", (UINT32)SystemCount, (Default == PICKER_NO_DEFAULT) ? -1 : (INT32)Default, (UINT32)Timeout, Again ? ", again" : ""));
+  gBS->SetTimer (Timer, TimerPeriodic, EFI_TIMER_PERIOD_SECONDS (1));
 
-  DrawnChoice   = MAX_UINTN;
-  DrawnSeconds  = MAX_UINTN;
-  DrawnCounting = FALSE;
   while (!Leave && (Start == PICKER_NO_DEFAULT)) {
-    //
-    // Drawn again only when something shown changed: the mouse cursor's
-    // moves come many times a second.
-    //
-    if ((Choice != DrawnChoice) || (SecondsLeft != DrawnSeconds) || (Counting != DrawnCounting)) {
-      PickerDraw (Systems, SystemCount, Default, Choice, Column, Row, Width, SecondsLeft, Counting);
-      if (DrawnChoice == MAX_UINTN) {
-        PickerLogConsoles (Columns, Rows);
-      }
-
-      DrawnChoice   = Choice;
-      DrawnSeconds  = SecondsLeft;
-      DrawnCounting = Counting;
+    if (Counting) {
+      PickerCountdown (Countdown, DefaultName, SecondsLeft);
     }
 
-    if (EFI_ERROR (gBS->WaitForEvent (EventCount, Events, &Which))) {
-      Leave = TRUE;
-      break;
-    }
+    SystemListDraw (View, Choice, Counting ? Countdown : NULL);
+    switch (SystemListWait (View, Timer, &Key, &Index)) {
+      case SystemListTick:
+        if (!Counting || (--SecondsLeft != 0)) {
+          break;
+        }
 
-    if (Which == TimerEvent) {
-      Pointers.TapEnded = FALSE;
-      if (Counting && (--SecondsLeft == 0)) {
         if (!FirstIsHere) {
           //
           // Once more: its drive may have needed the time
@@ -1934,178 +1281,88 @@ PickerShow (
           FirstIsHere = BootEntryPartitionIsHere (Options[First].FilePath);
           DEBUG ((DEBUG_INFO, "PlatformPickOs: the default's partition is %a\n", FirstIsHere ? "here now" : "still not here"));
           if (FirstIsHere) {
-            Leave = TRUE;   // first in the boot order: the boot manager starts it
-            continue;
+            Leave = TRUE;     // first in the boot order: the boot manager starts it
+            break;
           }
         }
 
-        if (Default == PICKER_NO_DEFAULT) {
-          Leave = TRUE;     // the boot order starts something else: let it
-        } else {
-          Start = Default;
-        }
-      }
-
-      continue;
-    }
-
-    if (Which == ClickEvent) {
-      //
-      // A mouse click (or a USB touch screen's tap) off the on-screen
-      // keyboard, as the text cell it landed on.  As in setup: on an entry
-      // it highlights it, on the highlighted entry it starts it, elsewhere
-      // it does nothing; a middle click starts the entry at once.
-      //
-      Counting = FALSE;
-      if (!EFI_ERROR (Pointers.Click->GetClick (Pointers.Click, &CellColumn, &CellRow))) {
-        Middle = (BOOLEAN)((Pointers.Activate != NULL) && Pointers.Activate->TakeActivate (Pointers.Activate));
-        Item   = PickerItemAtCell (CellColumn, CellRow, Row, Column, Width, SystemCount);
-        if ((Item != PICKER_NO_DEFAULT) && (Middle || (Item == Choice))) {
-          Start = Item;
-        }
-
-        DEBUG ((
-          DEBUG_INFO,
-          "%a: %a click at column %u row %u: item %d, %a\n",
-          __func__,
-          Middle ? "middle" : "left",
-          (UINT32)CellColumn,
-          (UINT32)CellRow,
-          (Item == PICKER_NO_DEFAULT) ? -1 : (INT32)Item,
-          (Item == PICKER_NO_DEFAULT) ? "nothing" : ((Start == Item) ? "start" : "highlight")
-          ));
-        if (Item != PICKER_NO_DEFAULT) {
-          Choice = Item;
-        }
-      }
-
-      continue;
-    }
-
-    if (Which == MoveEvent) {
-      //
-      // The mouse cursor moved: the countdown stops.  The highlight stays
-      // where it is, as in setup, where only a click moves it.
-      // GetPosition is what clears WaitForMove.
-      //
-      Pointers.Click->GetPosition (Pointers.Click, &CellColumn, &CellRow, &Moves);
-      if (Moves != Pointers.Moves) {
-        Pointers.Moves = Moves;
-        Counting       = FALSE;
-      }
-
-      continue;
-    }
-
-    if (Which == TouchEvent) {
-      //
-      // The DSI screen's touch controller.  Its gestures come as keys
-      // from the touch keys driver (arrows for a drag, Enter for a tap,
-      // Esc for two fingers or a long press), as in setup; here only the
-      // countdown stops at once, and the entry the finger came down on
-      // is noted for the tap's Enter.
-      //
-      Counting = FALSE;
-      if (EFI_ERROR (Pointers.Touch->GetState (Pointers.Touch, &TouchState))) {
-        continue;
-      }
-
-      if ((TouchState.ActiveButtons & EFI_ABSP_TouchActive) == 0) {
-        Pointers.TapEnded  = Pointers.TouchDown;
-        Pointers.TouchDown = FALSE;
-        continue;
-      }
-
-      if (!Pointers.TouchDown) {
-        Pointers.TouchDown = TRUE;
-        Pointers.TapEnded  = FALSE;
-        Pointers.TapItem   = PICKER_NO_DEFAULT;
-        if (PickerTouchCell (Pointers.Touch, &TouchState, Columns, Rows, &CellColumn, &CellRow)) {
-          Pointers.TapItem = PickerItemAtCell (CellColumn, CellRow, Row, Column, Width, SystemCount);
-        }
-      }
-
-      continue;
-    }
-
-    if (EFI_ERROR (gST->ConIn->ReadKeyStroke (gST->ConIn, &Key))) {
-      continue;
-    }
-
-    Counting = FALSE;
-    Action   = WbpPickerKey (Key.ScanCode, Key.UnicodeChar, (wbp_u32)ItemCount, &Number);
-
-    //
-    // The first key after a finger left the screen is its gesture's, if it
-    // made one.  A tap's Enter on an entry other than the highlighted one
-    // highlights that entry, as a click would; anywhere else it is Enter.
-    //
-    Tap               = Pointers.TapEnded;
-    Pointers.TapEnded = FALSE;
-    if ((Action == WBP_KEY_START) && Tap &&
-        (Pointers.TapItem != PICKER_NO_DEFAULT) && (Pointers.TapItem != Choice))
-    {
-      DEBUG ((DEBUG_INFO, "%a: tap on item %u: highlight\n", __func__, (UINT32)Pointers.TapItem));
-      Choice = Pointers.TapItem;
-      continue;
-    }
-
-    switch (Action) {
-      case WBP_KEY_UP:
-        Choice = (Choice == 0) ? ItemCount - 1 : Choice - 1;
-        break;
-      case WBP_KEY_DOWN:
-        Choice = (Choice + 1 == ItemCount) ? 0 : Choice + 1;
-        break;
-      case WBP_KEY_START:
-        Start = Choice;
-        break;
-      case WBP_KEY_PICK:
-        Start = Number;
-        break;
-      case WBP_KEY_LEAVE:
-        if (Again) {
-          //
-          // The boot manager's hotkeys are gone once something was started.
-          //
-          Start = SystemCount + PICKER_ACTION_SETUP;
-        } else {
+        if (DefaultEntry == PICKER_NO_DEFAULT) {
           Leave = TRUE;
+        } else {
+          Start = DefaultEntry;
         }
 
         break;
+
+      case SystemListPick:
+        Counting = FALSE;
+        Start    = Index;
+        break;
+
+      case SystemListTouch:
+        Counting = FALSE;
+        break;
+
+      case SystemListKey:
+        Counting = FALSE;     // the first key stops the countdown
+        switch (WbpPickerKey (Key.ScanCode, Key.UnicodeChar, (wbp_u32)Entries.Count, &Number)) {
+          case WBP_KEY_UP:
+            Choice = (Choice == 0) ? Entries.Count - 1 : Choice - 1;
+            break;
+          case WBP_KEY_DOWN:
+            Choice = (Choice + 1 == Entries.Count) ? 0 : Choice + 1;
+            break;
+          case WBP_KEY_START:
+            Start = Choice;
+            break;
+          case WBP_KEY_PICK:
+            Start = Number;
+            break;
+          case WBP_KEY_LEAVE:
+            Leave = TRUE;
+            break;
+          default:
+            break;
+        }
+
+        break;
+
       default:
+        Leave = TRUE;
         break;
     }
   }
 
-  gBS->CloseEvent (Timer);
-  PickerPointersClose (&Pointers);
-  PickerFreeTexts ();
-  PickerClear ();
-
-  if ((Start != PICKER_NO_DEFAULT) && (Start >= SystemCount)) {
+  if (Leave && Again) {
     //
-    // An action.  Drop the continue key's trigger, if Enter picked it, so
-    // that the boot manager counts down as it would without the picker.
+    // The boot manager's hotkeys are gone once something was started.
+    //
+    Do = PickerDoSetup;
+  } else {
+    Do = Leave ? PickerDoGoOn : Entries.Action[Start];
+  }
+
+  System = (Do == PickerDoStart) ? &Systems[Entries.System[Start]] : NULL;
+  gBS->CloseEvent (Timer);
+  SystemListClose (View, Do != PickerDoSetup);
+  PickerFreeTexts ();
+
+  if (System == NULL) {
+    //
+    // Drop the continue key's trigger, if Enter picked it, so that the boot
+    // manager counts down as it would without the picker.
     //
     PickerDropContinueKey ();
-    if (Start - SystemCount == PICKER_ACTION_SETUP) {
-      DEBUG ((DEBUG_INFO, "PlatformPickOs: Enter Setup\n"));
+    if (Do == PickerDoSetup) {
+      DEBUG ((DEBUG_INFO, "PlatformPickOs: Setup\n"));
       if (!EFI_ERROR (EfiBootManagerGetBootManagerMenu (&BootManagerMenu))) {
         EfiBootManagerBoot (&BootManagerMenu);
         EfiBootManagerFreeLoadOption (&BootManagerMenu);
         PickerClear ();
         PickerDropContinueKey ();
       }
-    } else {
-      DEBUG ((DEBUG_INFO, "PlatformPickOs: Continue normal boot\n"));
     }
 
-    Start = PICKER_NO_DEFAULT;
-  }
-
-  if (Start == PICKER_NO_DEFAULT) {
     //
     // Back to the boot manager's screen: its hotkey service has the key
     // that was pressed, and otherwise it counts down as usual.
@@ -2119,9 +1376,9 @@ PickerShow (
   DEBUG ((
     DEBUG_INFO,
     "PlatformPickOs: starting Boot%04x \"%s\"%a\n",
-    (UINT32)Systems[Start].Option->OptionNumber,
-    Systems[Start].Name,
-    (Start == Default) ? " (the default)" : ""
+    (UINT32)System->Option->OptionNumber,
+    System->Name,
+    (Start == DefaultEntry) ? " (the default)" : ""
     ));
   //
   // The list is gone: the logo in the place the BGRT names, which Windows
@@ -2129,22 +1386,22 @@ PickerShow (
   //
   BootLogoEnableLogo ();
 
-  if (Systems[Start].NoGpu) {
+  if (System->NoGpu) {
     PcdSetBoolS (PcdAcpiGpuHideOnce, TRUE);
   }
 
-  EfiBootManagerBoot (Systems[Start].Option);
-  if (Systems[Start].NoGpu) {
+  EfiBootManagerBoot (System->Option);
+  if (System->NoGpu) {
     PcdSetBoolS (PcdAcpiGpuHideOnce, FALSE);
   }
 
-  DEBUG ((DEBUG_INFO, "PlatformPickOs: Boot%04x came back: %r\n", (UINT32)Systems[Start].Option->OptionNumber, Systems[Start].Option->Status));
+  DEBUG ((DEBUG_INFO, "PlatformPickOs: Boot%04x came back: %r\n", (UINT32)System->Option->OptionNumber, System->Option->Status));
 
   PickerClear ();
-  Failed = (BOOLEAN)(!Counting && EFI_ERROR (Systems[Start].Option->Status));
+  Failed = (BOOLEAN)(!Counting && EFI_ERROR (System->Option->Status));
   if (Failed) {
     PickerDropContinueKey ();
-    PickerSayFailed (&Systems[Start]);
+    PickerSayFailed (System);
   } else {
     BootLogoEnableLogo ();
   }

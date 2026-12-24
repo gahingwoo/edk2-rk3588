@@ -294,6 +294,7 @@
   RkAtagsLib|Silicon/Rockchip/Library/RkAtagsLib/RkAtagsLib.inf
   ArmbianOnceLib|Silicon/Rockchip/Library/ArmbianOnceLib/ArmbianOnceLib.inf
   BootEntryLib|Silicon/Rockchip/Library/BootEntryLib/BootEntryLib.inf
+  SystemListLib|Silicon/Rockchip/Library/SystemListLib/SystemListLib.inf
   SdramLib|Silicon/Rockchip/Library/SdramLib/SdramLib.inf
   CruLib|Silicon/Rockchip/Library/CruLib/CruLib.inf
   SpiLib|Silicon/Rockchip/Library/SpiLib/SpiLib.inf
