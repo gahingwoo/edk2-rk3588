@@ -181,6 +181,47 @@ PollBits (
   return FALSE;
 }
 
+/**
+  Whether a setting takes its default although it is stored.  Older firmware
+  stored its default, off, at the first start, so a board whose default is on
+  now would stay without the feature.  The variable Marker holds the default
+  the setting was last given; what the user sets after that stays.
+**/
+BOOLEAN
+EFIAPI
+SettingDefaultChanged (
+  IN CHAR16  *Marker,
+  IN UINT8   Default
+  )
+{
+  EFI_STATUS  Status;
+  UINTN       Size;
+  UINT8       From;
+
+  Size   = sizeof (From);
+  Status = gRT->GetVariable (Marker, &gRK3588DxeFormSetGuid, NULL, &Size, &From);
+  if (EFI_ERROR (Status)) {
+    From = 0;
+  }
+
+  if (From == Default) {
+    return FALSE;
+  }
+
+  Status = gRT->SetVariable (
+                  Marker,
+                  &gRK3588DxeFormSetGuid,
+                  EFI_VARIABLE_NON_VOLATILE | EFI_VARIABLE_BOOTSERVICE_ACCESS,
+                  sizeof (Default),
+                  &Default
+                  );
+  if (EFI_ERROR (Status)) {
+    DEBUG ((DEBUG_ERROR, "RK3588Dxe: %s was not stored: %r\n", Marker, Status));
+  }
+
+  return TRUE;
+}
+
 VOID
 EFIAPI
 SetupVdecVariables (
@@ -203,7 +244,9 @@ SetupVdecVariables (
                   &Size,
                   &Var8
                   );
-  if (EFI_ERROR (Status) || (Var8 > 1)) {
+  if (SettingDefaultChanged (L"AcpiVdecDefault", FixedPcdGet8 (PcdAcpiVdecDefault)) ||
+      EFI_ERROR (Status) || (Var8 > 1))
+  {
     Status = PcdSet8S (PcdAcpiVdec, FixedPcdGet8 (PcdAcpiVdecDefault));
     ASSERT_EFI_ERROR (Status);
   }

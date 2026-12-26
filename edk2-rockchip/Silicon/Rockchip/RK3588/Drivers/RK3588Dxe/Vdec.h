@@ -9,6 +9,13 @@
 #ifndef RK3588DXE_VDEC_H_
 #define RK3588DXE_VDEC_H_
 
+BOOLEAN
+EFIAPI
+SettingDefaultChanged (
+  IN CHAR16  *Marker,
+  IN UINT8   Default
+  );
+
 VOID
 EFIAPI
 SetupVdecVariables (

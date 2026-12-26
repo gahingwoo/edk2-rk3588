@@ -56,6 +56,7 @@
 #include <VarStoreData.h>
 
 #include "RK3588DxeFormSetGuid.h"
+#include "Vdec.h"
 #include "Venc.h"
 
 /* rk3588_pmu in pm-domains.c, PMU at 0xfd8d8000. */
@@ -137,7 +138,9 @@ SetupVencVariables (
                   &Size,
                   &Var8
                   );
-  if (EFI_ERROR (Status) || (Var8 > 1)) {
+  if (SettingDefaultChanged (L"AcpiVencDefault", FixedPcdGet8 (PcdAcpiVencDefault)) ||
+      EFI_ERROR (Status) || (Var8 > 1))
+  {
     Status = PcdSet8S (PcdAcpiVenc, FixedPcdGet8 (PcdAcpiVencDefault));
     ASSERT_EFI_ERROR (Status);
   }

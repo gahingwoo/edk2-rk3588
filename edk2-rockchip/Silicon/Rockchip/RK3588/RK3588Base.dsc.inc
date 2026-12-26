@@ -403,7 +403,7 @@
   # Boot Settings defaults (PlatformBootManagerLib)
   #
   gRockchipTokenSpaceGuid.PcdDefaultBootOsDefault|0
-  gRockchipTokenSpaceGuid.PcdOsPickerTimeoutDefault|3
+  gRockchipTokenSpaceGuid.PcdOsPickerTimeoutDefault|5
 
 [PcdsPatchableInModule]
   gEfiMdePkgTokenSpaceGuid.PcdUartDefaultBaudRate|1500000
