@@ -59,7 +59,7 @@ Names and defaults in these tables come from the menu's source, and CI checks th
 |---|---|---|---|
 | **Boot Style**<br>开机方式 | **Quick start (system picker)** lists the systems at power-on when there are two or more. **Normal boot** starts the default without asking. | Quick start (system picker) | Set **Normal boot** if you never want the list. |
 | **Default System**<br>默认系统 | The system that starts when you choose nothing. | the first system in the boot order | The wrong system starts by itself. |
-| **OS Selection Timeout**<br>选择菜单等待时间 | How many seconds the list waits, 1 to 30. | 3 | You need more time to choose. |
+| **OS Selection Timeout**<br>选择菜单等待时间 | How many seconds the list waits, 1 to 30. | 5 | You need more time to choose. |
 
 ### Platform Configuration
 
@@ -119,11 +119,11 @@ Names and defaults in these tables come from the menu's source, and CI checks th
 | **Windows graphics driver**<br>Windows 使用显卡驱动 | Whether Windows uses the graphics driver (wddm-mali) or its own basic display driver. Linux is not affected. | On | Windows hangs or shows nothing because of the graphics driver: **Off**, start Windows, update or remove the driver, then **On**. **Off, next start only** goes back to **On** by itself. While it is off there is one resolution and no 3D, and the monitor does not switch off. |
 | **NPU (experimental)**<br>NPU（实验性） | Turns on the AI processor for the Windows NPU driver. | Enabled | Disable it if you do not use the NPU and want to save power. |
 | **NPU Clock**<br>NPU 时钟 | The highest NPU clock a Windows driver may use. | 1 GHz | Set **750 MHz** when the board gets too hot during AI work. |
-| **Video decoder (experimental)**<br>视频解码器（实验性） | Turns on the video decoder for the Windows driver. | Disabled | You installed the decoder driver of woa-rockchip. |
+| **Video decoder (experimental)**<br>视频解码器（实验性） | Turns on the video decoder for the Windows driver. | Enabled | Without the decoder driver of woa-rockchip Windows shows two unknown devices; turn it off then. |
 | **eMMC HS200 in Windows (experimental)**<br>Windows 下的 eMMC HS200（实验性） | Lets Windows run the eMMC in its fast mode. | Disabled | Only for a test, after a backup. Set it back when Windows does not start or reports disk errors. |
 | **Hibernation (experimental)**<br>休眠（实验性） | Gives Windows the table it needs for hibernation and Fast Startup. | Disabled | Leave it off; not tested yet. Keep hibernation and Fast Startup off in Windows too. |
 | **Hardware watchdog (experimental)**<br>硬件看门狗（实验性） | Restarts the board when Windows hangs for about 3 minutes. | Disabled | The board runs unattended and must come back by itself. |
-| **Video encoder (experimental)**<br>视频编码器（实验性） | Turns on the video encoder for a Windows test driver. | Disabled | You use the encoder driver of woa-rockchip. |
+| **Video encoder (experimental)**<br>视频编码器（实验性） | Turns on the video encoder for a Windows driver. | Enabled | Without the encoder driver of woa-rockchip Windows shows an unknown device; turn it off then. |
 | **CPU Frequency Scaling**<br>CPU 频率调节 | Lets Windows lower the CPU clock when idle and when hot. | Disabled | You want a cooler, quieter board under Windows. |
 | **Thermal Sensor Driver**<br>温度驱动 | Windows reads the temperature through the rktsadc driver. | Disabled | Only after that driver is installed. Disable it before you install Windows again, or Windows loses its shutdown at 105 C. |
 | **GPU Thermal Throttling**<br>GPU 温度降频 | Above 85 C Windows asks the GPU driver to slow down. | Disabled | The board gets hot in games. Needs a wddm-mali driver with `GpuDvfs` 1 or 2. |

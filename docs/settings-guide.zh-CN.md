@@ -59,7 +59,7 @@
 |---|---|---|---|
 | **开机方式**<br>Boot Style | **快速启动（选择系统）**：有两个或更多系统时开机列出来让你选。**常规启动**：不询问，直接启动默认系统。 | 快速启动（选择系统） | 不想看到列表时改成**常规启动**。 |
 | **默认系统**<br>Default System | 不选择时启动的系统。 | 启动顺序里的第一个系统 | 自动启动的不是你要的系统时。 |
-| **选择菜单等待时间**<br>OS Selection Timeout | 列表等待的秒数，1 到 30。 | 3 | 来不及选择时。 |
+| **选择菜单等待时间**<br>OS Selection Timeout | 列表等待的秒数，1 到 30。 | 5 | 来不及选择时。 |
 
 ### 平台配置
 
@@ -119,11 +119,11 @@
 | **Windows 使用显卡驱动**<br>Windows graphics driver | Windows 使用显卡驱动（wddm-mali），还是自带的基本显示驱动。不影响 Linux。 | 开启 | 因为显卡驱动，Windows 停止响应或没有画面时：选**关闭**，进 Windows 更新或卸载驱动，再选**开启**。**仅下次启动关闭**会自动恢复为**开启**。关闭期间只有一种分辨率，没有 3D，显示器不会自动关闭。 |
 | **NPU（实验性）**<br>NPU (experimental) | 为 Windows 的 NPU 驱动打开 AI 处理器。 | 启用 | 不用 NPU、想省电时禁用。 |
 | **NPU 时钟**<br>NPU Clock | Windows 驱动可以使用的最高 NPU 时钟。 | 1 GHz | 运行 AI 任务太热时改成 **750 MHz**。 |
-| **视频解码器（实验性）**<br>Video decoder (experimental) | 为 Windows 驱动打开视频解码器。 | 禁用 | 装了 woa-rockchip 的解码驱动时启用。 |
+| **视频解码器（实验性）**<br>Video decoder (experimental) | 为 Windows 驱动打开视频解码器。 | 启用 | 没装 woa-rockchip 的解码驱动时，Windows 会有两个未知设备，那时可以关掉。 |
 | **Windows 下的 eMMC HS200（实验性）**<br>eMMC HS200 in Windows (experimental) | 让 Windows 以高速模式使用 eMMC。 | 禁用 | 只用于测试，先备份。Windows 不能启动或报告磁盘错误时改回来。 |
 | **休眠（实验性）**<br>Hibernation (experimental) | 向 Windows 提供休眠和快速启动需要的表。 | 禁用 | 保持禁用，还没有测过。Windows 里的休眠和快速启动也要保持关闭。 |
 | **硬件看门狗（实验性）**<br>Hardware watchdog (experimental) | Windows 卡死约 3 分钟后重启本板。 | 禁用 | 板子无人看管、需要自己恢复时。 |
-| **视频编码器（实验性）**<br>Video encoder (experimental) | 为 Windows 测试驱动打开视频编码器。 | 禁用 | 使用 woa-rockchip 的编码器驱动时。 |
+| **视频编码器（实验性）**<br>Video encoder (experimental) | 为 Windows 驱动打开视频编码器。 | 启用 | 没装 woa-rockchip 的编码驱动时，Windows 会有一个未知设备，那时可以关掉。 |
 | **CPU 频率调节**<br>CPU Frequency Scaling | 让 Windows 在空闲和过热时降低 CPU 频率。 | 禁用 | 想让板子在 Windows 下更凉、更安静时。 |
 | **温度驱动**<br>Thermal Sensor Driver | Windows 通过 rktsadc 驱动读取温度。 | 禁用 | 装好该驱动以后才能启用。重装 Windows 之前要禁用，否则 Windows 到 105 C 时不会关机。 |
 | **GPU 温度降频**<br>GPU Thermal Throttling | 超过 85 C 时，Windows 让显卡驱动降频。 | 禁用 | 玩游戏时太热可以启用。需要 `GpuDvfs` 为 1 或 2 的 wddm-mali 驱动。 |

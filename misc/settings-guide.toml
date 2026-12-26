@@ -284,8 +284,8 @@ when_zh = "不用 NPU、想省电时禁用。"
 [text.AcpiVdec]
 what_en = "Turns on the video decoder for the Windows driver."
 what_zh = "为 Windows 驱动打开视频解码器。"
-when_en = "You installed the decoder driver of woa-rockchip."
-when_zh = "装了 woa-rockchip 的解码驱动时启用。"
+when_en = "Without the decoder driver of woa-rockchip Windows shows two unknown devices; turn it off then."
+when_zh = "没装 woa-rockchip 的解码驱动时，Windows 会有两个未知设备，那时可以关掉。"
 
 [text.UsbcDp]
 what_en = "A monitor, adapter or dock on the USB-C port works, in the menu and in the system."
@@ -324,10 +324,10 @@ when_en = "Leave it off; not tested yet. Keep hibernation and Fast Startup off i
 when_zh = "保持禁用，还没有测过。Windows 里的休眠和快速启动也要保持关闭。"
 
 [text.AcpiVenc]
-what_en = "Turns on the video encoder for a Windows test driver."
-what_zh = "为 Windows 测试驱动打开视频编码器。"
-when_en = "You use the encoder driver of woa-rockchip."
-when_zh = "使用 woa-rockchip 的编码器驱动时。"
+what_en = "Turns on the video encoder for a Windows driver."
+what_zh = "为 Windows 驱动打开视频编码器。"
+when_en = "Without the encoder driver of woa-rockchip Windows shows an unknown device; turn it off then."
+when_zh = "没装 woa-rockchip 的编码驱动时，Windows 会有一个未知设备，那时可以关掉。"
 
 [text.AcpiCpuDvfs]
 what_en = "Lets Windows lower the CPU clock when idle and when hot."
