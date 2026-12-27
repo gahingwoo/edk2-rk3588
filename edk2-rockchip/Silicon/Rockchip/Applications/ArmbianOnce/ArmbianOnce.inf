@@ -48,6 +48,7 @@
   gEfiBlockIoProtocolGuid
   gEfiDiskIoProtocolGuid
   gEdkiiNonDiscoverableDeviceProtocolGuid
+  gEfiLoadedImageProtocolGuid
   gEfiPartitionInfoProtocolGuid
   gEfiSimpleFileSystemProtocolGuid
 

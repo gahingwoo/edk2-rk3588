@@ -177,7 +177,12 @@ The Mali-G610 driver for Windows on Arm ([wddm-mali](https://github.com/gahingwo
 Then install the driver: see [maliwddm on another RK3588 board](https://github.com/gahingwoo/wddm-mali/blob/main/docs/RK3588-OTHER-BOARDS.md).
 
 ## List of systems
-With two or more systems the TaishanPi 4M shows a list at start. A Windows installer on an SD card or USB stick is one more entry, `Windows installer (SD)`, and never the default. The list stays away while a Windows installation runs, or when the boot order starts the installer first; a yellow line above the boot prompt says so.
+With two or more systems the TaishanPi 4M shows a list at start.
+* Each drive with an Armbian has an entry of its own, `Armbian (eMMC)`, `Armbian (SD card)`, and it starts the Armbian on that drive only. When it is gone, a message says so and the board comes back to the firmware.
+* The entry needs the boot loader stage (SPL) of the same release. With an older one there is one Armbian entry, for the drive that Armbian's U-Boot looks at first.
+* `no graphics driver, once` starts Windows without its graphics driver this time. With two Windows, the entry asks which one.
+
+A Windows installer on an SD card or USB stick is one more entry, `Windows installer (SD)`, and never the default. The list stays away while a Windows installation runs, or when the boot order starts the installer first; a yellow line above the boot prompt says so.
 
 ## Device Tree configuration
 For rich Linux support, it is recommended to enable Device Tree mode. You can do so by going to `Platform Configuration`->`ACPI / Device Tree` and setting `Config Table Mode` to `Device Tree`.
@@ -345,7 +350,7 @@ This has been observed in cases where firmware was present on more than one devi
 The NVMe driver of Windows does not work on RK3588, and an update of Windows can bring it back. Set `Platform Configuration`->`ACPI / Device Tree`->`NVMe in Windows` to `Disabled`: Windows then starts without the drive. Install the NVMe driver of [woa-rockchip](https://github.com/gahingwoo/woa-rockchip) and enable it again. A Windows on the NVMe drive itself cannot start while it is disabled.
 
 ### Windows hangs or shows nothing because of the graphics driver
-Set `Platform Configuration`->`ACPI / Device Tree`->`Windows graphics driver` to `Off`: Windows then shows the firmware's picture with its basic display driver. `Off, next start only` does it for one start. With two or more systems, the list at start also has `Windows ..., no graphics driver (once)`. Then update or remove the driver in Windows and set it to `On` again. While it is off there is one resolution and no 3D, and the monitor goes black but does not switch off.
+Set `Platform Configuration`->`ACPI / Device Tree`->`Windows graphics driver` to `Off`: Windows then shows the firmware's picture with its basic display driver. `Off, next start only` does it for one start. With two or more systems, the list at start also has `no graphics driver, once`, for every Windows. Then update or remove the driver in Windows and set it to `On` again. While it is off there is one resolution and no 3D, and the monitor goes black but does not switch off.
 
 ### USB 3 devices do not work
 * Try a different port.
