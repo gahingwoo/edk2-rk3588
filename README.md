@@ -181,6 +181,7 @@ With two or more systems the TaishanPi 4M shows a list at start.
 * Each drive with an Armbian has an entry of its own, `Armbian (eMMC)`, `Armbian (SD card)`, and it starts the Armbian on that drive only. When it is gone, a message says so and the board comes back to the firmware.
 * The entry needs the boot loader stage (SPL) of the same release. With an older one there is one Armbian entry, for the drive that Armbian's U-Boot looks at first.
 * `no graphics driver, once` starts Windows without its graphics driver this time. With two Windows, the entry asks which one.
+* An arrow at the end of an entry means that it opens another list or a menu.
 
 A Windows installer on an SD card or USB stick is one more entry, `Windows installer (SD)`, and never the default. The list stays away while a Windows installation runs, or when the boot order starts the installer first; a yellow line above the boot prompt says so.
 
