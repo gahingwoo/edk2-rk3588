@@ -130,11 +130,11 @@ jobs:
           export EDK2_BUILD_FLAGS=" \
               ${EDK2_SECUREBOOT_FLAGS}"
 
-          # The TaishanPi 4M image has the edk2-extras features (Chinese
-          # menus, on-screen keyboard, debug report) and no Secure Boot,
-          # like its releases.
+          # The TaishanPi 4M and Sige7 images have the edk2-extras features
+          # (Chinese menus, on-screen keyboard, debug report) and no Secure
+          # Boot, like the releases of the TaishanPi 4M.
           EXTRA_ARGS=""
-          if [ "${{matrix.PLATFORM}}" = "tspi-4m" ]; then
+          if [ "${{matrix.PLATFORM}}" = "tspi-4m" ] || [ "${{matrix.PLATFORM}}" = "sige7" ]; then
               EXTRA_ARGS="--extras"
               EDK2_BUILD_FLAGS=""
           fi

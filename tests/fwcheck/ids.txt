@@ -37,6 +37,7 @@ RKCP3005  woa rk3576-null: pin controller, named only
 RKCP3588  woa rknpu
 RKCP6543  woa dwc_eqos
 RKCP7410  woa maliwddm
+RKCP4362  woa bcm4345bt: AP6275P Bluetooth of the Sige7
 RKCP9271  woa gt9271
 RKCPDEE0  woa rk3xhdmirx
 RKCPFE2C  woa wp-dwcmshc: SD card

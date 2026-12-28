@@ -49,6 +49,7 @@ Note that this list is subject to change at any time as devices gain better supp
 - [Hinlink H88K](http://www.hinlink.com)
 - [Orange Pi 5 Pro](http://www.orangepi.org/html/hardWare/computerAndMicrocontrollers/details/Orange-Pi-5-Pro.html): Windows 11 works; Linux with the device tree reboots the board
 - [JLCLab (LCKFB) TaishanPi 4M](https://wiki.lckfb.com/zh-hans/tspi-4-rk3588/)
+- [ArmSoM Sige7](https://docs.armsom.org/armsom-sige7), board V1.1: not started on a board so far. The firmware does not use the MIPI DSI and CSI connectors
 
 # Supported OSes
 ## In ACPI mode
@@ -248,6 +249,7 @@ In addition to the default paths above, it is possible to specify custom ones vi
 | `rk3588s-nanopi-m6`                     | NanoPi M6                     |
 | `rk3588-hinlink-h88k`                   | H88K                          |
 | `rk3588-lckfb-tspi-4m`                  | TaishanPi 4M                  |
+| `rk3588-armsom-sige7`                   | ArmSoM Sige7                  |
 
 **Notes:**
 * The firmware applies some fix-ups to the DTB depending on the user settings (e.g. PCIe/SATA/USB selection, making SATA overlays redundant). These fix-ups are not applied when providing overrides by other means, such as the Grub `devicetree` command.

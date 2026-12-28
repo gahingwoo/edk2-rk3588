@@ -39,6 +39,7 @@ rock-5-itx = "edk2-rockchip/Platform/Radxa/ROCK5ITX/ROCK5ITX.dsc"
 rock-5a = "edk2-rockchip/Platform/Radxa/ROCK5A/ROCK5A.dsc"
 rock-5b = "edk2-rockchip/Platform/Radxa/ROCK5B/ROCK5B.dsc"
 rock-5bplus = "edk2-rockchip/Platform/Radxa/ROCK5BPlus/ROCK5BPlus.dsc"
+sige7 = "edk2-rockchip/Platform/ArmSoM/Sige7/Sige7.dsc"
 station-m3 = "edk2-rockchip/Platform/StationPC/StationM3/StationM3.dsc"
 
 # The name of each board in woa-rockchip's board-ids.tsv.
