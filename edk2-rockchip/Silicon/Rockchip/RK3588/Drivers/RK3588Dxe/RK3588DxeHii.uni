@@ -756,5 +756,5 @@
 #string STR_DEBUG_SERIAL_PORT_BAUD_RATE_HELP               #language zh-Hans "\wide串口控制台从下次启动开始使用的速率，\narrow8N1\wide。请在终端软件中设为相同的数值。\narrow0 \wide表示使用默认值。\narrow"
 
 #string STR_LAST_RESET_PROMPT                        #language zh-Hans "\wide上次重启\narrow"
-#string STR_LAST_RESET_HELP                          #language zh-Hans "\wide电源芯片（RK806）和处理器记录的上一次开机或重启的原因。\narrow"
+#string STR_LAST_RESET_HELP                          #language zh-Hans "\wide电源芯片\narrow RK806 \wide和主芯片记录的上次开机或重启的原因。\narrow"
 #string STR_LAST_RESET_VALUE                         #language zh-Hans "\wide未知\narrow"
