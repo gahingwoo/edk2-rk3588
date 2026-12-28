@@ -221,4 +221,17 @@ RK806GetPowerSources (
   OUT UINT8  *OffSource
   );
 
+/**
+  Read what a regulator is set to while the board is on (its ON_VSEL
+  register). Changes nothing.
+
+  @param[in]  RegId       MASTER_BUCK1 and so on.
+  @param[out] Microvolts  The voltage.
+**/
+RETURN_STATUS
+RK806GetVoltage (
+  IN  INT32   RegId,
+  OUT UINT32  *Microvolts
+  );
+
 #endif

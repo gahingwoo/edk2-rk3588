@@ -369,12 +369,28 @@ ApplyCpuVoltageVariables (
     PcdGet32 (PcdCPUB01ClusterVoltageCustom),
     PcdGet32 (PcdCPUB23ClusterVoltageCustom)
   };
+  UINT32          CPUClusterClockPreset[] = {
+    PcdGet32 (PcdCPULClusterClockPreset),
+    PcdGet32 (PcdCPUB01ClusterClockPreset),
+    PcdGet32 (PcdCPUB23ClusterClockPreset)
+  };
 
   for (Index = 0; Index < ARRAY_SIZE (CPUClusterVoltageMode); Index++) {
     ScmiOppTable = mScmiOppTable[Index];
 
     switch (CPUClusterVoltageMode[Index]) {
       case CPU_PERF_CLUSTER_VOLTAGE_MODE_AUTO:
+        //
+        // The clock stays as the earlier boot stages left it, and so does
+        // the voltage they ran it at.
+        //
+        if (FixedPcdGetBool (PcdCpuVoltageKeepAtBootClock) &&
+            (CPUClusterClockPreset[Index] == CPU_PERF_CLUSTER_CLOCK_PRESET_BOOTDEFAULT))
+        {
+          DEBUG ((DEBUG_INFO, "CPU cluster %u: boot clock and voltage kept\n", Index));
+          continue;
+        }
+
         Status = ScmiGetClockRate (ScmiOppTable.ClockId, &ClockRate);
         if (EFI_ERROR (Status)) {
           DEBUG ((DEBUG_ERROR, "%a: ScmiGetClockRate failed. Status=%r\n", __FUNCTION__, Status));

@@ -39,6 +39,9 @@
   gRK3588TokenSpaceGuid.PcdCPULClusterClockPresetDefault|0|UINT32|0x00010001
   gRK3588TokenSpaceGuid.PcdCPUB01ClusterClockPresetDefault|0|UINT32|0x00010002
   gRK3588TokenSpaceGuid.PcdCPUB23ClusterClockPresetDefault|0|UINT32|0x00010003
+  # Write no CPU supply while the cluster's clock preset is "Boot default" and
+  # its voltage is automatic: both stay as the earlier boot stages left them.
+  gRK3588TokenSpaceGuid.PcdCpuVoltageKeepAtBootClock|FALSE|BOOLEAN|0x00010004
 
   gRK3588TokenSpaceGuid.PcdComboPhy0Switchable|FALSE|BOOLEAN|0x00010101
   gRK3588TokenSpaceGuid.PcdComboPhy1Switchable|FALSE|BOOLEAN|0x00010102
@@ -81,6 +84,9 @@
   # orientation (UsbDpPhyDxe UsbcDp.c, USBC-DP.md).
   gRK3588TokenSpaceGuid.PcdUsbcDpSupported|FALSE|BOOLEAN|0x00010505
   gRK3588TokenSpaceGuid.PcdUsbcDpDefault|0|UINT8|0x00010506
+  # The I2C bus of the USB-C port controller, 1 or 4: the board's DSDT has it
+  # as PDC0 there, and AcpiPlatformDxe hides it while the option is off.
+  gRK3588TokenSpaceGuid.PcdUsbcI2cBus|1|UINT8|0x00010507
 
   gRK3588TokenSpaceGuid.PcdGmac0Supported|FALSE|BOOLEAN|0x00010601
   gRK3588TokenSpaceGuid.PcdGmac1Supported|FALSE|BOOLEAN|0x00010602

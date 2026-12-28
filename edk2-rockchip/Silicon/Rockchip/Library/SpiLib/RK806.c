@@ -833,3 +833,48 @@ RK806GetPowerSources (
 
   return pmic_reg_read (CsId, RK806_OFF_SOURCE, OffSource, 1);
 }
+
+RETURN_STATUS
+RK806GetVoltage (
+  IN  INT32   RegId,
+  OUT UINT32  *Microvolts
+  )
+{
+  RETURN_STATUS  Status;
+  INT32          Num  = RegId & 0x0f;
+  INT32          CsId = (RegId & 0xf00) >> 8;
+  UINT8          Reg;
+  UINT8          Vsel;
+
+  switch (RegId & 0xf0) {
+    case BUCK:
+      Reg = RK806_BUCK_ON_VSEL (Num + 1);
+      break;
+    case NLDO:
+      Reg = RK806_NLDO_ON_VSEL (Num + 1);
+      break;
+    case PLDO:
+      Reg = RK806_PLDO_ON_VSEL (Num + 1);
+      break;
+    default:
+      return RETURN_INVALID_PARAMETER;
+  }
+
+  Status = pmic_reg_read (CsId, Reg, &Vsel, 1);
+  if (Status) {
+    return Status;
+  }
+
+  // The ranges of rk806_buck[], rk806_nldo[] and rk806_pldo[]
+  if ((RegId & 0xf0) != BUCK) {
+    *Microvolts = (Vsel < 0xE8) ? 500000 + Vsel * 12500 : 3400000;
+  } else if (Vsel <= 0xa0) {
+    *Microvolts = 500000 + Vsel * 6250;
+  } else if (Vsel <= 0xed) {
+    *Microvolts = 1500000 + (Vsel - 0xa1) * 25000;
+  } else {
+    *Microvolts = 3400000;
+  }
+
+  return RETURN_SUCCESS;
+}

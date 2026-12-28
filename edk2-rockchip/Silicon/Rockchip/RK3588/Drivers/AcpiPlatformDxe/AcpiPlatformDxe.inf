@@ -87,6 +87,7 @@
   gRockchipTokenSpaceGuid.PcdRkSdmmcBaseAddress
 
 [FixedPcd]
+  gRK3588TokenSpaceGuid.PcdUsbcI2cBus
   gRK3588TokenSpaceGuid.PcdTsadcTshutTemp
   gRK3588TokenSpaceGuid.PcdAcpiFanControlSupported
   gRK3588TokenSpaceGuid.PcdAcpiGpuSupported

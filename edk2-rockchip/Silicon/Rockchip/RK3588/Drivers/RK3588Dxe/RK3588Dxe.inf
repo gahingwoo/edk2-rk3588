@@ -97,6 +97,7 @@
   gRK3588TokenSpaceGuid.PcdCPUB01ClusterVoltageCustom
   gRK3588TokenSpaceGuid.PcdCPUB23ClusterVoltageMode
   gRK3588TokenSpaceGuid.PcdCPUB23ClusterVoltageCustom
+  gRK3588TokenSpaceGuid.PcdCpuVoltageKeepAtBootClock
 
   gRK3588TokenSpaceGuid.PcdComboPhy0Switchable
   gRK3588TokenSpaceGuid.PcdComboPhy1Switchable
