@@ -20,6 +20,7 @@
 #     that overlap without being the same
 #   - DBG2 naming a device the DSDT does not have
 #   - an _HID that ids.txt does not know: say there who drives it
+#   - a board without a device the Windows drivers need (config.toml, [windows])
 #
 # The addresses that the firmware patches at boot are the ones in the source.
 # Needs gcc, iasl (package acpica-tools) and the MdePkg headers of EDK2, which
@@ -361,6 +362,11 @@ def one(args):
     mode, name, cfg, top, edk2 = args
     b = Board(name, cfg, top, edk2)
     text = '\n'.join(listing(b, b.build(), read_ids(os.path.join(HERE, 'ids.txt')) if mode == 'check' else None)) + '\n'
+    # What the Windows drivers need of every board; the NPU only where its
+    # regulator is known (boards.py).
+    have = set(re.findall(r' hid=(\w+)', text))
+    want = cfg.get('windows', {}).get('hids', []) + (['RKCP3588'] if name in cfg.get('npu', {}).get('on', {}) else [])
+    b.problems += [f'{name}: no table declares {h}, which the Windows drivers need' for h in want if h not in have]
     ref = os.path.join(HERE, 'ref', name + '.txt')
     kept = name in cfg['boards']    # more_boards are only compiled and searched
     problems = [p for p in b.problems if not any(re.search(k['what'], p) for k in cfg.get('known', []))]

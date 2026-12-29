@@ -50,6 +50,57 @@ Note that this list is subject to change at any time as devices gain better supp
 - [Orange Pi 5 Pro](http://www.orangepi.org/html/hardWare/computerAndMicrocontrollers/details/Orange-Pi-5-Pro.html): Windows 11 works; Linux with the device tree reboots the board
 - [JLCLab (LCKFB) TaishanPi 4M](https://wiki.lckfb.com/zh-hans/tspi-4-rk3588/)
 
+# Ready images for Windows
+[简体中文](docs/boards.zh-CN.md)
+
+The images of this fork have what the [Windows drivers of woa-rockchip](https://github.com/gahingwoo/woa-rockchip) need switched on: the GPU, the video decoder, the USB 2.0 ports, and the NPU where we know its power supply. You do not have to build anything or change a setting.
+
+<!-- boards -->
+| Board | Image | GPU | Video decoder | NPU |
+| --- | --- | --- | --- | --- |
+| ameriDroid Indiedroid Nova | `indiedroid-nova` | yes | yes | yes |
+| BuzzTV PowerStation 6 | `powerstation-6` | yes | yes | no (1) |
+| Firefly AIO-3588Q | `aio-3588q` | yes | yes | no (1) |
+| Firefly ITX-3588J | `itx-3588j` | yes | yes | no (3) |
+| Firefly ROC-RK3588S-PC | `roc-rk3588s-pc` | yes | yes | yes |
+| FriendlyElec NanoPC CM3588-NAS | `nanopc-cm3588-nas` | yes | yes | no (3) |
+| FriendlyElec NanoPC T6 | `nanopc-t6` | yes | yes | yes |
+| FriendlyElec NanoPi M6 | `nanopi-m6` | yes | yes | yes |
+| FriendlyElec NanoPi R6C | `nanopi-r6c` | yes | yes | yes |
+| FriendlyElec NanoPi R6S | `nanopi-r6s` | yes | yes | yes |
+| Fyde Innovations Fydetab Duo | `fydetab-duo` | yes | yes | no (1) |
+| Hinlink H88K | `h88k` | yes | yes | no (1) |
+| JLCLab (LCKFB) TaishanPi 4M | `tspi-4m` | yes | yes | yes |
+| Khadas Edge2 | `edge2` | yes | yes | no (2) |
+| Mekotronics R58 Mini | `r58-mini` | yes | yes | no (1) |
+| Mekotronics R58X | `r58x` | yes | yes | no (1) |
+| Mixtile Blade 3 | `blade3` | yes | yes | no (1) |
+| Orange Pi 5 | `orangepi-5` | yes | yes | yes |
+| Orange Pi 5 Plus | `orangepi-5plus` | yes | yes | yes |
+| Orange Pi 5 Pro | `orangepi-5pro` | yes | yes | yes |
+| Radxa ROCK 5 ITX | `rock-5-itx` | yes | yes | yes |
+| Radxa ROCK 5 Model A | `rock-5a` | yes | yes | yes |
+| Radxa ROCK 5 Model B | `rock-5b` | yes | yes | yes |
+| Radxa ROCK 5 Model B Plus | `rock-5bplus` | yes | yes | yes |
+| Station PC Station M3 | `station-m3` | yes | yes | yes |
+
+1. Mainline Linux has no device tree of this board
+2. Its device tree in mainline Linux does not name the NPU's regulator
+3. The firmware does not set the pins of the I2C bus the NPU's regulator is on
+<!-- /boards -->
+
+We have tested the TaishanPi 4M only. The Orange Pi 5 Pro was reported working by a contributor. The images of all other boards are built from the same code, but we have not run them. **Before you flash, make sure that you can write your old firmware back:** keep its image and know how your board enters MaskROM mode.
+
+1. Download the image for your board, and only that one: other boards can have other voltages. No GitHub account is needed.
+   * [Newest release](https://github.com/gahingwoo/edk2-rk3588/releases/latest): `<image>_UEFI_Release_<version>.img`. Releases up to v1.1-tspi4m.3 have the TaishanPi 4M only.
+   * [Newest test build](https://github.com/gahingwoo/edk2-rk3588/releases/tag/ci): `<image>_UEFI_CI_<commit>.img`, replaced with every change.
+
+   `SHA256SUMS.txt` has the checksums, `FEATURES.json` what each image supports.
+2. Flash it: [Flash the firmware](#3-flash-the-firmware), or [update](#updating-the-firmware) when the drive also has a system on it. The TaishanPi 4M has [its own steps](#taishanpi-4m).
+3. Install the drivers in Windows 11: [step by step](https://github.com/gahingwoo/wddm-mali/blob/main/docs/RK3588-OTHER-BOARDS.md#3-install-the-driver).
+
+Your settings stay when you update, also the ones that turn something off. If Windows does not show a device, look at `Platform Configuration`->`ACPI / Device Tree`: `Config Table Mode` has to be `ACPI` or `Both`, and the options for the graphics driver, the video decoder and the NPU on.
+
 # Supported OSes
 ## In ACPI mode
 | OS | Version | Tested/supported hardware | Notes |
@@ -115,7 +166,7 @@ Note that this list is subject to change at any time as devices gain better supp
 * Optionally, if display is not available or for debugging purposes, an UART adapter capable of 1500000 baud rate (e.g. USB CH340, CP2104).
 
 ## 2. Download the firmware image
-The latest version can be obtained from <https://github.com/edk2-porting/edk2-rk3588/releases>.
+The images of this fork, for every platform: [Ready images for Windows](#ready-images-for-windows). The original project's: <https://github.com/edk2-porting/edk2-rk3588/releases>.
 
 If your platform is not yet supported, using an image meant for another device is **NOT** recommended. Although they are generally similar, voltage setup can happen to be different and you may risk damaging the board. External peripherals are unlikely to work either.
 
@@ -167,9 +218,9 @@ Configuration through the user interface is fairly straightforward and help/navi
 On the TaishanPi 4M, `Platform Configuration`->`ACPI / Device Tree`->`CPU Frequency Scaling` lets Windows change the CPU clocks. It is off by default. In v1.1-tspi4m.1 the clocks can get stuck after a while, until the next restart. Later firmware fixes this: it ran two times 30 minutes under full load on the board, where an earlier build failed within 18 minutes.
 
 ## GPU for Windows
-The Mali-G610 driver for Windows on Arm ([wddm-mali](https://github.com/gahingwoo/wddm-mali), work in progress) needs the firmware to power the GPU and describe it in ACPI. To turn that on, go to `Platform Configuration`->`ACPI / Device Tree` and set `Windows graphics driver` to `On`. `Config Table Mode` must be `ACPI` or `Both`.
+The Mali-G610 driver for Windows on Arm ([wddm-mali](https://github.com/gahingwoo/wddm-mali), work in progress) needs the firmware to power the GPU and describe it in ACPI. The option for that is `Platform Configuration`->`ACPI / Device Tree`->`Windows graphics driver`. `Config Table Mode` must be `ACPI` or `Both`.
 
-* Every platform has the option. It is enabled by default on the TaishanPi 4M and the Orange Pi 5 Pro and disabled on all others, where nobody has tried it yet.
+* It is on by default on every platform. A board that has stored `Off`, also from a build of this fork in which that was the default, stays off until you change it.
 * When enabled, the firmware also arms a hardware reset at 110 C, because the driver runs the GPU at up to 750 MHz. If it cannot arm it, the GPU stays off and Windows does not see it. Use a heatsink.
 * When disabled, the firmware does not power the GPU, and Windows does not see one.
 * Linux with a device tree is not affected.

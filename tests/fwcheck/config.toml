@@ -44,3 +44,57 @@ station-m3 = "edk2-rockchip/Platform/StationPC/StationM3/StationM3.dsc"
 # The name of each board in woa-rockchip's board-ids.tsv.
 [driver_boards]
 tspi-4m = "tspi4m"
+
+# What every board has to offer Windows, so that the driver packages work on
+# an image as it is downloaded (boards.py, acpi.py). A new board without one
+# of these fails.
+[windows]
+hids = [
+    "RKCP7410",     # GPU
+    "RKCP0381",     # video decoder
+    "RKCP0981",     # AV1 decoder
+    "RKCP0D20",     # USB 2.0 hosts (EHCI)
+    "RKCP0D21",     # USB 1.1 companions (OHCI)
+]
+# Supply of the GPU (up to 750 MHz) and of the video decoder, in microvolts:
+# the least the drivers need, and the most the device trees allow.
+gpu_uv = [750000, 950000]
+vdenc_uv = [750000, 950000]
+
+# The NPU's regulator, vdd_npu_s0. A wrong one changes some other supply, so a
+# board gets the NPU only with a line in [npu.on]: its device tree in mainline
+# Linux (arch/arm64/boot/dts/rockchip, torvalds/linux ec4bfec84a86) has an
+# RK8602 at 0x42 on that I2C bus, and I2cIomux() of the board sets the bus's
+# pins as that device tree does. The TaishanPi 4M's device tree is the one in
+# devicetree/mainline; its NPU runs on the board. The others say why not:
+#   no-dts        the board has no device tree in mainline Linux
+#   no-regulator  its device tree does not have vdd_npu_s0
+#   no-pins       I2cIomux() does not set the pins of the regulator's bus
+[npu.on]
+indiedroid-nova = { bus = 2, dts = "rk3588s-indiedroid-nova.dts" }
+nanopc-t6 = { bus = 2, dts = "rk3588-nanopc-t6.dtsi" }
+nanopi-m6 = { bus = 2, dts = "rk3588s-nanopi.dtsi" }
+nanopi-r6c = { bus = 2, dts = "rk3588s-nanopi.dtsi" }
+nanopi-r6s = { bus = 2, dts = "rk3588s-nanopi.dtsi" }
+orangepi-5 = { bus = 2, dts = "rk3588s-orangepi-5.dtsi" }
+orangepi-5plus = { bus = 1, dts = "rk3588-orangepi-5.dtsi" }
+orangepi-5pro = { bus = 2, dts = "rk3588s-orangepi-5.dtsi" }
+roc-rk3588s-pc = { bus = 2, dts = "rk3588s-roc-pc.dts" }
+rock-5-itx = { bus = 1, dts = "rk3588-rock-5-itx.dts" }
+rock-5a = { bus = 2, dts = "rk3588s-rock-5a.dts" }
+rock-5b = { bus = 1, dts = "rk3588-rock-5b-5bp-5t.dtsi" }
+rock-5bplus = { bus = 1, dts = "rk3588-rock-5b-5bp-5t.dtsi" }
+station-m3 = { bus = 2, dts = "rk3588s-roc-pc.dts" }
+tspi-4m = { bus = 1, dts = "rk3588-lckfb-tspi-4m.dts" }
+
+[npu.off]
+aio-3588q = "no-dts"            # only its core module: rk3588-firefly-icore-3588q.dtsi, I2C1
+blade3 = "no-dts"
+edge2 = "no-regulator"
+fydetab-duo = "no-dts"
+h88k = "no-dts"
+itx-3588j = "no-pins"           # rk3588-firefly-core-3588j.dtsi, I2C1 (i2c1m2)
+nanopc-cm3588-nas = "no-pins"   # rk3588-friendlyelec-cm3588.dtsi, I2C2 (i2c2m0)
+powerstation-6 = "no-dts"
+r58-mini = "no-dts"
+r58x = "no-dts"
