@@ -22,7 +22,10 @@ static struct regulator_init_data rk806_init_data[] = {
   RK8XX_VOLTAGE_INIT (MASTER_BUCK3,  750000),
   RK8XX_VOLTAGE_INIT (MASTER_BUCK4,  750000),
   RK8XX_VOLTAGE_INIT (MASTER_BUCK5,  850000),
-  RK8XX_VOLTAGE_INIT (MASTER_BUCK6,  750000),
+  /*
+   * BUCK6 is vdd2_ddr_s3, the DRAM supply (1.1 V in Linux), already set up
+   * by the DDR init. Leave it alone, like every other board here.
+   */
   RK8XX_VOLTAGE_INIT (MASTER_BUCK7,  2000000),
   RK8XX_VOLTAGE_INIT (MASTER_BUCK8,  3300000),
   RK8XX_VOLTAGE_INIT (MASTER_BUCK10, 1800000),

@@ -17,6 +17,11 @@
 // RK3588Dxe sets the form set title to PcdPlatformName followed by this, per language.
 #string STR_PLATFORM_CONFIGURATION     #language en-US "Platform Configuration"
 
+#string STR_LAST_RESET_PROMPT          #language en-US "Last reset"
+#string STR_LAST_RESET_HELP            #language en-US "What the PMIC (RK806 ON_SOURCE and OFF_SOURCE) and the SoC (CRU GLBRST_ST) recorded about the last power-on or reset. For bug reports."
+// Set by RK3588Dxe.
+#string STR_LAST_RESET_VALUE           #language en-US "Unknown"
+
 /*
  * Common strings
  */
@@ -749,3 +754,7 @@
 #string STR_DEBUG_SERIAL_PORT_SUBTITLE                     #language zh-Hans "\wide注意：这些设置只在\narrow UEFI \wide中生效，操作系统可能会更改它们。\narrowUEFI \wide之前的启动信息仍以默认设置输出。\narrow"
 #string STR_DEBUG_SERIAL_PORT_BAUD_RATE_PROMPT             #language zh-Hans "\wide波特率\narrow"
 #string STR_DEBUG_SERIAL_PORT_BAUD_RATE_HELP               #language zh-Hans "\wide串口控制台从下次启动开始使用的速率，\narrow8N1\wide。请在终端软件中设为相同的数值。\narrow0 \wide表示使用默认值。\narrow"
+
+#string STR_LAST_RESET_PROMPT                        #language zh-Hans "\wide上次重启\narrow"
+#string STR_LAST_RESET_HELP                          #language zh-Hans "\wide电源芯片\narrow RK806 \wide和主芯片记录的上次开机或重启的原因。\narrow"
+#string STR_LAST_RESET_VALUE                         #language zh-Hans "\wide未知\narrow"
