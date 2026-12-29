@@ -1,10 +1,6 @@
 name: Build
 on:
-  push:
-    paths-ignore:
-      - '**.md'
-    branches:
-      - master
+  # A push to master: ci-release.yml.
   pull_request:
     paths-ignore:
       - '**.md'
@@ -19,6 +15,10 @@ on:
         description: 'Fail when an image has USB disk mode with the test USB ID'
         type: boolean
         default: false
+      kind:
+        description: 'What the files are for: "CI" or "Release", part of their names'
+        type: string
+        default: 'CI'
   workflow_dispatch:
     inputs:
       platform:
@@ -33,6 +33,9 @@ on:
         description: 'Firmware version (empty: from git)'
         type: string
         default: ''
+
+permissions:
+  contents: read
 
 jobs:
   # A pull request builds the boards it changes (tests/changed.py); a push to
@@ -67,6 +70,7 @@ jobs:
     if: needs.plan.outputs.boards != '[]'
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false      # one board that does not build does not stop the others
       matrix:
         PLATFORM: ${{ fromJSON(needs.plan.outputs.boards) }}
         CONFIGURATION: ${{ fromJSON(format('[{0}]', inputs.build-configs || '"Debug"')) }}
@@ -100,7 +104,7 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ inputs.version }}
-        run: echo "version=${VERSION:-$(git describe --tags --always)}" >> $GITHUB_OUTPUT
+        run: echo "version=${VERSION:-$(git describe --tags --always --exclude ci)}" >> $GITHUB_OUTPUT
 
       - name: Set up Secure Boot default keys
         run: |
@@ -147,21 +151,21 @@ jobs:
           ./build.sh --device ${{matrix.PLATFORM}} ${EXTRA_ARGS} --release ${{matrix.CONFIGURATION}} --edk2-flags "${EDK2_BUILD_FLAGS}"
           mv RK3588_NOR_FLASH.img ${{matrix.PLATFORM}}_UEFI_${{matrix.CONFIGURATION}}_${{steps.get_version_tag.outputs.version}}.img
 
-      # What FEATURES.json of a release is read from: the firmware volumes, the
-      # PCD values and the compiled setup forms. A few MB instead of the tree.
-      - name: Build data for FEATURES.json
-        if: matrix.PLATFORM == 'tspi-4m' && matrix.CONFIGURATION == 'Release'
+      # What the image supports, read from the build; fails when it lacks what
+      # our Windows drivers need.
+      - name: Features of the image
+        if: matrix.CONFIGURATION == 'Release'
+        env:
+          VERSION: ${{ steps.get_version_tag.outputs.version }}
         run: |
-          cd workspace/Build/TaishanPi4M/RELEASE_GCC
-          { ls FV/FVMAIN.Fv FV/BL33_AP_UEFI.Fv FV/Guid.xref
-            find AARCH64 -path '*/DEBUG/*.[ch]' -o -name '*StrDefs.hpk'
-          } | tar -cJf "$GITHUB_WORKSPACE/tspi-4m-build-data.tar.xz" -T -
+          misc/features.py board ${{matrix.PLATFORM}} "${{matrix.PLATFORM}}_UEFI_Release_${VERSION}.img" \
+              --version "$VERSION" --out ${{matrix.PLATFORM}}.features.json
 
       - uses: actions/upload-artifact@v4
-        if: matrix.PLATFORM == 'tspi-4m' && matrix.CONFIGURATION == 'Release'
+        if: matrix.CONFIGURATION == 'Release'
         with:
-          name: tspi-4m build data
-          path: tspi-4m-build-data.tar.xz
+          name: ${{matrix.PLATFORM}} features
+          path: ${{matrix.PLATFORM}}.features.json
           if-no-files-found: error
 
       - name: Upload artifact
@@ -170,3 +174,41 @@ jobs:
           name: ${{matrix.PLATFORM}} UEFI ${{matrix.CONFIGURATION}} image
           path: ./*.img
           if-no-files-found: error
+
+  # The files of a release: the images that were built, FEATURES.json and
+  # checksums. ci-release.yml and release.yml publish them; a run started by
+  # hand shows what they would be.
+  files:
+    name: Release files
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.outputs.boards != '[]' && needs.plan.result == 'success' && contains(inputs.build-configs, '"Release"') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Licence of the Chinese font
+        run: git submodule update --init --depth=1 edk2-extras
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Release files
+        env:
+          BOARDS: ${{ needs.plan.outputs.boards }}
+          KIND: ${{ inputs.kind || 'CI' }}
+        run: |
+          tag=${GITHUB_SHA::7}
+          if [ "$KIND" = Release ]; then tag=$GITHUB_REF_NAME; fi
+          mkdir out
+          misc/features.py release --tag "$tag" --kind "$KIND" --boards "$BOARDS" --out out/files artifacts
+          cat out/notes.md >> "$GITHUB_STEP_SUMMARY"
+          cat out/files/SHA256SUMS.txt
+      - name: What the ci release would become
+        if: ${{ (inputs.kind || 'CI') == 'CI' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/ci-release.sh --dry-run out/files out/notes.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release files
+          path: out
+          if-no-files-found: error
+          retention-days: 7

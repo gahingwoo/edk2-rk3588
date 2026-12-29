@@ -495,7 +495,7 @@ if [ ${MACHINE_TYPE} != 'aarch64' ]; then
     export CROSS_COMPILE="${CROSS_COMPILE:-aarch64-linux-gnu-}"
 fi
 
-GIT_COMMIT="$(git describe --tags --always)" || GIT_COMMIT="unknown"
+GIT_COMMIT="$(git describe --tags --always --exclude ci)" || GIT_COMMIT="unknown"
 # A build from a tree with uncommitted changes to tracked files says so:
 # the commit alone would name code the image does not hold. Submodules that
 # a worktree replaces with symlinks (typechange, " T") do not count.

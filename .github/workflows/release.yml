@@ -3,6 +3,10 @@ on:
   push:
     tags:
       - '*'
+      - '!ci'     # the rolling pre-release, ci-release.yml
+
+permissions:
+  contents: read
 
 jobs:
   # pid.codes does not allow its test ID 1209:0001 in anything that is given
@@ -13,6 +17,7 @@ jobs:
     with:
       build-configs: '"Debug", "Release"'
       refuse-test-usb-id: true
+      kind: Release
 
   release:
     runs-on: ubuntu-latest
@@ -20,13 +25,17 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Download all workflow run artifacts
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release files
+          path: out
 
+      # A person reads it, adds what is new and publishes it.
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
           draft: true
           prerelease: false
-          files: "*/*Release*.img"
+          files: "out/files/*"
+          body_path: out/notes.md
           fail_on_unmatched_files: true

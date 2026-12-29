@@ -50,6 +50,7 @@ WORDS=("$@")
 run changed-boards  python3 "$HERE/changed.py"
 run fwcheck-sources python3 "$HERE/fwcheck/sources.py"
 run windows-boards  python3 "$HERE/fwcheck/boards.py" check
+run image-features  python3 "$TOP/misc/features.py" selftest
 run settings-guide  python3 "$TOP/misc/gen-settings-guide" --check
 run fwcheck-acpi    python3 "$HERE/fwcheck/acpi.py" check
 for mk in "$HERE"/*/Makefile edk2-rockchip/Silicon/Rockchip/*/*/HostTest/Makefile; do
