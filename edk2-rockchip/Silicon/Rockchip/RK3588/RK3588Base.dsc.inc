@@ -283,12 +283,15 @@
   gRK3588TokenSpaceGuid.PcdAcpiGpuDefault|1
 
   #
-  # NPU for an ACPI OS (setup option "NPU (experimental)")
+  # NPU for an ACPI OS (setup option "NPU (experimental)").
+  # A board sets PcdAcpiNpuSupported and PcdAcpiNpuClockSupported when its
+  # mainline device tree says which RK860x is vdd_npu_s0; the defaults are
+  # for those boards (tests/fwcheck/config.toml, [npu]).
   #
   gRK3588TokenSpaceGuid.PcdAcpiNpuSupported|FALSE
-  gRK3588TokenSpaceGuid.PcdAcpiNpuDefault|0
+  gRK3588TokenSpaceGuid.PcdAcpiNpuDefault|1
   gRK3588TokenSpaceGuid.PcdAcpiNpuClockSupported|FALSE
-  gRK3588TokenSpaceGuid.PcdAcpiNpuClockDefault|0
+  gRK3588TokenSpaceGuid.PcdAcpiNpuClockDefault|1
 
   #
   # Video decoder for an ACPI OS (setup option "Video decoder (experimental)").

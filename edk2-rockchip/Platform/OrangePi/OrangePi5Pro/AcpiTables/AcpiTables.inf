@@ -28,6 +28,8 @@
   # GPU SSDT, installed only when "Windows graphics driver" is on
   # (PcdAcpiGpu)
   $(RK_COMMON_ACPI_DIR)/Gpu.asl
+  # NPU SSDT, installed only when "NPU (experimental)" is on (PcdAcpiNpu)
+  $(RK_COMMON_ACPI_DIR)/Npu.asl
   # Video decoder SSDT, installed only when "Video decoder (experimental)"
   # is on (PcdAcpiVdec)
   $(RK_COMMON_ACPI_DIR)/Vdec.asl
