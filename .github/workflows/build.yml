@@ -69,6 +69,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.boards != '[]'
     runs-on: ubuntu-latest
+    timeout-minutes: 30     # a build takes 8; a runner that hangs must not hold up the others for hours
     strategy:
       fail-fast: false      # one board that does not build does not stop the others
       matrix:
