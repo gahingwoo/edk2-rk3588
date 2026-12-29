@@ -47,6 +47,9 @@
 // DisplayPort: XHC0 gets a _STA that AcpiPlatformDxe can clear.
 #define BOARD_XHC0_USBC_DP
 
+// Thermal.asl is included below, not by DsdtCommon.asl
+#define BOARD_THERMAL_ZONES
+
 DefinitionBlock ("Dsdt.aml", "DSDT", 2, "RKCP  ", "RK3588  ", 2)
 {
   Scope (\_SB_)
