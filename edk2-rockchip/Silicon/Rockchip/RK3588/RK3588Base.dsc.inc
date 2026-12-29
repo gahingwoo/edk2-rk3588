@@ -280,7 +280,7 @@
   # RockchipPlatformLib; a board that does not must set Supported to FALSE.
   #
   gRK3588TokenSpaceGuid.PcdAcpiGpuSupported|TRUE
-  gRK3588TokenSpaceGuid.PcdAcpiGpuDefault|0
+  gRK3588TokenSpaceGuid.PcdAcpiGpuDefault|1
 
   #
   # NPU for an ACPI OS (setup option "NPU (experimental)")
@@ -291,10 +291,12 @@
   gRK3588TokenSpaceGuid.PcdAcpiNpuClockDefault|0
 
   #
-  # Video decoder for an ACPI OS (setup option "Video decoder (experimental)")
+  # Video decoder for an ACPI OS (setup option "Video decoder (experimental)").
+  # Only the SoC is involved. Every board here sets its supply, vdd_vdenc_s0
+  # (RK806 BUCK4), to 750 mV.
   #
-  gRK3588TokenSpaceGuid.PcdAcpiVdecSupported|FALSE
-  gRK3588TokenSpaceGuid.PcdAcpiVdecDefault|0
+  gRK3588TokenSpaceGuid.PcdAcpiVdecSupported|TRUE
+  gRK3588TokenSpaceGuid.PcdAcpiVdecDefault|1
 
   #
   # eMMC HS200 for Windows (setup option "eMMC HS200 in Windows (experimental)")

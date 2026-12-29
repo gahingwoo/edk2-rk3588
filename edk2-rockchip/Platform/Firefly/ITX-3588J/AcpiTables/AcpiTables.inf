@@ -28,6 +28,9 @@
   # GPU SSDT, installed only when "Windows graphics driver" is on
   # (PcdAcpiGpu)
   $(RK_COMMON_ACPI_DIR)/Gpu.asl
+  # Video decoder SSDT, installed only when "Video decoder (experimental)"
+  # is on (PcdAcpiVdec)
+  $(RK_COMMON_ACPI_DIR)/Vdec.asl
   $(RK_COMMON_ACPI_DIR)/Madt.aslc
   $(RK_COMMON_ACPI_DIR)/Fadt.aslc
   $(RK_COMMON_ACPI_DIR)/Gtdt.aslc
