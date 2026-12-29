@@ -56,6 +56,8 @@ hids = [
     "RKCP0D20",     # USB 2.0 hosts (EHCI)
     "RKCP0D21",     # USB 1.1 companions (OHCI)
 ]
+# Thermal zones (Thermal.asl): Windows shuts down at 105 C.
+thermal_zones = 7
 # Supply of the GPU (up to 750 MHz) and of the video decoder, in microvolts:
 # the least the drivers need, and the most the device trees allow.
 gpu_uv = [750000, 950000]
@@ -65,7 +67,8 @@ vdenc_uv = [750000, 950000]
 # board gets the NPU only with a line in [npu.on]: its device tree in mainline
 # Linux (arch/arm64/boot/dts/rockchip, torvalds/linux ec4bfec84a86) has an
 # RK8602 at 0x42 on that I2C bus, and I2cIomux() of the board sets the bus's
-# pins as that device tree does. The TaishanPi 4M's device tree is the one in
+# pins as that device tree does. The NPU's default clock is 750 MHz, on a board
+# with "clock = 1000" 1 GHz. The TaishanPi 4M's device tree is the one in
 # devicetree/mainline; its NPU runs on the board. The others say why not:
 #   no-dts        the board has no device tree in mainline Linux
 #   no-regulator  its device tree does not have vdd_npu_s0
@@ -85,7 +88,7 @@ rock-5a = { bus = 2, dts = "rk3588s-rock-5a.dts" }
 rock-5b = { bus = 1, dts = "rk3588-rock-5b-5bp-5t.dtsi" }
 rock-5bplus = { bus = 1, dts = "rk3588-rock-5b-5bp-5t.dtsi" }
 station-m3 = { bus = 2, dts = "rk3588s-roc-pc.dts" }
-tspi-4m = { bus = 1, dts = "rk3588-lckfb-tspi-4m.dts" }
+tspi-4m = { bus = 1, dts = "rk3588-lckfb-tspi-4m.dts", clock = 1000 }
 
 [npu.off]
 aio-3588q = "no-dts"            # only its core module: rk3588-firefly-icore-3588q.dtsi, I2C1

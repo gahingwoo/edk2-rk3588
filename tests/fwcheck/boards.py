@@ -12,6 +12,7 @@
 #   - a board of configs/ that config.toml does not name
 #   - the GPU, the video decoder or the NPU not described, or off by default
 #   - "Config Table Mode" without ACPI by default
+#   - another default NPU clock than config.toml says
 #   - a supply below what the drivers need, or above what device trees allow
 #   - an NPU regulator that config.toml, [npu], does not confirm, whose bus has
 #     no pins in I2cIomux(), or I2C lists that do not line up
@@ -37,14 +38,14 @@ NPU_PINS = {1: ('PD4', 'PD5'), 2: ('PB7', 'PC0')}      # i2c1m2, i2c2m0: GPIO0, 
 TEXT = {
     'en': {
         'head': '| Board | Image | GPU | Video decoder | NPU |',
-        'yes': 'yes', 'no': 'no',
+        'yes': 'yes', 'no': 'no', 'clock': ('yes, 750 MHz', 'yes, 1 GHz'),
         'no-dts': 'mainline Linux has no device tree of this board',
         'no-regulator': 'its device tree in mainline Linux does not name the NPU\'s regulator',
         'no-pins': 'the firmware does not set the pins of the I2C bus the NPU\'s regulator is on',
     },
     'zh': {
         'head': '| 板子 | 固件名 | GPU | 视频解码 | NPU |',
-        'yes': '有', 'no': '无',
+        'yes': '有', 'no': '无', 'clock': ('有，750 MHz', '有，1 GHz'),
         'no-dts': '主线 Linux 没有这块板子的设备树',
         'no-regulator': '它在主线 Linux 的设备树里没有写 NPU 的供电芯片',
         'no-pins': '固件没有设置 NPU 供电芯片所在 I2C 总线的引脚',
@@ -104,6 +105,9 @@ def npu(name, b, lib, cfg):
         return
     if b.pcds.get('PcdAcpiNpuDefault') != 1:
         yield 'has the NPU off by default (PcdAcpiNpuDefault)'
+    clock = b.pcds.get('PcdAcpiNpuClockDefault') if b.pcds.get('PcdAcpiNpuClockSupported') else None
+    if clock != (want.get('clock') == 1000):
+        yield f'has another default for "NPU Clock" than {want.get("clock", 750)} MHz (PcdAcpiNpuClockDefault), or not the option'
     regulators = list(zip(*(array(b.dsc, 'PcdRk860xRegulator' + x) for x in ('Tags', 'Buses', 'Addresses'))))
     if [r for r in regulators if r[0] == SCMI_CLK_NPU] != [(SCMI_CLK_NPU, want['bus'], NPU_ADDRESS)]:
         yield f'has another NPU regulator than {want["dts"]}: I2C{want["bus"]}, 0x{NPU_ADDRESS:x}'
@@ -159,9 +163,10 @@ def table(boards, cfg, lang):
         vendor, name = string(b.dsc, 'PcdPlatformVendorName'), string(b.dsc, 'PcdPlatformName')
         title = name if name.startswith(vendor) else f'{vendor} {name}'
         cell = lambda pcd: t['yes'] if b.pcds.get(pcd) else t['no']
-        note = '' if b.pcds.get('PcdAcpiNpuSupported') else f' ({why.index(cfg["npu"]["off"][n]) + 1})'
+        npu_cell = t['clock'][b.pcds.get('PcdAcpiNpuClockDefault', 0)] if b.pcds.get('PcdAcpiNpuSupported') \
+            else f'{t["no"]} ({why.index(cfg["npu"]["off"][n]) + 1})'
         rows.append((title.lower(), f'| {title} | `{n}` | {cell("PcdAcpiGpuSupported")} | {cell("PcdAcpiVdecSupported")} '
-                                    f'| {cell("PcdAcpiNpuSupported")}{note} |'))
+                                    f'| {npu_cell} |'))
     out += [r for _, r in sorted(rows)] + ['']
     return '\n'.join(out + [f'{i}. {t[w][0].upper() + t[w][1:]}' for i, w in enumerate(why, 1)]) + '\n'
 
@@ -189,7 +194,7 @@ def selftest(cfg, boards):
     look = lambda name='rock-5b', text=lib: list(problems(name, b, text, cfg))
     assert not look(), look()
     for pcd, bad in (('PcdAcpiGpuSupported', 0), ('PcdAcpiGpuDefault', 0), ('PcdAcpiVdecSupported', 0), ('PcdAcpiVdecDefault', 0),
-                     ('PcdAcpiNpuSupported', 0), ('PcdAcpiNpuDefault', 0), ('PcdConfigTableModeDefault', 2)):
+                     ('PcdAcpiNpuSupported', 0), ('PcdAcpiNpuDefault', 0), ('PcdAcpiNpuClockDefault', 1), ('PcdAcpiNpuClockSupported', 0), ('PcdConfigTableModeDefault', 2)):
         b.pcds[pcd] = bad
         assert len(look()) == 1, (pcd, look())
         b.pcds = dict(good)

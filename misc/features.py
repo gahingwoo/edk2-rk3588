@@ -122,12 +122,15 @@ def read_features(modules, pcds, fvmain, image):
         built = acpi and bool(pcd(f'Pcd{name}Supported')) and ACPI_TABLES[key] in fvmain
         return {'built': built, **({'default': on_off(pcd(f'Pcd{name}Default'))} if built else {})}
 
+    npu = option('npu', 'AcpiNpu')
+    if npu['built']:
+        npu['defaultMHz'] = 1000 if pcd('PcdAcpiNpuClockSupported') and pcd('PcdAcpiNpuClockDefault') else 750
     f = {
         'windows': {'built': acpi and bool(tables & 1), 'acpiTables': 'AcpiTables' in modules,
                     'configTableDefault': {1: 'acpi', 2: 'fdt', 3: 'acpi+fdt'}.get(tables, tables)},
         'gpu': option('gpu', 'AcpiGpu'),
         'videoDecoder': option('videoDecoder', 'AcpiVdec'),
-        'npu': option('npu', 'AcpiNpu'),
+        'npu': npu,
         'armbianOnce': {'built': 'ArmbianOnce' in modules and tag, 'uefiApp': 'ArmbianOnce' in modules,
                         'splTagInImage': tag, 'requestOn': 'sd' if pcd('PcdArmbianOnceRequestOnSd') else 'emmc'},
         'hdmi': {'built': 'DwHdmiQpLib' in modules and bool(outputs & HDMI)},
@@ -199,7 +202,10 @@ def board(args):
 
 def cell(features, key):
     v = features[key]
-    return 'no' if not v['built'] else 'yes' if v.get('default') == 'on' else 'yes, off by default'
+    if not v['built']:
+        return 'no'
+    clock = {750: ', 750 MHz', 1000: ', 1 GHz'}.get(v.get('defaultMHz'), '')
+    return 'yes' + (clock if v.get('default') == 'on' else ', off by default')
 
 
 def notes(entries, names, failed):
@@ -294,6 +300,7 @@ def selftest():
     good = read_features(modules, pcds, fv, b'')
     assert good['hdmi']['built'] and not good['dsi']['built'] and not good['armbianOnce']['built']
     assert not look() and look(npu=False)
+    assert cell(good, 'npu') == 'yes, 750 MHz' and cell(good, 'gpu') == 'yes'
     assert not look({'PcdAcpiNpuSupported': 0}, npu=False)
     assert look({'PcdAcpiGpuDefault': 0}) == ['gpu'] and look({'PcdAcpiVdecSupported': 0}) == ['videoDecoder']
     assert look(t=b'RKGPU   ') == ['videoDecoder', 'npu'] and look({'PcdConfigTableModeDefault': 2}) == ['windows']

@@ -118,7 +118,7 @@
 | **Windows 中的 NVMe**<br>NVMe in Windows | Windows 能不能看到 NVMe 硬盘。Linux 和固件始终能看到。 | 启用 | 插着硬盘时 Windows 启动就停住（没有本板的 NVMe 驱动，或被更新换掉了）：选**禁用**，进 Windows 装好 woa-rockchip 的驱动，再选**启用**。Windows 装在 NVMe 硬盘上时保持启用。 |
 | **Windows 使用显卡驱动**<br>Windows graphics driver | Windows 使用显卡驱动（wddm-mali），还是自带的基本显示驱动。不影响 Linux。 | 开启 | 因为显卡驱动，Windows 停止响应或没有画面时：选**关闭**，进 Windows 更新或卸载驱动，再选**开启**。**仅下次启动关闭**会自动恢复为**开启**。关闭期间只有一种分辨率，没有 3D，显示器不会自动关闭。 |
 | **NPU（实验性）**<br>NPU (experimental) | 为 Windows 的 NPU 驱动打开 AI 处理器。 | 启用 | 不用 NPU、想省电时禁用。 |
-| **NPU 时钟**<br>NPU Clock | Windows 驱动可以使用的最高 NPU 时钟。 | 1 GHz | 运行 AI 任务太热时改成 **750 MHz**。 |
+| **NPU 时钟**<br>NPU Clock | Windows 驱动可以使用的最高 NPU 时钟。1 GHz 由你选择，只有泰山派 4M 默认使用。 | 1 GHz | 运行 AI 任务太热时改成 **750 MHz**。 |
 | **视频解码器（实验性）**<br>Video decoder (experimental) | 为 Windows 驱动打开视频解码器。 | 启用 | 没装 woa-rockchip 的解码驱动时，Windows 会有两个未知设备，那时可以关掉。 |
 | **Windows 下的 eMMC HS200（实验性）**<br>eMMC HS200 in Windows (experimental) | 让 Windows 以高速模式使用 eMMC。 | 禁用 | 只用于测试，先备份。Windows 不能启动或报告磁盘错误时改回来。 |
 | **休眠（实验性）**<br>Hibernation (experimental) | 向 Windows 提供休眠和快速启动需要的表。 | 禁用 | 保持禁用，还没有测过。Windows 里的休眠和快速启动也要保持关闭。 |

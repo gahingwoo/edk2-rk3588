@@ -58,36 +58,40 @@ The images of this fork have what the [Windows drivers of woa-rockchip](https://
 <!-- boards -->
 | Board | Image | GPU | Video decoder | NPU |
 | --- | --- | --- | --- | --- |
-| ameriDroid Indiedroid Nova | `indiedroid-nova` | yes | yes | yes |
+| ameriDroid Indiedroid Nova | `indiedroid-nova` | yes | yes | yes, 750 MHz |
 | BuzzTV PowerStation 6 | `powerstation-6` | yes | yes | no (1) |
 | Firefly AIO-3588Q | `aio-3588q` | yes | yes | no (1) |
 | Firefly ITX-3588J | `itx-3588j` | yes | yes | no (3) |
-| Firefly ROC-RK3588S-PC | `roc-rk3588s-pc` | yes | yes | yes |
+| Firefly ROC-RK3588S-PC | `roc-rk3588s-pc` | yes | yes | yes, 750 MHz |
 | FriendlyElec NanoPC CM3588-NAS | `nanopc-cm3588-nas` | yes | yes | no (3) |
-| FriendlyElec NanoPC T6 | `nanopc-t6` | yes | yes | yes |
-| FriendlyElec NanoPi M6 | `nanopi-m6` | yes | yes | yes |
-| FriendlyElec NanoPi R6C | `nanopi-r6c` | yes | yes | yes |
-| FriendlyElec NanoPi R6S | `nanopi-r6s` | yes | yes | yes |
+| FriendlyElec NanoPC T6 | `nanopc-t6` | yes | yes | yes, 750 MHz |
+| FriendlyElec NanoPi M6 | `nanopi-m6` | yes | yes | yes, 750 MHz |
+| FriendlyElec NanoPi R6C | `nanopi-r6c` | yes | yes | yes, 750 MHz |
+| FriendlyElec NanoPi R6S | `nanopi-r6s` | yes | yes | yes, 750 MHz |
 | Fyde Innovations Fydetab Duo | `fydetab-duo` | yes | yes | no (1) |
 | Hinlink H88K | `h88k` | yes | yes | no (1) |
-| JLCLab (LCKFB) TaishanPi 4M | `tspi-4m` | yes | yes | yes |
+| JLCLab (LCKFB) TaishanPi 4M | `tspi-4m` | yes | yes | yes, 1 GHz |
 | Khadas Edge2 | `edge2` | yes | yes | no (2) |
 | Mekotronics R58 Mini | `r58-mini` | yes | yes | no (1) |
 | Mekotronics R58X | `r58x` | yes | yes | no (1) |
 | Mixtile Blade 3 | `blade3` | yes | yes | no (1) |
-| Orange Pi 5 | `orangepi-5` | yes | yes | yes |
-| Orange Pi 5 Plus | `orangepi-5plus` | yes | yes | yes |
-| Orange Pi 5 Pro | `orangepi-5pro` | yes | yes | yes |
-| Radxa ROCK 5 ITX | `rock-5-itx` | yes | yes | yes |
-| Radxa ROCK 5 Model A | `rock-5a` | yes | yes | yes |
-| Radxa ROCK 5 Model B | `rock-5b` | yes | yes | yes |
-| Radxa ROCK 5 Model B Plus | `rock-5bplus` | yes | yes | yes |
-| Station PC Station M3 | `station-m3` | yes | yes | yes |
+| Orange Pi 5 | `orangepi-5` | yes | yes | yes, 750 MHz |
+| Orange Pi 5 Plus | `orangepi-5plus` | yes | yes | yes, 750 MHz |
+| Orange Pi 5 Pro | `orangepi-5pro` | yes | yes | yes, 750 MHz |
+| Radxa ROCK 5 ITX | `rock-5-itx` | yes | yes | yes, 750 MHz |
+| Radxa ROCK 5 Model A | `rock-5a` | yes | yes | yes, 750 MHz |
+| Radxa ROCK 5 Model B | `rock-5b` | yes | yes | yes, 750 MHz |
+| Radxa ROCK 5 Model B Plus | `rock-5bplus` | yes | yes | yes, 750 MHz |
+| Station PC Station M3 | `station-m3` | yes | yes | yes, 750 MHz |
 
 1. Mainline Linux has no device tree of this board
 2. Its device tree in mainline Linux does not name the NPU's regulator
 3. The firmware does not set the pins of the I2C bus the NPU's regulator is on
 <!-- /boards -->
+
+The NPU's clock is a choice: `Platform Configuration`->`ACPI / Device Tree`->`NPU Clock`. 1 GHz is faster and sets the NPU's supply to 850 mV instead of 800 mV. Only the TaishanPi 4M has it by default.
+
+On every board the firmware tells Windows to shut down at 105 C. At 110 C the chip resets.
 
 We have tested the TaishanPi 4M only. The Orange Pi 5 Pro was reported working by a contributor. The images of all other boards are built from the same code, but we have not run them. **Before you flash, make sure that you can write your old firmware back:** keep its image and know how your board enters MaskROM mode.
 
