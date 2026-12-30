@@ -222,7 +222,7 @@ Configuration through the user interface is fairly straightforward and help/navi
 On the TaishanPi 4M, `Platform Configuration`->`ACPI / Device Tree`->`CPU Frequency Scaling` lets Windows change the CPU clocks. It is off by default. In v1.1-tspi4m.1 the clocks can get stuck after a while, until the next restart. Later firmware fixes this: it ran two times 30 minutes under full load on the board, where an earlier build failed within 18 minutes.
 
 ## GPU for Windows
-The Mali-G610 driver for Windows on Arm ([wddm-mali](https://github.com/gahingwoo/wddm-mali), work in progress) needs the firmware to power the GPU and describe it in ACPI. The option for that is `Platform Configuration`->`ACPI / Device Tree`->`Windows graphics driver`. `Config Table Mode` must be `ACPI` or `Both`.
+The Mali-G610 driver for Windows on Arm ([wddm-mali](https://github.com/gahingwoo/wddm-mali)) needs the firmware to power the GPU and describe it in ACPI. The option for that is `Platform Configuration`->`ACPI / Device Tree`->`Windows graphics driver`. `Config Table Mode` must be `ACPI` or `Both`.
 
 * It is on by default on every platform. A board that has stored `Off`, also from a build of this fork in which that was the default, stays off until you change it.
 * When enabled, the firmware also arms a hardware reset at 110 C, because the driver runs the GPU at up to 750 MHz. If it cannot arm it, the GPU stays off and Windows does not see it. Use a heatsink.
@@ -403,7 +403,7 @@ If you are still not able to get any display output, the only way to interact wi
 This has been observed in cases where firmware was present on more than one device (SPI NOR, eMMC or SD). This is not a supported scenario, because UEFI will be unable to accurately determine the boot device it belongs to. The solution is to unplug or erase devices that may have other firmware on them.
 
 ### Windows freezes at start with an NVMe drive
-The NVMe driver of Windows does not work on RK3588, and an update of Windows can bring it back. Set `Platform Configuration`->`ACPI / Device Tree`->`NVMe in Windows` to `Disabled`: Windows then starts without the drive. Install the NVMe driver of [woa-rockchip](https://github.com/gahingwoo/woa-rockchip) and enable it again. A Windows on the NVMe drive itself cannot start while it is disabled.
+The NVMe driver of Windows does not work on RK3588, and an update of Windows can bring it back. Set `Platform Configuration`->`ACPI / Device Tree`->`NVMe in Windows` to `Disabled`: Windows then starts without the drive. On the TaishanPi 4M, install the drivers of [woa-rockchip](https://github.com/gahingwoo/woa-rockchip), which have an NVMe driver for that board, and enable it again. Its drivers for the other RK3588 boards have none. A Windows on the NVMe drive itself cannot start while it is disabled.
 
 ### Windows hangs or shows nothing because of the graphics driver
 Set `Platform Configuration`->`ACPI / Device Tree`->`Windows graphics driver` to `Off`: Windows then shows the firmware's picture with its basic display driver. `Off, next start only` does it for one start. With two or more systems, the list at start also has `no graphics driver, once`, for every Windows. Then update or remove the driver in Windows and set it to `On` again. While it is off there is one resolution and no 3D, and the monitor goes black but does not switch off.
