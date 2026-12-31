@@ -994,6 +994,9 @@ AcpiFindBacklight (
 // the TSADC sampling with the GPU channel's shutdown routed to the CRU
 // (rockchip_thermal.c TSADCV3_HSHUT_CRU_INT_EN bit 5).  Reads only.
 //
+// Also 0 for Linux when there is a device tree: RK3588Dxe (OsHandover.c) then
+// switches the GPU off again, after this has run.
+//
 #define PMU_IDLE_STATUS          0xFD8D8120
 #define  PD_GPU_IDLE             BIT0
 #define PMU_REPAIR_STATUS        0xFD8D8290
@@ -1006,7 +1009,7 @@ AcpiFindBacklight (
 STATIC
 VOID
 AcpiFixupGpu (
-  VOID
+  IN EXIT_BOOT_SERVICES_OS_TYPE  OsType
   )
 {
   BOOLEAN  Powered;
@@ -1016,7 +1019,9 @@ AcpiFixupGpu (
     return;
   }
 
-  Powered = ((MmioRead32 (PMU_REPAIR_STATUS) & PD_GPU_REPAIR) != 0) &&
+  Powered = ((OsType != ExitBootServicesOsLinux) ||
+             ((PcdGet32 (PcdConfigTableMode) & CONFIG_TABLE_MODE_FDT) == 0)) &&
+            ((MmioRead32 (PMU_REPAIR_STATUS) & PD_GPU_REPAIR) != 0) &&
             ((MmioRead32 (PMU_IDLE_STATUS) & PD_GPU_IDLE) == 0) &&
             ((MmioRead32 (GPU_CRU_CLKGATE_CON66) & GPU_CRU_BITS) == 0);
   Guarded = TsadcSampling () &&
@@ -1264,7 +1269,7 @@ AcpiPlatformExitBootServicesOsHandler (
 
   AcpiFixupThermal (OsType);
 
-  AcpiFixupGpu ();
+  AcpiFixupGpu (OsType);
 
   //
   // "Windows ..., no graphics driver (once)" in the list of systems.  Windows

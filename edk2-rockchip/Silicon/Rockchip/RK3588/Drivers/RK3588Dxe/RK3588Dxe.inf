@@ -29,6 +29,7 @@
   Gpu.c
   HdmiRx.c
   Npu.c
+  OsHandover.c
   Vdec.c
   Venc.c
   Tsadc.c

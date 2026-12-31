@@ -21,4 +21,16 @@ NpuPowerOn (
   VOID
   );
 
+VOID
+EFIAPI
+NpuRestoreRing (
+  VOID
+  );
+
+VOID
+EFIAPI
+NpuRestoreRail (
+  IN BOOLEAN  Final
+  );
+
 #endif // RK3588DXE_NPU_H_

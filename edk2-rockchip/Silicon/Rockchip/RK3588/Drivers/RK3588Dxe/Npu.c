@@ -203,6 +203,14 @@ STATIC CONST NPU_DOMAIN  mNpuDomains[] = {
   { "npu2",   BIT5, BIT13, BIT4, BIT3 },
 };
 
+/* For OsHandover.c: what NpuPowerOn () found before its first write. */
+STATIC RK860X_REGULATOR_PROTOCOL  *mRail;      /* set once the rail was read */
+STATIC UINT32                     mRailUvBefore;
+STATIC BOOLEAN                    mRailOnBefore;
+STATIC BOOLEAN                    mTopOnBefore;
+STATIC BOOLEAN                    mRingTouched;
+STATIC UINT32                     mRingBefore[4];  /* CON0_L, CON0_H, CON1, CON2 */
+
 STATIC
 BOOLEAN
 PollBits (
@@ -345,6 +353,10 @@ NpuRailOn (
     DEBUG ((DEBUG_ERROR, "RK3588Dxe: NPU: vdd_npu_s0 on and outside 550-950 mV, not touching it\n"));
     return FALSE;
   }
+
+  mRail         = Reg;
+  mRailUvBefore = Uv;
+  mRailOnBefore = Enabled;
 
   if (Uv != NPU_RAIL_UV) {
     if (EFI_ERROR (Reg->SetVoltage (Reg, NPU_RAIL_UV, FALSE)) ||
@@ -553,6 +565,11 @@ NpuPrepare1GHz (
   MmioWrite32 (CRU_GATE (29), BIT13 << 16);
   MmioWrite32 (CRU_SOFTRST (29), BIT13 << 16);
   MicroSecondDelay (10);
+  mRingBefore[0] = MmioRead32 (NPU_PVTPLL_CON0_L);
+  mRingBefore[1] = MmioRead32 (NPU_PVTPLL_CON0_H);
+  mRingBefore[2] = MmioRead32 (NPU_PVTPLL_CON1);
+  mRingBefore[3] = MmioRead32 (NPU_PVTPLL_CON2);
+  mRingTouched   = TRUE;
   NpuRingOff ();
 
   if (!FixedPcdGetBool (PcdAcpiNpuClockSupported) ||
@@ -859,6 +876,7 @@ NpuPowerOn (
   MmioWrite32 (CRU_SOFTRST (30), (BIT6 | BIT7 | BIT8 | BIT9) << 16);
 
   /* 4. Domains, parent first. */
+  mTopOnBefore = (MmioRead32 (PMU_REPAIR_STATUS) & mNpuDomains[0].RepairBit) != 0;
   if ((MmioRead32 (PMU_PWR_STATUS) & PD_NPU_PWR) != 0) {
     MmioWrite32 (PMU_PWR, PD_NPU_PWR << 16);
     if (!PollBits (PMU_PWR_STATUS, PD_NPU_PWR, 0)) {
@@ -891,4 +909,97 @@ NpuPowerOn (
 
   /* Safe to touch the block only now.  Reads only. */
   NpuLogCores ();
+}
+
+/*
+ * OsHandover.c, with the NPU's domains and clocks still on: the ring as it
+ * was, or off if its registers did not hold anything, with PD_NPUTOP off.
+ */
+VOID
+EFIAPI
+NpuRestoreRing (
+  VOID
+  )
+{
+  if (!mRingTouched) {
+    return;
+  }
+
+  /* the NPU on clk_npu_dsu0, off a ring that is about to change */
+  MmioWrite32 (CRU_CLKSEL (74), BIT0 << 16);
+  if (!mTopOnBefore) {
+    NpuRingOff ();
+    return;
+  }
+
+  MmioWrite32 (NPU_PVTPLL_CON2, mRingBefore[3]);
+  MmioWrite32 (NPU_PVTPLL_CON1, mRingBefore[2]);
+  MmioWrite32 (NPU_PVTPLL_CON0_H, 0xFFFF0000U | mRingBefore[1]);
+  MmioWrite32 (NPU_PVTPLL_CON0_L, 0xFFFF0000U | mRingBefore[0]);
+}
+
+/*
+ * OsHandover.c: vdd_npu_s0 as NpuRailOn () found it.  A higher voltage goes
+ * back before the clocks do (Final FALSE), a lower one and "off" after the
+ * domains and the clocks (Final TRUE).
+ */
+VOID
+EFIAPI
+NpuRestoreRail (
+  IN BOOLEAN  Final
+  )
+{
+  UINT32   Uv;
+  BOOLEAN  Enabled;
+
+  if (mRail == NULL) {
+    return;
+  }
+
+  if (EFI_ERROR (mRail->GetVoltage (mRail, &Uv, FALSE)) ||
+      EFI_ERROR (mRail->GetEnable (mRail, &Enabled, FALSE)))
+  {
+    DEBUG ((DEBUG_ERROR, "RK3588Dxe: NPU: vdd_npu_s0 could not be read, left as it is\n"));
+    return;
+  }
+
+  if (!Final) {
+    if (mRailOnBefore && (mRailUvBefore > Uv)) {
+      mRail->SetVoltage (mRail, mRailUvBefore, FALSE);
+      MicroSecondDelay (1000);
+    }
+
+    return;
+  }
+
+  if (!mRailOnBefore && Enabled) {
+    if ((MmioRead32 (PMU_REPAIR_STATUS) &
+         (mNpuDomains[0].RepairBit | mNpuDomains[1].RepairBit | mNpuDomains[2].RepairBit)) != 0)
+    {
+      DEBUG ((DEBUG_ERROR, "RK3588Dxe: NPU: a domain is still on, vdd_npu_s0 stays on\n"));
+      return;
+    }
+
+    if (EFI_ERROR (mRail->SetEnable (mRail, FALSE, FALSE))) {
+      DEBUG ((DEBUG_ERROR, "RK3588Dxe: NPU: vdd_npu_s0 did not switch off\n"));
+      return;
+    }
+  }
+
+  if (Uv != mRailUvBefore) {
+    mRail->SetVoltage (mRail, mRailUvBefore, FALSE);
+  }
+
+  if (!EFI_ERROR (mRail->GetVoltage (mRail, &Uv, FALSE)) &&
+      !EFI_ERROR (mRail->GetEnable (mRail, &Enabled, FALSE)))
+  {
+    DEBUG ((
+      DEBUG_ERROR,
+      "RK3588Dxe: handover: vdd_npu_s0 %u uV %a, was %u uV %a\n",
+      Uv,
+      Enabled ? "on" : "off",
+      mRailUvBefore,
+      mRailOnBefore ? "on" : "off"
+      ));
+  }
 }

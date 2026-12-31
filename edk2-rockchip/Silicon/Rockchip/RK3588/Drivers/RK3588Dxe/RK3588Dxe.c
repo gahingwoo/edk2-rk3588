@@ -48,6 +48,7 @@
 #include "Gpu.h"
 #include "HdmiRx.h"
 #include "Npu.h"
+#include "OsHandover.h"
 #include "Vdec.h"
 #include "Venc.h"
 #include "UsbDebugMonitor.h"
@@ -707,6 +708,12 @@ RK3588NotifyReadyToBoot (
   ApplyCpuVoltageVariables ();
 
   //
+  // What the GPU, the NPU and the video blocks were like before the calls
+  // below: Linux with a device tree gets that back (OsHandover.c).
+  //
+  OsHandoverRecord ();
+
+  //
   // The GPU, only if the board supports it, setup asks for it and the OS
   // gets ACPI (Gpu.c checks all three).
   //
@@ -738,6 +745,8 @@ RK3588NotifyReadyToBoot (
   // The video encoder, likewise (Venc.c).
   //
   VencPowerOn ();
+
+  OsHandoverRegister ();
 
   gBS->CloseEvent (Event);
 }
