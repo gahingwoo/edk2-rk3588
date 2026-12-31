@@ -732,7 +732,19 @@ FspiLib|Silicon/Rockchip/Library/FspiLib/FspiLib.inf
   Silicon/Rockchip/Library/DisplayLib/AnalogixDpLib.inf
 !endif
 !if $(RK_DW_HDMI_QP_ENABLE) == TRUE
-  Silicon/Rockchip/Library/DisplayLib/DwHdmiQpLib.inf
+  Silicon/Rockchip/Library/DisplayLib/DwHdmiQpLib.inf {
+    <PcdsFixedAtBuild>
+      #
+      # Also in RELEASE images, which print nothing else: what a monitor
+      # answered is what a report of a black screen needs.  Prints only,
+      # no asserts.
+      #
+!if $(TARGET) == RELEASE
+      gEfiMdePkgTokenSpaceGuid.PcdDebugPropertyMask|0x02
+!else
+      gEfiMdePkgTokenSpaceGuid.PcdDebugPropertyMask|$(DEBUG_PROPERTY_MASK)
+!endif
+  }
 !endif
   Silicon/Rockchip/Library/DisplayLib/DwDpLib.inf
   Silicon/Rockchip/Library/DisplayLib/DwMipiDsi2Lib.inf

@@ -14,12 +14,15 @@
 #include <Library/TimerLib.h>
 #include <Library/BaseLib.h>
 #include <Library/MemoryAllocationLib.h>
+#include <Library/UefiBootServicesTableLib.h>
+#include <Library/UefiLib.h>
 #include <Library/DwHdmiQpLib.h>
 #include <Library/DrmModes.h>
 #include <Library/RockchipPlatformLib.h>
 #include <Library/MediaBusFormat.h>
 #include <Library/uboot-env.h>
 
+#include <Protocol/ExitBootServicesOsNotify.h>
 #include <Protocol/RockchipConnectorProtocol.h>
 
 #include <VarStoreData.h>
@@ -92,6 +95,11 @@
 #define HDMI_EDID_BLOCK_RETRIES  4
 #define DDC_TRIES                50
 #define DDC_PROBE_TRIES          3
+
+/* Asked with few tries, a sink that does not answer is no error: not logged. */
+#define DDC_ERROR_LEVEL(Hdmi)  ((Hdmi)->DdcProbe ? DEBUG_VERBOSE : DEBUG_ERROR)
+
+#define SCDC_TMDS_CONFIG_SCRAMBLED  (SCDC_TMDS_BIT_CLOCK_RATIO_BY_40 | SCDC_SCRAMBLING_ENABLE)
 
 /* DW-HDMI Controller >= 0x200a are at least compliant with SCDC version 1 */
 #define SCDC_MIN_SOURCE_VERSION  0x1
@@ -271,7 +279,7 @@ DwHdmiI2cRead (
 
       if (Timeout == 0) {
         DEBUG ((
-          DEBUG_ERROR,
+          DDC_ERROR_LEVEL (Hdmi),
           "%a: Timed out at offset 0x%x. Retry=%d\n",
           __func__,
           I2c->SlaveReg,
@@ -287,7 +295,7 @@ DwHdmiI2cRead (
 
       if (Intr & I2CM_NACK_RCVD_IRQ) {
         DEBUG ((
-          DEBUG_ERROR,
+          DDC_ERROR_LEVEL (Hdmi),
           "%a: Error at offset 0x%x. Retry=%d\n",
           __func__,
           I2c->SlaveReg,
@@ -306,7 +314,7 @@ DwHdmiI2cRead (
 
     if (Retry <= 0) {
       DEBUG ((
-        DEBUG_ERROR,
+        DDC_ERROR_LEVEL (Hdmi),
         "%a: Failed at offset 0x%x. Status=%r\n",
         __func__,
         I2c->SlaveReg,
@@ -380,7 +388,7 @@ DwHdmiI2cWrite (
 
       if (Timeout == 0) {
         DEBUG ((
-          DEBUG_ERROR,
+          DDC_ERROR_LEVEL (Hdmi),
           "%a: Timed out at offset 0x%x. Retry=%d\n",
           __func__,
           I2c->SlaveReg,
@@ -396,7 +404,7 @@ DwHdmiI2cWrite (
 
       if (Intr & I2CM_NACK_RCVD_IRQ) {
         DEBUG ((
-          DEBUG_ERROR,
+          DDC_ERROR_LEVEL (Hdmi),
           "%a: Error at offset 0x%x. Retry=%d\n",
           __func__,
           I2c->SlaveReg,
@@ -417,7 +425,7 @@ DwHdmiI2cWrite (
 
     if (Retry <= 0) {
       DEBUG ((
-        DEBUG_ERROR,
+        DDC_ERROR_LEVEL (Hdmi),
         "%a: Failed at offset 0x%x. Status=%r\n",
         __func__,
         I2c->SlaveReg,
@@ -481,6 +489,8 @@ DwHdmiQpI2cXfer (
       return EFI_UNSUPPORTED;
     }
   }
+
+  Hdmi->I2cBusy = TRUE;
 
   /* Unmute DONE and ERROR interrupts */
   DwHdmiQpRegMod (
@@ -546,6 +556,8 @@ DwHdmiQpI2cXfer (
     I2CM_OP_DONE_MASK_N | I2CM_NACK_RCVD_MASK_N,
     MAINUNIT_1_INT_MASK_N
     );
+
+  Hdmi->I2cBusy = FALSE;
 
   return Status;
 }
@@ -625,6 +637,188 @@ DwHdmiScdcWrite (
   return DwHdmiQpI2cXfer (Hdmi, Msgs, ARRAY_SIZE (Msgs));
 }
 
+/* Has the sink locked to the scrambled data?  Few tries: it may be asleep. */
+STATIC
+EFI_STATUS
+DwHdmiQpScramblingLocked (
+  IN  struct DwHdmiQpDevice  *Hdmi,
+  OUT BOOLEAN                *Locked
+  )
+{
+  EFI_STATUS  Status;
+  UINT8       Value = 0;
+
+  Hdmi->DdcProbe = TRUE;
+  Status         = DwHdmiScdcRead (Hdmi, SCDC_SCRAMBLER_STATUS, &Value);
+  Hdmi->DdcProbe = FALSE;
+
+  *Locked = !EFI_ERROR (Status) && ((Value & SCDC_SCRAMBLING_STATUS) != 0);
+  return Status;
+}
+
+STATIC
+VOID
+DwHdmiQpTellScrambling (
+  IN struct DwHdmiQpDevice  *Hdmi
+  )
+{
+  Hdmi->DdcProbe = TRUE;
+  DwHdmiScdcWrite (Hdmi, SCDC_TMDS_CONFIG, SCDC_TMDS_CONFIG_SCRAMBLED);
+  Hdmi->DdcProbe = FALSE;
+}
+
+/*
+ * Wait until the sink has locked to the scrambled data, at most 200 ms (HDMI
+ * 2.0: 100 ms), and tell it again when it has not.  A monitor that was asleep
+ * forgets its SCDC settings while it wakes up.
+ */
+STATIC
+VOID
+DwHdmiQpWaitScrambling (
+  IN struct DwHdmiQpDevice  *Hdmi,
+  IN UINT32                 Tries
+  )
+{
+  UINT32   Try;
+  UINT32   Ms;
+  BOOLEAN  Locked;
+
+  for (Try = 1; Try <= Tries; Try++) {
+    for (Ms = 20; Ms <= 200; Ms += 20) {
+      MicroSecondDelay (20 * 1000);
+      DwHdmiQpScramblingLocked (Hdmi, &Locked);
+      if (Locked) {
+        DEBUG ((DEBUG_INFO, "HDMI%u: scrambling: sink locked, try %u, %u ms\n", Hdmi->Id, Try, Ms));
+        return;
+      }
+    }
+
+    DwHdmiQpTellScrambling (Hdmi);
+  }
+
+  DEBUG ((DEBUG_WARN, "HDMI%u: scrambling: sink not locked after %u tries\n", Hdmi->Id, Tries));
+}
+
+/*
+ * Every 500 ms until the OS takes over: a sink that lost the scrambling is
+ * told again.  An OS without a driver for the display keeps this picture.
+ */
+STATIC
+VOID
+EFIAPI
+DwHdmiQpScramblingTimer (
+  IN EFI_EVENT  Event,
+  IN VOID       *Context
+  )
+{
+  struct DwHdmiQpDevice  *Hdmi = Context;
+  BOOLEAN                Locked;
+
+  if (!Hdmi->Scrambled || Hdmi->I2cBusy || EFI_ERROR (DwHdmiQpScramblingLocked (Hdmi, &Locked))) {
+    return;
+  }
+
+  if (Locked) {
+    if (Hdmi->ScramblingLost != 0) {
+      DEBUG ((DEBUG_INFO, "HDMI%u: scrambling: sink locked again\n", Hdmi->Id));
+      Hdmi->ScramblingLost = 0;
+    }
+
+    return;
+  }
+
+  /* Some monitors never report the lock: not for more than 30 s. */
+  if (Hdmi->ScramblingLost >= 60) {
+    return;
+  }
+
+  if (Hdmi->ScramblingLost++ == 0) {
+    DEBUG ((DEBUG_WARN, "HDMI%u: scrambling: sink lost it, telling it again\n", Hdmi->Id));
+  }
+
+  DwHdmiQpTellScrambling (Hdmi);
+}
+
+STATIC
+VOID
+EFIAPI
+DwHdmiQpStopScramblingTimers (
+  IN EXIT_BOOT_SERVICES_OS_CONTEXT  *Context
+  );
+
+/*
+ * Whichever OS starts, its ExitBootServices call ends the timers.  Called at
+ * PreInit, when the displays are looked for: the handlers run in the order
+ * they registered in, and RK3588Dxe's OsHandover.c does at ReadyToBoot, so
+ * the timers have ended before it hands the hardware to Linux.
+ */
+STATIC BOOLEAN  mStopRegistered = FALSE;
+
+STATIC
+VOID
+DwHdmiQpRegisterStop (
+  VOID
+  )
+{
+  EFI_STATUS                             Status;
+  EXIT_BOOT_SERVICES_OS_NOTIFY_PROTOCOL  *Notify;
+
+  if (mStopRegistered) {
+    return;
+  }
+
+  Status = gBS->LocateProtocol (&gExitBootServicesOsNotifyProtocolGuid, NULL, (VOID **)&Notify);
+  if (!EFI_ERROR (Status)) {
+    Status = Notify->RegisterHandler (Notify, DwHdmiQpStopScramblingTimers);
+  }
+
+  mStopRegistered = !EFI_ERROR (Status);
+}
+
+STATIC
+VOID
+DwHdmiQpWatchScrambling (
+  IN struct DwHdmiQpDevice  *Hdmi
+  )
+{
+  EFI_STATUS  Status;
+
+  if (!mStopRegistered) {
+    DEBUG ((DEBUG_WARN, "HDMI%u: scrambling: not watched, nothing would end it\n", Hdmi->Id));
+    return;
+  }
+
+  if (Hdmi->ScramblingTimer == NULL) {
+    Status = gBS->CreateEvent (
+                    EVT_TIMER | EVT_NOTIFY_SIGNAL,
+                    TPL_CALLBACK,
+                    DwHdmiQpScramblingTimer,
+                    Hdmi,
+                    &Hdmi->ScramblingTimer
+                    );
+    if (EFI_ERROR (Status)) {
+      Hdmi->ScramblingTimer = NULL;
+      return;
+    }
+  }
+
+  Hdmi->ScramblingLost = 0;
+  Hdmi->Scrambled      = TRUE;
+  gBS->SetTimer (Hdmi->ScramblingTimer, TimerPeriodic, EFI_TIMER_PERIOD_MILLISECONDS (500));
+}
+
+STATIC
+VOID
+DwHdmiQpUnwatchScrambling (
+  IN struct DwHdmiQpDevice  *Hdmi
+  )
+{
+  Hdmi->Scrambled = FALSE;
+  if (Hdmi->ScramblingTimer != NULL) {
+    gBS->SetTimer (Hdmi->ScramblingTimer, TimerCancel, 0);
+  }
+}
+
 STATIC
 EFI_STATUS
 DwHdmiReadEdidBlock (
@@ -679,6 +873,8 @@ DwHdmiQpConnectorPreInit (
 
   DwHdmiQpSetIomux (Hdmi);
   DwHdmiI2cInit (Hdmi);
+
+  DwHdmiQpRegisterStop ();
 
   DwHdmiLogHpd (Hdmi, "PreInit");
   Hdmi->SinkSeen = DwHdmiReadHpd (Hdmi);
@@ -1007,12 +1203,16 @@ DwHdmiQpSetup (
   UINT8                        Val8;
   UINT32                       BitRate;
   BOOLEAN                      HdmiMode;
+  BOOLEAN                      WaitForLock = FALSE;
 
   Hdptx          = &Hdmi->HdptxPhy;
   ConnectorState = &DisplayState->ConnectorState;
   SinkInfo       = &ConnectorState->SinkInfo;
 
   BitRate = ConnectorState->DisplayMode.Clock * 10;
+
+  /* The timer must not touch the controller while the PHY PLL is changed. */
+  DwHdmiQpUnwatchScrambling (Hdmi);
 
   /* Must enable PHY PLL before accessing any HDMI config registers. */
   Status = HdptxRopllCmnConfig (Hdptx, BitRate);
@@ -1049,12 +1249,13 @@ DwHdmiQpSetup (
      * Under normal circumstances (following EDID) we do not expect to see
      * an unsupported mode.
      */
-    DwHdmiScdcRead (Hdmi, SCDC_SINK_VERSION, &Val8);
-    DwHdmiScdcWrite (Hdmi, SCDC_SOURCE_VERSION, MIN (Val8, SCDC_MIN_SOURCE_VERSION));
+    WaitForLock = SinkInfo->HdmiInfo.ScdcSupported;
+    if (!EFI_ERROR (DwHdmiScdcRead (Hdmi, SCDC_SINK_VERSION, &Val8))) {
+      DwHdmiScdcWrite (Hdmi, SCDC_SOURCE_VERSION, MIN (Val8, SCDC_MIN_SOURCE_VERSION));
+      WaitForLock = TRUE;
+    }
 
-    DwHdmiScdcRead (Hdmi, SCDC_TMDS_CONFIG, &Val8);
-    Val8 |= SCDC_TMDS_BIT_CLOCK_RATIO_BY_40 | SCDC_SCRAMBLING_ENABLE;
-    DwHdmiScdcWrite (Hdmi, SCDC_TMDS_CONFIG, Val8);
+    DwHdmiScdcWrite (Hdmi, SCDC_TMDS_CONFIG, SCDC_TMDS_CONFIG_SCRAMBLED);
 
     DwHdmiQpRegWrite (Hdmi, 1, SCRAMB_CONFIG0);
     MicroSecondDelay (100 * 1000);
@@ -1082,6 +1283,12 @@ DwHdmiQpSetup (
     MicroSecondDelay (50);
     DwHdmiQpRegWrite (Hdmi, 2, PKTSCHED_PKT_CONTROL0);
     DwHdmiQpRegMod (Hdmi, PKTSCHED_GCP_TX_EN, PKTSCHED_GCP_TX_EN, PKTSCHED_PKT_EN);
+  }
+
+  /* Only now that the PHY's lanes send can the sink lock. */
+  if (WaitForLock) {
+    DwHdmiQpWaitScrambling (Hdmi, 5);
+    DwHdmiQpWatchScrambling (Hdmi);
   }
 
   return EFI_SUCCESS;
@@ -1241,6 +1448,20 @@ STATIC struct DwHdmiQpDevice  mRk3588DwHdmiQpDevices[] = {
     .OutputInterface = VOP_OUTPUT_IF_HDMI1,
   },
 };
+
+STATIC
+VOID
+EFIAPI
+DwHdmiQpStopScramblingTimers (
+  IN EXIT_BOOT_SERVICES_OS_CONTEXT  *Context
+  )
+{
+  UINT32  Index;
+
+  for (Index = 0; Index < ARRAY_SIZE (mRk3588DwHdmiQpDevices); Index++) {
+    DwHdmiQpUnwatchScrambling (&mRk3588DwHdmiQpDevices[Index]);
+  }
+}
 
 EFI_STATUS
 EFIAPI

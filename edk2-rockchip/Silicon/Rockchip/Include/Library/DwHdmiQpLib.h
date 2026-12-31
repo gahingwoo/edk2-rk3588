@@ -934,6 +934,12 @@ struct DwHdmiQpDevice {
   BOOLEAN                        DdcProbe;    /* only asking whether a sink answers: few tries */
   UINT8                          SignalingMode;
   struct DwHdmiQpI2c             I2c;
+  volatile BOOLEAN               I2cBusy;        /* a transfer is running: the timer below keeps off */
+
+  /* The scrambling above 340 MHz, watched until the OS starts. */
+  volatile BOOLEAN               Scrambled;      /* this output sends scrambled data */
+  UINT32                         ScramblingLost; /* checks in a row without the sink's lock */
+  EFI_EVENT                      ScramblingTimer;
 
   struct RockchipHdptxPhyHdmi    HdptxPhy;
 };
