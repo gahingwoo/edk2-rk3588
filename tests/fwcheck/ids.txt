@@ -40,3 +40,4 @@ RKCP7410  woa maliwddm
 RKCP9271  woa gt9271
 RKCPDEE0  woa rk3xhdmirx
 RKCPFE2C  woa wp-dwcmshc: SD card
+RKCPFE2D  woa rk3588sdio: SDIO host of the Wi-Fi module; off by default in setup

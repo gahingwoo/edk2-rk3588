@@ -129,6 +129,12 @@
   gRK3588TokenSpaceGuid.PcdAcpiGpuDefault|1
 
   #
+  # The AP6256 Wi-Fi module on SDIO for Windows: "SDIO Wi-Fi
+  # (experimental)", off by default, it has not run on a board
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiSdioWifiSupported|TRUE
+
+  #
   # Linux with the device tree resets this board early in its start. Hand
   # over the PMIC pin the way the device tree wants it, and show in setup
   # what the PMIC and the SoC recorded about the last reset.

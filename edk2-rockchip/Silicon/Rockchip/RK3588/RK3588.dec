@@ -184,6 +184,14 @@
   # PcdAcpiVencDefault); the SSDT has OEM table ID "RKVENC".
   gRK3588TokenSpaceGuid.PcdAcpiVencSupported|FALSE|BOOLEAN|0x00010950
   gRK3588TokenSpaceGuid.PcdAcpiVencDefault|0|UINT8|0x00010951
+  # An SDIO Wi-Fi module for an ACPI OS (RK3588Dxe SdioWifi.c,
+  # AcpiTables/SdioWifi.asl), the same way: PcdAcpiSdioWifiSupported gives the
+  # board "SDIO Wi-Fi (experimental)" (PcdAcpiSdioWifi, default
+  # PcdAcpiSdioWifiDefault); the SSDT has OEM table ID "RKSDIO". Only for a
+  # board wired as SdioWifi.c says: SDIO on the M1 pins, the module's power
+  # pin GPIO0 PD0, its 32 kHz clock from the HYM8563 (PcdRtc8563Bus).
+  gRK3588TokenSpaceGuid.PcdAcpiSdioWifiSupported|FALSE|BOOLEAN|0x00010980
+  gRK3588TokenSpaceGuid.PcdAcpiSdioWifiDefault|0|UINT8|0x00010981
 
   # CPU frequency scaling for an ACPI OS (AcpiTables/Cppc.asl, Pcct.aslc,
   # Include/RK3588Cppc.h): a board that sets PcdAcpiCpuDvfsSupported gets
@@ -317,6 +325,7 @@
   gRK3588TokenSpaceGuid.PcdAcpiHibernate|0|UINT8|0x00000970
   gRK3588TokenSpaceGuid.PcdHwWatchdog|0|UINT8|0x00000960
   gRK3588TokenSpaceGuid.PcdAcpiVenc|0|UINT8|0x00000950
+  gRK3588TokenSpaceGuid.PcdAcpiSdioWifi|0|UINT8|0x00000980
 
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfs|0|UINT8|0x00000903
   gRK3588TokenSpaceGuid.PcdAcpiGpu|0|UINT8|0x00000940

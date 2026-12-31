@@ -28,6 +28,9 @@
  *  whose _STA reads the PMU and the CRU and says absent (AcpiPlatformDxe
  *  does it for the GPU).
  *
+ *  An SDIO Wi-Fi module that SdioWifi.c switched on goes back too: that file
+ *  notes and undoes its own registers, SdioWifiRestore ().
+ *
  *  Two things stay.  TF-A keeps the 300 MHz that Gpu.c asked it for: Linux
  *  sets the GPU's rate through TF-A as well, before it uses the GPU.  And the
  *  thermal shutdown stays armed until Linux's driver resets the TSADC.
@@ -59,6 +62,7 @@
 
 #include "Npu.h"
 #include "OsHandover.h"
+#include "SdioWifi.h"
 
 /* rk3588_pmu in pm-domains.c, PMU at 0xfd8d8000. */
 #define PMU_REQ            (SYS_PMU_BASE + 0x10C)
@@ -295,6 +299,8 @@ OsHandoverUndo (
   UINT32  Now;
   UINT32  Changed;
   UINTN   Different;
+
+  SdioWifiRestore ();
 
   /* While the domains and their clocks are on. */
   NpuRestoreRail (FALSE);

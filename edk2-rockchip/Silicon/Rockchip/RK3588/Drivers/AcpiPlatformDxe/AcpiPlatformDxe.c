@@ -218,6 +218,11 @@ AcpiDsdtFixupStatus (
 #define VENC_SSDT_OEM_TABLE_ID  SIGNATURE_64 ('R', 'K', 'V', 'E', 'N', 'C', ' ', ' ')
 
 //
+// The SDIO Wi-Fi SSDT (SdioWifi.asl, OEM table ID "RKSDIO"), the same way.
+//
+#define SDIO_SSDT_OEM_TABLE_ID  SIGNATURE_64 ('R', 'K', 'S', 'D', 'I', 'O', ' ', ' ')
+
+//
 // The CPU DVFS tables, the SSDT "RKCPPC" (Cppc.asl) and the PCCT
 // (Pcct.aslc), go in together or not at all: only on a board that sets
 // PcdAcpiCpuDvfsSupported, with "CPU Frequency Scaling" on in setup, and
@@ -562,6 +567,18 @@ AcpiTableCheck (
     }
 
     DEBUG ((DEBUG_INFO, "AcpiPlatform: video encoder on, installing its SSDT\n"));
+    return TRUE;
+  }
+
+  if ((AcpiHeader->Signature == EFI_ACPI_6_3_SECONDARY_SYSTEM_DESCRIPTION_TABLE_SIGNATURE) &&
+      (AcpiHeader->OemTableId == SDIO_SSDT_OEM_TABLE_ID))
+  {
+    if (!FixedPcdGetBool (PcdAcpiSdioWifiSupported) || (PcdGet8 (PcdAcpiSdioWifi) == 0)) {
+      DEBUG ((DEBUG_INFO, "AcpiPlatform: SDIO Wi-Fi off in setup or unsupported here, its SSDT not installed\n"));
+      return FALSE;
+    }
+
+    DEBUG ((DEBUG_INFO, "AcpiPlatform: SDIO Wi-Fi on, installing its SSDT\n"));
     return TRUE;
   }
 

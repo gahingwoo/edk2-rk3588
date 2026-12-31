@@ -320,6 +320,11 @@
   #
   gRK3588TokenSpaceGuid.PcdAcpiVencSupported|FALSE
   gRK3588TokenSpaceGuid.PcdAcpiVencDefault|0
+  # SDIO Wi-Fi module for an ACPI OS (setup option "SDIO Wi-Fi
+  # (experimental)")
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiSdioWifiSupported|FALSE
+  gRK3588TokenSpaceGuid.PcdAcpiSdioWifiDefault|0
 
   #
   # CPU frequency scaling for an ACPI OS (setup option "CPU Frequency Scaling")
@@ -504,6 +509,9 @@
   # Video encoder
   #
   gRK3588TokenSpaceGuid.PcdAcpiVenc|L"AcpiVenc"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdAcpiVencDefault
+  # SDIO Wi-Fi module
+  #
+  gRK3588TokenSpaceGuid.PcdAcpiSdioWifi|L"AcpiSdioWifi"|gRK3588DxeFormSetGuid|0x0|gRK3588TokenSpaceGuid.PcdAcpiSdioWifiDefault
 
   #
   # CPU frequency scaling

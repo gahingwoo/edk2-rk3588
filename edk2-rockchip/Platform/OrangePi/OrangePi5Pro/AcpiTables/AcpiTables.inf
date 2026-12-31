@@ -33,6 +33,9 @@
   # Video decoder SSDT, installed only when "Video decoder (experimental)"
   # is on (PcdAcpiVdec)
   $(RK_COMMON_ACPI_DIR)/Vdec.asl
+  # SDIO Wi-Fi SSDT, installed only when "SDIO Wi-Fi (experimental)" is on
+  # (PcdAcpiSdioWifi)
+  $(RK_COMMON_ACPI_DIR)/SdioWifi.asl
   $(RK_COMMON_ACPI_DIR)/Madt.aslc
   $(RK_COMMON_ACPI_DIR)/Fadt.aslc
   $(RK_COMMON_ACPI_DIR)/Gtdt.aslc

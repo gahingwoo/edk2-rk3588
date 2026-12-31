@@ -49,6 +49,7 @@
 #include "HdmiRx.h"
 #include "Npu.h"
 #include "OsHandover.h"
+#include "SdioWifi.h"
 #include "Vdec.h"
 #include "Venc.h"
 #include "UsbDebugMonitor.h"
@@ -471,6 +472,7 @@ SetupVariables (
   SetupThermalVariables ();
   SetupEmmcHs200Variables ();
   SetupVencVariables ();
+  SetupSdioWifiVariables ();
   SetupDefaultBootOsVariables ();
   SetupNvStoreFlushVariables ();
 
@@ -745,6 +747,11 @@ RK3588NotifyReadyToBoot (
   // The video encoder, likewise (Venc.c).
   //
   VencPowerOn ();
+
+  //
+  // The SDIO Wi-Fi module, likewise (SdioWifi.c).
+  //
+  SdioWifiPowerOn ();
 
   OsHandoverRegister ();
 

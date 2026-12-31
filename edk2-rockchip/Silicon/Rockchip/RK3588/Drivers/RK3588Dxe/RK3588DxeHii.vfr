@@ -246,6 +246,11 @@ formset
 
     efivarstore UINT8,
       attribute = EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS | EFI_VARIABLE_NON_VOLATILE,
+      name  = AcpiSdioWifi,
+      guid  = RK3588DXE_FORMSET_GUID;
+
+    efivarstore UINT8,
+      attribute = EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS | EFI_VARIABLE_NON_VOLATILE,
       name  = AcpiCpuDvfs,
       guid  = RK3588DXE_FORMSET_GUID;
 
@@ -1062,6 +1067,17 @@ formset
             help        = STRING_TOKEN(STR_ACPI_VENC_HELP),
             flags       = NUMERIC_SIZE_1 | INTERACTIVE | RESET_REQUIRED,
             default     = FixedPcdGet8 (PcdAcpiVencDefault),
+            option text = STRING_TOKEN(STR_DISABLED), value = 0, flags = 0;
+            option text = STRING_TOKEN(STR_ENABLED),  value = 1, flags = 0;
+          endoneof;
+#endif
+
+#if FixedPcdGetBool (PcdAcpiSdioWifiSupported)
+          oneof varid = AcpiSdioWifi,
+            prompt      = STRING_TOKEN(STR_ACPI_SDIO_WIFI_PROMPT),
+            help        = STRING_TOKEN(STR_ACPI_SDIO_WIFI_HELP),
+            flags       = NUMERIC_SIZE_1 | INTERACTIVE | RESET_REQUIRED,
+            default     = FixedPcdGet8 (PcdAcpiSdioWifiDefault),
             option text = STRING_TOKEN(STR_DISABLED), value = 0, flags = 0;
             option text = STRING_TOKEN(STR_ENABLED),  value = 1, flags = 0;
           endoneof;

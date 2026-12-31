@@ -30,6 +30,7 @@
   HdmiRx.c
   Npu.c
   OsHandover.c
+  SdioWifi.c
   Vdec.c
   Venc.c
   Tsadc.c
@@ -74,6 +75,8 @@
   gRk860xRegulatorProtocolGuid                    ## CONSUMES
   gArmScmiClockProtocolGuid                       ## SOMETIMES_CONSUMES (NPU, log only)
   gRockchipPlatformConfigAppliedProtocolGuid      ## PRODUCES
+  gEfiI2cMasterProtocolGuid                       ## SOMETIMES_CONSUMES (SDIO Wi-Fi, the RTC)
+  gRockchipI2cMasterProtocolGuid                  ## SOMETIMES_CONSUMES (SDIO Wi-Fi, the RTC)
 
 [Pcd]
   gRockchipTokenSpaceGuid.PcdPlatformName
@@ -183,6 +186,9 @@
   gRK3588TokenSpaceGuid.PcdAcpiVencSupported
   gRK3588TokenSpaceGuid.PcdAcpiVencDefault
   gRK3588TokenSpaceGuid.PcdAcpiVenc
+  gRK3588TokenSpaceGuid.PcdAcpiSdioWifiSupported
+  gRK3588TokenSpaceGuid.PcdAcpiSdioWifiDefault
+  gRK3588TokenSpaceGuid.PcdAcpiSdioWifi
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsSupported
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfsDefault
   gRK3588TokenSpaceGuid.PcdAcpiCpuDvfs
@@ -214,6 +220,7 @@
   gRockchipTokenSpaceGuid.PcdDefaultBootOsDefault
   gRockchipTokenSpaceGuid.PcdOsPickerTimeoutDefault
   gRK3588TokenSpaceGuid.PcdTsadcTshutTemp
+  gRockchipTokenSpaceGuid.PcdRtc8563Bus
 
 [Guids]
   gFdtTableGuid                                  ## SOMETIMES_CONSUMES ## SystemTable

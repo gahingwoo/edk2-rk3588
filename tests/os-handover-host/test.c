@@ -29,6 +29,7 @@
 #include "Gpu.h"
 #include "Npu.h"
 #include "OsHandover.h"
+#include "SdioWifi.h"
 #include "Vdec.h"
 #include "Venc.h"
 
@@ -267,6 +268,7 @@ static void ReadyToBoot (void) {
   NpuPowerOn ();
   VdecPowerOn ();
   VencPowerOn ();
+  SdioWifiPowerOn ();
   OsHandoverRegister ();
 }
 

@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
 # RK3588Dxe's OsHandover.c with Gpu.c, Npu.c, Vdec.c and Venc.c against a
-# made-up PMU, CRU and NPU rail. `make run`.
+# made-up PMU, CRU and NPU rail. `make run`. SdioWifi.c is in it because this
+# board has no such module: it may not touch a register (../sdio-wifi-host).
 # The EDK2 headers come from ../fwcheck (EDK2_DIR to use a tree you have).
 RK    = ../../edk2-rockchip/Silicon/Rockchip
 DRV   = $(RK)/RK3588/Drivers/RK3588Dxe
-SRC   = $(DRV)/OsHandover.c $(DRV)/Gpu.c $(DRV)/Npu.c $(DRV)/Vdec.c $(DRV)/Venc.c
+SRC   = $(DRV)/OsHandover.c $(DRV)/Gpu.c $(DRV)/Npu.c $(DRV)/Vdec.c $(DRV)/Venc.c $(DRV)/SdioWifi.c
 EDK2 := $(shell python3 -B ../fwcheck/acpi.py headers)
 ARCH := $(if $(filter aarch64 arm64,$(shell uname -m)),AArch64,X64)
 CFLAGS = -std=gnu11 -O1 -g -w -DMDEPKG_NDEBUG -fshort-wchar -fno-builtin \
